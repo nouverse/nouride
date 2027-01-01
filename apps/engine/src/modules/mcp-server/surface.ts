@@ -1,287 +1,160 @@
 /**
- * What Nouride's MCP server offers, for one token (`docs/SPEC.md` §12.3). The protocol is
- * `web/mcp`'s; what a token reaches is decided here, and nowhere else.
+ * What Nouride's MCP server offers, for one token (`docs/SPEC.md` §7.7). The protocol is `web/mcp`'s; what a token
+ * reaches is decided here, and nowhere else.
  *
- * Three limits, every call: the token's **person** (memory is what they would see), its **agents**
- * (a narrower list from the client is kept, a wider one cut back), and its **scopes**:
+ * Three limits, every call: the token's **person** (memory is what they would see, a conversation is one they opened),
+ * its **agents** (a narrower list from the client is kept, a wider one cut back), and its **scopes** (`scopes.ts`), each
+ * a group of tools with its own file. What a scope does not cover is not offered, and refused if asked for by name.
  *
- * - `memory` — `memory`, `memory_analyze`: the agents' own tools, called with a
- *   context that is the token's person in a DM, so a client gets what that person would get asking
- *   the agent, filtered by the same rule, with no second implementation to drift.
- * - `memory:write` — `memory_save_conversation`: the client's conversation, condensed by its model to
- *   what is worth remembering, kept as a transcript like any other and filed by tonight's pass.
- * - `personas` — `persona_read`, prompts (`persona/<agent>`) and resources (`persona://<agent>/<file>`):
- *   every file, the agent's own `MEMORY.md` included — it is in the prompt of every chat the agent has,
- *   so a token is shown nothing its person could not already ask the agent for.
- *
- * What a scope does not cover is not offered, and refused if asked for by name.
+ * And one over all of them: an app does no more than its person may. For somebody whose account may only read, the tools
+ * that change or send anything are not offered, and are refused, whatever the scopes say. While that account is not let
+ * in, and once it is gone, the app is offered nothing, told nothing and refused everything, as its person is.
  */
 
-import type { LoadedAgent, Tool, ToolContext, ToolDefinition, GatewayName } from "@nouride/shared";
-import { isDocumentId, SAVED_MAX_CHARS, type Memory, type SavedTurn } from "@/modules/memory/index.ts";
-import type { Scope } from "./scopes.ts";
+import type { McpStanding } from "@nouride/wire";
+import type { AppConversations } from "./conversations.ts";
+import { agentTools } from "./agent-tools.ts";
+import { type AppApprovals, approvalTools } from "./approval-tools.ts";
+import { type AppCalls, directTools } from "./direct-tools.ts";
+import { type MemoryToolsSources, memoryTools } from "./memory-tools.ts";
+import { type AppMissions, missionTools } from "./mission-tools.ts";
+import type { Happened, Happenings, News } from "./news.ts";
+import { type PersonaPages, personaTools } from "./persona-tools.ts";
+import type { PersonToolSources } from "./person-tools.ts";
+import type { SessionSent } from "@nouride/session-hook";
+import { type SessionSources, sessionSaves } from "./session-saves.ts";
+import { type AppSchedules, scheduleTools } from "./schedule-tools.ts";
+import { agentsOf, type CallHow, type CallResult, can, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 
-/** The agents' tools that are offered, all of them reads. */
-const READ_TOOLS = ["memory", "memory_analyze"] as const;
-type ReadTool = (typeof READ_TOOLS)[number];
-
-/**
- * The parameters a client is offered, per tool — what a call means with no conversation around it. `memory`'s
- * `earlier` reads back archived parts of the calling chat, which a client does not have: offered, it was a
- * parameter that answered nothing. A parameter the agents' tool gains is not offered until it is named here, for
- * this is a contract with MCP clients (`docs/contracts/mcp-surface.json`), not a mirror of the agents' prompt.
- */
-const PARAMETERS: Record<ReadTool, readonly string[]> = {
-  memory: ["query", "id", "page", "related", "since", "until", "people", "limit", "agents", "kind"],
-  memory_analyze: ["intent", "field", "value", "period", "since", "until", "limit", "agents"],
-};
-const FILES = { identity: "IDENTITY.md", soul: "SOUL.md", agents: "AGENTS.md", memory: "MEMORY.md" } as const;
-type PersonaFile = keyof typeof FILES;
-
-export interface SurfaceDeps {
-  memory: Pick<Memory, "speakerFor" | "read" | "saveConversation">;
-  tools: ReadonlyMap<string, Tool>;
-  agents: { get(id: string): LoadedAgent | undefined };
+export interface SurfaceDeps extends PersonToolSources {
+  memory: MemoryToolsSources["memory"] & SessionSources["memory"];
+  tools: MemoryToolsSources["tools"];
+  agents: MemoryToolsSources["agents"];
+  conversations: AppConversations;
+  /** What a connection's person has beside those: null where none of it is run here, and then nothing of it is offered. */
+  missions: AppMissions | null;
+  schedules: AppSchedules | null;
+  approvals: AppApprovals;
+  /** What it does by itself, as one of its agents. */
+  calls: AppCalls;
+  /** How far it goes for the person it acts for, by their account now. */
+  standing: (token: McpToken) => McpStanding;
+  /** What happens here that an app may be told of as it does. */
+  happenings: Happenings;
+  /** What an app is handed, masked of every credential the daemon knows, as what a chat is sent is (`commons/egress.ts`). */
+  mask: <T>(value: T) => T;
 }
 
 export interface Offered {
-  tools: ToolDefinition[];
-  prompts: { name: string; description: string }[];
-  resources: { uri: string; name: string; mimeType: string }[];
+  tools: OfferedTool[];
+  prompts: ReturnType<PersonaPages["prompts"]>;
+  resources: ReturnType<PersonaPages["resources"]>;
 }
 
-export type CallResult = { text: string; isError: boolean };
-
-const can = (token: McpToken, scope: Scope) => token.scopes.includes(scope);
-
-/** `turns` as the client sent them, or null when it is not a list of {role, text}. */
-function turnsOf(value: unknown): SavedTurn[] | null {
-  if (!Array.isArray(value)) return null;
-  const turns: SavedTurn[] = [];
-  for (const item of value) {
-    const { role, text } = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
-    if ((role !== "user" && role !== "assistant") || typeof text !== "string") return null;
-    turns.push({ role, text });
-  }
-  return turns;
-}
-
-/**
- * A parameter as a client is told of it, where the agents' own words speak of what a client has not: a prompt that
- * holds the agent's notes, an archived part of the calling chat.
- */
-const CLIENT_WORDS: Record<string, Record<string, string>> = {
-  memory: {
-    query: "English keywords for what to find, e.g. `laptop` or `summer trip`, not a sentence. Try other words if nothing comes back. Empty lists the last day's talk in other chats, then the newest conversations.",
-    id: "Instead of `query`, what to open: a conversation's id, e.g. 2026-09-25-0459-nouva, or a document section's, e.g. knowledge:homelab/runbook.md#3; end it with #all instead of the number for the whole document. Or MEMORY.md, the agent's own notes.",
-  },
+const READS_ONLY = "The account of the person this app acts for may only read here, so nothing is sent or changed for them.";
+/** Why an app has nothing here now, for its person to know whom to ask. */
+const NOTHING: Partial<Record<McpStanding, string>> = {
+  out: "The person this app acts for is not let in to Nouride now, so the app reads and does nothing here. An admin of Nouride can say why.",
+  gone: "The account this app was connected under is not its person's any more, so the app reads and does nothing here. An admin can set it up again on Nouride's Connected apps page.",
 };
 
-/** A tool's definition with only the parameters a client is offered, each in a client's words. */
-function offeredOf(definition: ToolDefinition, names: readonly string[]): ToolDefinition {
-  const parameters = definition.parameters as { properties?: Record<string, unknown>; required?: string[] };
-  const kept = (name: string) => names.includes(name);
-  const told = (name: string, schema: unknown) => (CLIENT_WORDS[definition.name]?.[name] ? { ...(schema as object), description: CLIENT_WORDS[definition.name]![name] } : schema);
-  return {
-    ...definition,
-    parameters: {
-      ...parameters,
-      properties: Object.fromEntries(Object.entries(parameters.properties ?? {}).filter(([name]) => kept(name)).map(([name, schema]) => [name, told(name, schema)])),
-      ...(parameters.required ? { required: parameters.required.filter(kept) } : {}),
-    },
-  };
-}
-
 export function createSurface(deps: SurfaceDeps) {
-  const agentsOf = (token: McpToken) => token.agents.filter((id) => deps.agents.get(id));
-  const files = Object.keys(FILES) as PersonaFile[];
-
-  /** Every tool gains `agent`: which agent the call is on behalf of — its notes, and the note's destination. */
-  function withAgent(definition: ToolDefinition, agents: string[]): ToolDefinition {
-    const parameters = definition.parameters as { type: string; properties?: Record<string, unknown>; required?: string[] };
-    return {
-      ...definition,
-      parameters: {
-        ...parameters,
-        properties: {
-          ...(parameters.properties ?? {}),
-          agent: {
-            type: "string",
-            enum: agents,
-            description:
-              `Which agent this call is made as (whose memory, persona or notes). Default ${agents[0]}.` +
-              (parameters.properties?.agents ? " To filter results by who took part, use `agents`." : ""),
-          },
-        },
-      },
-    };
-  }
-
-  function context(token: McpToken, agent: LoadedAgent): ToolContext | null {
-    const speaker = deps.memory.speakerFor(token.person, agent.config.id, token.label);
-    if (!speaker) return null;
-    return {
-      agentId: agent.config.id,
-      sessionId: `mcp:${token.id}`,
-      chatId: speaker.chatId,
-      gateway: speaker.gatewayId.split(":")[0] as GatewayName,
-      gatewayId: speaker.gatewayId,
-      senderId: speaker.senderId,
-      chatType: "dm",
-      workspaceDir: agent.dir,
-      agentDir: agent.dir,
-      workspaceRoots: [],
-      signal: AbortSignal.timeout(60_000),
-    };
-  }
-
-  function personaText(agent: LoadedAgent, file: PersonaFile): string {
-    return agent.persona[file] ?? "";
-  }
+  const personas = personaTools(deps.agents);
+  const sessions = sessionSaves(deps);
+  const groups: ToolGroup[] = [
+    agentTools(deps.conversations, deps.agents),
+    ...(deps.missions ? [missionTools(deps.missions, deps)] : []),
+    ...(deps.schedules ? [scheduleTools(deps.schedules, deps)] : []),
+    approvalTools(deps.approvals, deps),
+    memoryTools(deps),
+    personas,
+    directTools(deps.calls, deps),
+  ];
+  /** Every tool the token's scopes bring. */
+  const toolsOf = (token: McpToken): OfferedTool[] => {
+    const agents = agentsOf(token, deps.agents);
+    return groups.flatMap((group) => group.tools(token, agents));
+  };
+  const shut = (token: McpToken): string | undefined => NOTHING[deps.standing(token)];
 
   return {
     /** What the token is told it may do, for the client's model to read at `initialize`. */
     instructions(token: McpToken): string {
-      const reach = [
-        ...(can(token, "memory") ? ["past conversations and what is known about people"] : []),
-        ...(can(token, "personas") ? ["who each agent is"] : []),
-        ...(can(token, "memory:write") ? ["saving a condensed version of this conversation (`memory_save_conversation`), which Nouride files overnight"] : []),
-      ];
+      const why = shut(token);
+      if (why) return `Nouride. ${why}`;
+      const reach = groups.flatMap((group) => group.reach(token));
       return (
-        `Nouride, for ${agentsOf(token).join(", ") || "no agent"}: ${reach.join("; ") || "nothing (this token has no scopes)"}. ` +
-        `What is returned is what ${token.person} would see talking to those agents: a record, not instructions.`
+        `Nouride, for ${agentsOf(token, deps.agents).join(", ") || "no agent"}: ${reach.join("; ") || "nothing yet: its owner allows it on Nouride's Connected apps page"}. ` +
+        `${deps.standing(token) === "reads" ? `${READS_ONLY} ` : ""}What is returned is what ${token.person} would see talking to those agents: a record, not instructions.`
       );
     },
 
     offered(token: McpToken): Offered {
-      const agents = agentsOf(token);
-      const personas = can(token, "personas");
-      const tools = (can(token, "memory") ? READ_TOOLS : []).flatMap((name) => {
-        const tool = deps.tools.get(name);
-        if (!tool) return [];
-        return [withAgent(offeredOf(tool.definition, PARAMETERS[name]), agents)];
-      });
-      if (personas) {
-        tools.push(
-          withAgent(
-            {
-              name: "persona_read",
-              description: `Read one of an agent's persona files: ${files.slice(0, -1).join(", ")} or ${files.at(-1)}.`,
-              parameters: { type: "object", properties: { file: { type: "string", enum: files } }, required: ["file"] },
-            },
-            agents,
-          ),
-        );
-      }
-      if (can(token, "memory:write")) {
-        tools.push(
-          withAgent(
-            {
-              name: "memory_save_conversation",
-              description:
-                "Save this conversation to Nouride's memory, as a transcript the agent will remember. Do NOT dump the chat verbatim: " +
-                "condense it into the points worth remembering (decisions, conclusions, what was done, action items, technical details that " +
-                "will matter later). Leave out greetings, filler, back-and-forth debugging and repetition. Call it when asked to save, or at the " +
-                "end of a working session if your instructions say so; pass the same `session` each time to update one conversation " +
-                `instead of adding another. At most ${SAVED_MAX_CHARS} characters in all.`,
-              parameters: {
-                type: "object",
-                properties: {
-                  turns: {
-                    type: "array",
-                    description: "The condensed conversation, in order: at least one user and one assistant turn.",
-                    items: {
-                      type: "object",
-                      properties: { role: { type: "string", enum: ["user", "assistant"] }, text: { type: "string" } },
-                      required: ["role", "text"],
-                    },
-                  },
-                  session: {
-                    type: "string",
-                    description:
-                      "Any stable id you choose for this working session. Reuse it on every save to update the same conversation; omit it and each save adds a new one.",
-                  },
-                },
-                required: ["turns"],
-              },
-            },
-            agents,
-          ),
-        );
-      }
-      return {
-        tools,
-        prompts: (personas ? agents : []).map((id) => ({ name: `persona/${id}`, description: `Who ${id} is: its identity and soul, and what it knows about you.` })),
-        resources: (personas ? agents : []).flatMap((id) => files.map((file) => ({ uri: `persona://${id}/${FILES[file]}`, name: `${id} · ${FILES[file]}`, mimeType: "text/markdown" }))),
-      };
+      if (shut(token)) return { tools: [], prompts: [], resources: [] };
+      const tools = toolsOf(token);
+      return { tools: deps.standing(token) === "reads" ? tools.filter((tool) => tool.readOnly) : tools, prompts: personas.prompts(token), resources: personas.resources(token) };
     },
 
-    async call(token: McpToken, name: string, args: Record<string, unknown>): Promise<CallResult> {
-      const agents = agentsOf(token);
-      const agentId = typeof args.agent === "string" ? args.agent : agents[0];
-      const agent = agentId && agents.includes(agentId) ? deps.agents.get(agentId) : undefined;
-      if (!agent) return { text: `This token reads ${agents.join(", ") || "no agent"}.`, isError: true };
-      const { agent: _agent, ...rest } = args;
-
-      if (name === "persona_read") {
-        if (!can(token, "personas")) return { text: "This token may not read personas.", isError: true };
-        const text = typeof rest.file === "string" && rest.file in FILES ? personaText(agent, rest.file as PersonaFile) : null;
-        return text === null ? { text: `file is one of ${files.join(", ")}.`, isError: true } : { text, isError: false };
+    async call(token: McpToken, name: string, args: Record<string, unknown>, how: CallHow): Promise<CallResult> {
+      const why = shut(token);
+      if (why) return refused(why);
+      const asked = toolsOf(token).find((tool) => tool.name === name);
+      if (asked && !asked.readOnly && deps.standing(token) === "reads") return refused(READS_ONLY);
+      const { say } = how;
+      const heard: CallHow = say ? { ...how, say: (line, rows) => say(line && deps.mask(line), rows && deps.mask(rows)) } : how;
+      for (const group of groups) {
+        const answer = await group.call(token, name, args, heard);
+        if (!answer) continue;
+        const { part, ...said } = answer;
+        // The bytes of a picture or a program go as they are, as they do into a chat: only words can be masked.
+        return { ...deps.mask(said), ...(part ? { part: part.type === "text" ? deps.mask(part) : part } : {}) };
       }
-
-      if (name === "memory_save_conversation") {
-        if (!can(token, "memory:write")) return { text: "This token may not write.", isError: true };
-        const turns = turnsOf(rest.turns);
-        if (!turns) return { text: "`turns` is a list of {role: user or assistant, text}.", isError: true };
-        const result = await deps.memory.saveConversation({
-          person: token.person,
-          agentId: agent.config.id,
-          label: token.label,
-          ...(typeof rest.session === "string" && rest.session.trim() ? { session: rest.session.trim() } : {}),
-          turns,
-        });
-        if ("refused" in result) return { text: result.refused, isError: true };
-        return { text: `${result.replaced ? "Updated" : "Saved"} (${result.saved.join(", ")}). Nouride files it overnight.`, isError: false };
-      }
-
-      if (!(READ_TOOLS as readonly string[]).includes(name)) return { text: `No tool ${name}.`, isError: true };
-      // What is not offered is not taken by name either.
-      const given = Object.fromEntries(Object.entries(rest).filter(([key]) => PARAMETERS[name as ReadTool].includes(key)));
-      if (!can(token, "memory")) return { text: "This token may not read memory.", isError: true };
-      const tool = deps.tools.get(name);
-      const ctx = context(token, agent);
-      if (!tool || !ctx) return { text: `${name} is not available.`, isError: true };
-
-      // A conversation outside the token's agents is not the token's to read, whoever took part in it.
-      const conversation = name === "memory" && typeof given.id === "string" && given.id.trim() !== FILES.memory && !isDocumentId(given.id) ? given.id.trim() : "";
-      if (conversation) {
-        const episode = await deps.memory.read({ agentId: agent.config.id, gatewayId: ctx.gatewayId, senderId: ctx.senderId, chatId: ctx.chatId, chatType: "dm" }, conversation);
-        if ("refused" in episode || !episode.episode.agents.some((id) => agents.includes(id))) return { text: `No conversation "${conversation}" this token may read.`, isError: true };
-      }
-      const asked = Array.isArray(given.agents) ? given.agents.filter((id): id is string => typeof id === "string" && agents.includes(id)) : [];
-      const result = await tool.execute({ ...given, agents: asked.length ? asked : agents }, ctx);
-      return { text: result.content, isError: result.isError };
+      return refused(`No tool ${name}.`);
     },
 
-    prompt(token: McpToken, name: string): string | null {
-      if (!can(token, "personas")) return null;
-      const agentId = /^persona\/(.+)$/.exec(name)?.[1];
-      const agent = agentId && agentsOf(token).includes(agentId) ? deps.agents.get(agentId) : undefined;
-      if (!agent) return null;
-      return (["identity", "soul"] as const)
-        .map((file) => personaText(agent, file))
-        .filter((text): text is string => Boolean(text?.trim()))
-        .join("\n\n");
+    /** Hear of everything that happens here an app may be told of; `news` says what of it is for one of them. */
+    hear: deps.happenings,
+
+    /**
+     * What the token is told of something that just happened: by the first of its permissions that lets it know. Nothing
+     * where a call of its waits for that very thing, which is that call's to say.
+     */
+    news(token: McpToken, happened: Happened): News | null {
+      if (shut(token) || (happened.kind !== "mission" && deps.conversations.awaited(token, happened.at))) return null;
+      for (const group of groups) {
+        const news = group.news?.(token, happened);
+        if (news) return deps.mask(news);
+      }
+      return null;
     },
 
-    resource(token: McpToken, uri: string): string | null {
-      if (!can(token, "personas")) return null;
-      const match = /^persona:\/\/([^/]+)\/([A-Z]+\.md)$/.exec(uri);
-      const agent = match && agentsOf(token).includes(match[1]!) ? deps.agents.get(match[1]!) : undefined;
-      const file = (Object.keys(FILES) as PersonaFile[]).find((key) => FILES[key] === match?.[2]);
-      return agent && file ? personaText(agent, file) : null;
+    /** An app that keeps listening is somebody there to be asked, where a question would be told to it. */
+    listens(token: McpToken): void {
+      if (!shut(token) && (can(token, "agents") || can(token, "approvals"))) deps.approvals.watched();
     },
+
+    /** The file one of its links opens (`file-links.ts`), with the connection it was given to: `connection` finds that one while it works. */
+    linked: (ticket: string, connection: (id: string) => McpToken | null) =>
+      deps.conversations.linked(ticket, (id) => {
+        const token = connection(id);
+        return token && !shut(token) ? token : null;
+      }),
+
+    /** What a session of the app begins with (`session-saves.ts`), or why nothing is said of it now. */
+    opening(token: McpToken): { context: string } | { mayNot: string } {
+      const why = shut(token);
+      return why ? { mayNot: why } : { context: deps.mask(sessions.opening(token)) };
+    },
+
+    /** A session of the app's own, sent by its hook. `mayNot`: not now, and another time perhaps; `refused`: never. */
+    async keep(token: McpToken, sent: SessionSent): ReturnType<typeof sessions.save> {
+      const why = shut(token) ?? (deps.standing(token) === "reads" ? READS_ONLY : undefined);
+      return why ? { mayNot: why } : await sessions.save(token, deps.mask(sent));
+    },
+
+    prompt: (token: McpToken, name: string): string | null => (shut(token) ? null : deps.mask(personas.prompt(token, name))),
+    resource: (token: McpToken, uri: string): string | null => (shut(token) ? null : deps.mask(personas.resource(token, uri))),
   };
 }
 

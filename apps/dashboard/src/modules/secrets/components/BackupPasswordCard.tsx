@@ -33,7 +33,9 @@ export function BackupPasswordCard({ sealed, admin, onTurnOff }: { sealed: boole
           ? "Turned off. Backups from now on do not include your secrets; earlier ones keep theirs."
           : result.skipped
             ? "Backup password set. The backup drive is not connected right now, so the first backup with your secrets is taken once it is."
-            : "Backup password set. A backup with your secrets in it was taken just now.",
+            : result.failed
+              ? "Backup password set, but no backup could be made just now. Check that the disk has room. The next backup is made at its usual time."
+              : "Backup password set. A backup with your secrets in it was taken just now.",
       );
       void queryClient.invalidateQueries({ queryKey: ["secrets"] });
     },

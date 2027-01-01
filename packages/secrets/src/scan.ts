@@ -2,7 +2,9 @@
  * Finding credentials in text: every rule of the registry that applies to the reader, and one answer where they overlap.
  */
 
-import { SECRET_PATTERNS, type SecretPattern, type SecretTier } from "./patterns.ts";
+import { SECRET_PATTERNS } from "./patterns.ts";
+import type { SecretPattern, SecretTier } from "./rule.ts";
+import { secretsInTables } from "./tables.ts";
 
 /**
  * Who is reading. `ingress` is a message a person sent, where a hit is taken out of it: the certain and context rules.
@@ -10,8 +12,11 @@ import { SECRET_PATTERNS, type SecretPattern, type SecretTier } from "./patterns
  */
 export type ScanMode = "ingress" | "eager";
 
+/** What a match says it is. */
+type SecretKind = Pick<SecretPattern, "id" | "label" | "tier" | "redactAs">;
+
 export interface SecretMatch {
-  pattern: SecretPattern;
+  pattern: SecretKind;
   /** Where the secret part starts and ends — the rule's `value` group, or the whole match. */
   start: number;
   end: number;
@@ -24,6 +29,9 @@ const TIERS: Record<ScanMode, ReadonlySet<SecretTier>> = {
 };
 
 const RANK: Record<SecretTier, number> = { certain: 0, context: 1, eager: 2 };
+
+/** The one kind no pattern finds. */
+const IN_A_TABLE: SecretKind = { id: "secret-in-a-table", label: "a password or key", tier: "eager", redactAs: "assigned-secret" };
 
 /** Each rule's pattern with `d`, so where its value group lies is known. Compiled once. */
 const COMPILED = SECRET_PATTERNS.map((pattern, order) => ({
@@ -58,10 +66,17 @@ export function findSecrets(text: string, mode: ScanMode): SecretMatch[] {
     }
   }
 
+  if (tiers.has(IN_A_TABLE.tier)) {
+    for (const { start, end } of secretsInTables(text)) candidates.push({ pattern: IN_A_TABLE, order: COMPILED.length, start, end, value: text.slice(start, end) });
+  }
+
   candidates.sort((a, b) => RANK[a.pattern.tier] - RANK[b.pattern.tier] || b.end - b.start - (a.end - a.start) || a.order - b.order || a.start - b.start);
   const taken: SecretMatch[] = [];
+  /** Each character a rule has taken. */
+  const claimed = new Uint8Array(candidates.length > 0 ? text.length : 0);
   for (const { order: _order, ...match } of candidates) {
-    if (taken.some((held) => match.start < held.end && held.start < match.end)) continue;
+    if (claimed.subarray(match.start, match.end).includes(1)) continue;
+    claimed.fill(1, match.start, match.end);
     taken.push(match);
   }
   return taken.sort((a, b) => a.start - b.start);

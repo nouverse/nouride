@@ -8,7 +8,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase } from "@nouride/runtime";
@@ -21,7 +21,7 @@ import { SkillHub } from "@/modules/skills-hub/index.ts";
 import { Hono } from "hono";
 import { registerSkillHubRoutes } from "@/modules/web/control/routes/skills-hub.ts";
 import { normalizeSkill } from "@/modules/skills-hub/normalize.ts";
-import { parseRef, type FetchedSkill } from "@/modules/skills-hub/sources.ts";
+import { fetchSkills, parseRef, type FetchedSkill } from "@/modules/skills-hub/sources.ts";
 
 const LEARNING: SkillLearningSection = { mode: "ask", model: "", notifyChat: false };
 // Two pending at most, so a hub install past it is refused here — the pass's own dial, set for this test.
@@ -60,6 +60,7 @@ describe("references", () => {
     expect(parseRef("https://agentskills.io/.well-known/skills/agent/SKILL.md")).toEqual({ kind: "well-known", origin: "https://agentskills.io", name: "agent" });
     expect(parseRef("well-known:http://insecure.example")).toContain("Name a source");
     expect(parseRef("justaword")).toContain("Name a source");
+    expect(parseRef("https://")).toContain("Name a source");
   });
 });
 
@@ -371,5 +372,31 @@ describe("Explore before a search", () => {
     popular.down = false;
     expect((await skillHub.popular()).hits).toHaveLength(2);
     expect(seen.filter((url) => url.includes("sort=downloads"))).toHaveLength(2);
+  });
+});
+
+describe("a repository that holds links", () => {
+  test("still gives its skill, and says which links inside it were left out", async () => {
+    const work = temp();
+    const top = join(work, "repo-abc");
+    mkdirSync(join(top, "skills", "pdf"), { recursive: true });
+    writeFileSync(join(top, "skills", "pdf", "SKILL.md"), "---\nname: pdf\ndescription: d\n---\nDo it.\n");
+    writeFileSync(join(top, "AGENTS.md"), "x");
+    symlinkSync("AGENTS.md", join(top, "CLAUDE.md"));
+    symlinkSync("/etc/hostname", join(top, "skills", "pdf", "host.txt"));
+    spawnSync("tar", ["-czf", join(work, "r.tar.gz"), "-C", work, "repo-abc"]);
+    const tarball = readFileSync(join(work, "r.tar.gz"));
+    const fetchImpl = (async (url: string) => new Response(String(url).includes("api.github.com") ? "a".repeat(40) : tarball)) as unknown as typeof fetch;
+
+    const got = await fetchSkills("owner/repo/skills/pdf", { scratchDir: work, fetchImpl, checkUrlImpl: (async () => ({ allowed: true })) as never });
+
+    expect(got.skills.map((skill) => [skill.dirName, skill.files.map((file) => file.path)])).toEqual([["pdf", ["SKILL.md"]]]);
+    expect(got.notes).toEqual(["pdf: left out host.txt, a link"]);
+  });
+});
+
+describe("a reference that climbs out of the repository", () => {
+  test.each(["github:o/r/../../..", "o/r/skills/../..", "skills.sh:../../x", "skills.sh:o/r/..", "https://github.com/o/r/tree/main/.."])("%p is answered with how to write one", (ref) => {
+    expect(parseRef(ref)).toEqual(expect.stringContaining("Name a source"));
   });
 });

@@ -16,6 +16,7 @@ import { createLogger, type Gateway, type GlobalConfig, isOpenAgent } from "@nou
 import { VERSION } from "@/commons/version.ts";
 import { onBox, type DaemonContext } from "@/commons/context.ts";
 import { alertCooldownsState, groupsToldPeopleState, spendAlertsState } from "@/commons/daemon-state.ts";
+import { Heard } from "@/commons/heard.ts";
 import { Notifier } from "@/commons/notify.ts";
 import type { BoxBusy } from "@/commons/box-load.ts";
 import { boxFull } from "@/commons/box-full.ts";
@@ -24,6 +25,7 @@ import type { Machine } from "@/commons/machine.ts";
 import { buildScheduler } from "./scheduler.ts";
 import { heldBack } from "@/modules/transfer/held.ts";
 import type { ExternalAgents } from "@/modules/external-agents/index.ts";
+import { AppGateway, askedForApp, connectionOf } from "@/modules/gateways/app.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { continuePresses } from "@/modules/pipeline/resume-ask.ts";
@@ -33,12 +35,14 @@ import { SpendAlerts } from "@/modules/llm/spend-alerts.ts";
 import { McpLogins } from "@/modules/mcp-oauth/index.ts";
 import { McpLoginStore } from "@/modules/mcp-oauth/logins.store.ts";
 import { catalogFromEnvironment } from "@/modules/mcp-registry/index.ts";
+import { learnAccounts } from "@/modules/config/settings/learn-account.ts";
 import { skillsCatalogFromEnvironment } from "@/modules/skills-hub/index.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { senderHasAccount, senderIsAdmin } from "@/modules/people/match.ts";
 import { Pipeline } from "@/modules/pipeline/index.ts";
 import { RoomMentionStore } from "@/modules/pipeline/room-mention.store.ts";
 import { RoomPeople } from "@/modules/pipeline/group-people.ts";
+import { ownChatOf } from "@/modules/pipeline/known-rooms.ts";
 import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 import { WorkDoneStore } from "@/modules/pipeline/work-done.store.ts";
 import { CandidateStore, ReflectionEngine, ReviewStore, ToolMemory } from "@/modules/reflection/index.ts";
@@ -67,6 +71,7 @@ import { holdsDashboardLink, linksFor } from "@/modules/web/links.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
 import { adminChatsOf } from "./admin-chats.ts";
+import { askedForApps, placeFor, placesForApps } from "./person-chat.ts";
 import { fileChecksFor } from "./file-checks.ts";
 import { questionOn } from "./heard-on.ts";
 import { wireJobs } from "./jobs.ts";
@@ -82,7 +87,7 @@ import { buildTools } from "./tools.ts";
 const log = createLogger("daemon");
 
 /** What the parts read of the stores. */
-type PartsStores = Pick<Stores, "db" | "state" | "cron" | "notes" | "jobs" | "chatEvents" | "turns" | "usage" | "audit" | "accounts" | "drafts" | "grants" | "toolGrants" | "providers" | "sessions" | "secrets" | "childEnv" | "heldSecrets" | "ownSecrets">;
+type PartsStores = Pick<Stores, "db" | "state" | "cron" | "notes" | "jobs" | "chatEvents" | "turns" | "usage" | "audit" | "accounts" | "drafts" | "grants" | "toolGrants" | "providers" | "sessions" | "secrets" | "childEnv" | "heldSecrets" | "ownSecrets" | "mcpTokens">;
 
 /** The parts the turn machine is built from, and the timers sweep. */
 export type TurnParts = ReturnType<typeof buildTurnParts>;
@@ -115,7 +120,7 @@ export function buildTurnParts(
   });
   // Long work an agent finishes alone (0.8.0): built before the pipeline, which shapes their turns — `boot/missions.ts`.
   const missions = buildMissions({
-    db, config: input.contextConfig, machine: input.machine, registry, notes: stores.notes, jobs: stores.jobs, approvals: () => approvals, notifier: { ask: (...asked) => notifier.ask(...asked), edit: (...edited) => notifier.edit(...edited), settle: (...settled) => notifier.settle(...settled), fitsOne: (to, text) => notifier.fitsOne(to, text) }, chatEvents: stores.chatEvents, memory: input.memory,
+    db, config: input.contextConfig, machine: input.machine, registry, notes: stores.notes, jobs: stores.jobs, approvals: () => approvals, notifier: { ask: (...asked) => notifier.ask(...asked), edit: (...edited) => notifier.edit(...edited), settle: (...settled) => notifier.settle(...settled), fitsOne: (to, text) => notifier.fitsOne(to, text), drawsButtons: (to) => notifier.drawsButtons(to) }, chatEvents: stores.chatEvents, memory: input.memory,
     jobAllowed: (jobId) => cron.get(jobId)?.allowed?.flatMap((allowance) => allowance.keys) ?? [],
     roomForCli: () => externalAgents.room().enough,
     forgetCliSession: (agentId, gatewayId, chatId) => externalAgents.forgetSession(agentId, gatewayId, chatId),
@@ -128,6 +133,8 @@ export function buildTurnParts(
     turnStartedAt: (turnId) => turns.get(turnId)?.startedAt ?? null,
     fileChecks: () => fileChecksFor(input.contextConfig(), stores),
     linkFor,
+    // Built below, and read when a call comes: where a draft asked for through an app is told.
+    forApp: (at) => forApp(at),
     audit,
     // Built below, and read when a mission ends, which is long after: its own conversation's id is how learning tells
     // one mission's work from another's.
@@ -143,6 +150,9 @@ export function buildTurnParts(
       }),
   });
   gateways.set(missions.gateway.id, missions.gateway);
+  // Where the apps a person connected talk to an agent (`mcp-server/conversations.ts`).
+  const apps = new AppGateway();
+  gateways.set(apps.id, apps);
 
   // After the gateways exist, because both of the daemon's outward paths need them: `canAsk` reads
   // their live status, and an approval notice has to be delivered through one. The previous order
@@ -158,7 +168,7 @@ export function buildTurnParts(
   });
   const spendAlerts = new SpendAlerts({
     alert: (key, text) => notifier.alert(key, text),
-    spenders: (from) => usage.spenders(from),
+    spenders: (from, by) => usage.spenders(from, 3, by),
     file: spendAlertsState(stores.state),
     timezone: () => config.daemon.timezone,
   });
@@ -177,6 +187,7 @@ export function buildTurnParts(
     notifier,
     drafts: () => reflection,
     mayAnswer: (press) => input.pipeline().isAdmin(press) || input.pipeline().takesCommandsFrom(press),
+    nameOf: (agentId) => registry.get(agentId)?.config.displayName || agentId,
   });
   const reflection: ReflectionEngine = new ReflectionEngine({
     config: config.skills.learning,
@@ -201,6 +212,18 @@ export function buildTurnParts(
     cards: draftCards,
   });
 
+  const chats = { gateways, turns, openOn: (gatewayId: string) => isOpenAgent(registry.get(config.gateways.find((gateway) => gateway.id === gatewayId)?.agent ?? "")) };
+  const appPeople = {
+    ...chats,
+    people: () => config.people,
+    openerOfChat: (gatewayId: string, chatId: string) => stores.sessions.openerOfChat(gatewayId, chatId),
+    ownChat: (gatewayId: string, account: string) => ownChatOf(stores, gatewayId, account, { of: (...at) => input.pipeline().chatTypeOf(...at) }),
+  };
+  const forApps = askedForApps(appPeople);
+  const appNamed = (chatId: string) => stores.mcpTokens.nameOf(connectionOf(chatId) ?? "");
+  const forApp = placesForApps({ ...appPeople, nameOf: appNamed });
+  // Where a question asked in a conversation nobody reads goes: a mission's to the chat it reports to, an app's to its person's own.
+  const askedIn = (request: { gateway: string; chatId: string }) => missions.askedIn(request) ?? forApps(request);
   // The prompt in the chat — with Approve and Deny where the connection carries buttons — its presses, and its rewrite
   // once settled. Reads the gate and the pipeline, built below, only when a question or a press comes.
   const prompts = new ApprovalPrompts({
@@ -208,25 +231,24 @@ export function buildTurnParts(
     notifier,
     approvals: () => approvals,
     voice: (...asked) => questionOn(input.pipeline(), ...asked),
+    nameOf: (agentId) => registry.get(agentId)?.config.displayName || agentId,
     isAdmin: (who) => input.pipeline().isAdmin(who),
-    askedIn: missions.askedIn,
+    askedIn,
+    // The app it is asked for, said with the question: its person reads it in a chat where they asked for nothing.
+    appOf: (request) => askedForApp(request, (connection) => stores.mcpTokens.nameOf(connection)),
     missionOf: missions.missionOf,
     similar: missions.similar,
     // A question only an admin answers, in each admin's own chat too (0.8.10).
-    adminChats: adminChatsOf({
-      config: () => config,
-      gateways,
-      turns,
-      isAdmin: (who) => input.pipeline().isAdmin(who),
-      openOn: (gatewayId) => isOpenAgent(registry.get(config.gateways.find((gateway) => gateway.id === gatewayId)?.agent ?? "")),
-    }),
+    adminChats: adminChatsOf({ ...chats, config: () => config, isAdmin: (who) => input.pipeline().isAdmin(who) }),
   });
   // A proposed job's card, with Turn on and Discard, and the `schedule` tool that posts it (0.8.0).
   // What a page holds open for an agent to change in place, and its changes held for the page: automations are the first kind.
   const liveEdits = new LiveEdits({ automation: automationKind });
-  const proposals = buildProposals({ cron, notifier, registry, timezone: () => config.daemon.timezone, people: () => config.people, pipeline: input.pipeline, linkFor, scripts: scriptFacts(registry, input.pipeline), liveEdits });
+  const proposals = buildProposals({ cron, notifier, registry, timezone: () => config.daemon.timezone, people: () => config.people, pipeline: input.pipeline, linkFor, forApp, scripts: scriptFacts(registry, input.pipeline), liveEdits });
   // Whether anyone could answer an approval now: a chat connected, or a client that just asked for them (`reachability.ts`).
   const reach = new ApprovalReach();
+  // Who else hears that a question was put to a person: the apps that listen (`app-news.ts`).
+  const questions = new Heard<{ id: string; gatewayId: string; chatId: string }>(log, "a question put to a person was not heard");
   const approvals = new SqliteApprovalGate({
     db,
     timeoutMs: config.security.approvalTimeoutMs,
@@ -249,10 +271,13 @@ export function buildTurnParts(
         ),
       ),
     // Into the conversation the turn belongs to, under the asking agent's own name — `approval-prompts.ts` says why. One
-    // question at a time in the chat it is put to, a mission's as well (`askedIn`); the one shown says how many wait.
-    onRequest: (notice) => void prompts.post(notice),
+    // question at a time in the chat it is put to, a mission's and an app's as well (`askedIn`); the one shown says how many wait.
+    onRequest: (notice) => {
+      void prompts.post(notice);
+      questions.tell({ id: notice.request.id, gatewayId: notice.gatewayId, chatId: notice.request.chatId });
+    },
     onBehind: (id, behind) => prompts.behind(id, behind),
-    askedIn: missions.askedIn,
+    askedIn,
     onSettled: (request, settlement) => prompts.settled(request, settlement),
     /**
      * A `yes` that arrived after the turn stopped waiting.
@@ -270,7 +295,7 @@ export function buildTurnParts(
       input.pipeline().resumeAfterApproval(request, decision, by);
     },
   });
-  return { linkFor, missions, notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
+  return { linkFor, missions, apps, placeForApp: (owner: string, app: string) => placeFor(appPeople, owner, app), onQuestion: questions.on.bind(questions), notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
 }
 
 /** What a room keeps of its own: who answers what tags nobody there, whether its agent is told who comes and goes, its name. */
@@ -391,6 +416,7 @@ export async function buildTurnMachine(
     attachments: stores.attachments,
     attachmentIndex: stores.attachmentIndex,
     access: stores.access,
+    learnAccount: learnAccounts({ config, configPath: input.configPath, audit }),
     openDoor: stores.openDoor,
     jobs,
     spill: stores.spill,

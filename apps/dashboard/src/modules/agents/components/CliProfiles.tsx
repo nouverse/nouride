@@ -10,6 +10,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, CheckCircle2, KeyRound, Plus, RefreshCw } from "lucide-react";
 import { api } from "@/commons/lib/api";
+import { accountList } from "@/commons/lib/next-accounts";
 import type { CliLoginView, CliProfile } from "@nouride/wire";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { CliSignIn } from "@/commons/components/agents/CliSignIn";
@@ -25,6 +26,8 @@ export interface CliProfilesProps {
   canLogin: boolean;
   loginNote?: string | undefined;
   login: CliLoginView | null;
+  /** The accounts it moves through at a limit, the one it starts on first (`AgentCli.accounts`). */
+  accounts?: string[] | undefined;
   /** The daemon's answer; undefined while it asks the CLI. */
   answer: { profiles: CliProfile[]; separate: boolean } | undefined;
   checking: boolean;
@@ -39,7 +42,9 @@ export interface CliProfilesProps {
 
 export function CliProfiles(props: CliProfilesProps) {
   const { agentId, agentName, cliName, cli, admin, canLogin, login, answer } = props;
-  const use = useMutation({ mutationFn: (profile: string) => api.setAgentCli(agentId, { profile }), onSuccess: props.onChanged });
+  // Put first, the rest of its list kept: the one name alone would take away what it goes on with at a limit.
+  const kept = props.accounts ?? [];
+  const use = useMutation({ mutationFn: (profile: string) => api.setAgentCli(agentId, { profile: kept.length > 1 ? accountList(profile, kept) : profile }), onSuccess: props.onChanged });
   const profiles = answer?.profiles ?? [];
   const inUse = profiles.find((profile) => profile.inUse);
 

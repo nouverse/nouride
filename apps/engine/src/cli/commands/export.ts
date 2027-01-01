@@ -7,7 +7,7 @@
  * (`--stdin`). `--no-secrets` makes a file that holds none, and says so first.
  */
 
-import { dirname, ensureDir, fileExistsSync, join, listDir, openLinePrompt, readStdin, removePath, resolve, statFile } from "@nouride/runtime";
+import { dirname, ensureDir, fileExistsSync, isProcessAlive, join, listDir, openLinePrompt, readStdin, removePath, resolve, statFile } from "@nouride/runtime";
 import { BOLD, DIM, GREEN, RESET, YELLOW, emit, fail, flagValue, hasFlag, say, usageError } from "@nouride/cli-kit";
 import { formatBytes, plural } from "@nouride/shared";
 import { openCommandSecretStore } from "@/boot/secret-store.ts";
@@ -101,7 +101,12 @@ export async function exportInstall(args: string[]): Promise<void> {
     else secrets = { passphrase, store, count };
   }
 
-  const work = join(config.daemon.dataDir, "export-work");
+  // A folder for each export, by its process: two at once shared one, and the first to end removed it under the other.
+  for (const left of listDir(config.daemon.dataDir)) {
+    const owner = /^export-work(?:-(\d+))?$/.exec(left.name);
+    if (owner && !isProcessAlive(Number(owner[1]))) removePath(join(config.daemon.dataDir, left.name));
+  }
+  const work = join(config.daemon.dataDir, `export-work-${process.pid}`);
   ensureDir(work, 0o700);
   const db = openForExport(dbPath);
   try {
@@ -109,6 +114,13 @@ export async function exportInstall(args: string[]): Promise<void> {
     if (!done.ok) fail("The file was not made.", done.error);
     emit({ path: done.path, bytes: done.bytes, manifest: done.manifest });
     say(`${GREEN}✓${RESET} ${done.path}  ${DIM}${formatBytes(done.bytes)}${RESET}`);
+    const { unread, credentials: named } = done.manifest.passed;
+    if (named) {
+      say(`${YELLOW}!${RESET} ${named} ${plural(named, "file or folder", "files and folders")} named as a key, a password or a token ${named === 1 ? "is" : "are"} not in the file. Carry what you need of ${named === 1 ? "it" : "them"} yourself:`);
+      for (const name of done.named) say(`  - ${name}`);
+      if (named > done.named.length) say(`  ${DIM}and ${named - done.named.length} more${RESET}`);
+    }
+    if (unread) say(`${YELLOW}!${RESET} ${unread} ${plural(unread, "file or folder", "files or folders")} could not be read by the account this ran as, so ${unread === 1 ? "it is" : "they are"} not in the file. Nouride's log names the first of them.`);
     say(`${DIM}  It holds every chat and memory${secrets ? `, and ${secrets.count} ${plural(secrets.count, "secret")} sealed to the passphrase` : ""}: keep it as you would keep those.${RESET}`);
     say(`${DIM}  On the new machine: install Nouride, then ${BOLD}nouride import <this file>${RESET}${DIM}, or its dashboard's Settings, Export and import.${RESET}`);
   } finally {

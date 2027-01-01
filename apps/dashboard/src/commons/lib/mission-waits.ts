@@ -33,6 +33,11 @@ export function isDraft(mission: Pick<MissionView, "status" | "waitKind" | "star
   return mission.status === "waiting" && mission.waitKind === "accept" && mission.startedAt === null;
 }
 
+/** What came of one that was stopped: dropped, where nothing of it had run, as the button under it in a chat says. */
+export function stoppedOrDropped(mission: Pick<MissionView, "startedAt">): "stopped" | "dropped" {
+  return mission.startedAt === null ? "dropped" : "stopped";
+}
+
 /**
  * Whether it waits for the reader. One at work with a question open does. An approval is counted and answered as one,
  * and a mission paused because its model could not answer tries again by itself: neither is a card. Nor is one the

@@ -57,6 +57,26 @@ function pacedGateway() {
 /** The write happens on a timer, so a test has to let it land. */
 const settle = () => sleep(10);
 
+describe("a bubble's last write", () => {
+  test("is said to be the closing one, sealed or finished, and the ones before it are not", async () => {
+    const { gateway } = fakeGateway();
+    const writes: [string, boolean][] = [];
+    gateway.editMessage = async (_chat, _id, text, options) => (writes.push([text.slice(0, 1), options?.closing === true]), true);
+    const progress = progressOn(gateway);
+
+    progress.step("exec one");
+    await settle();
+    progress.step("exec two");
+    await eventually(() => writes.length === 1, 4_000, "the second step to be written");
+    await progress.seal("waiting for approval");
+    progress.step("exec three");
+    await settle();
+    await progress.finish("ok");
+
+    expect(writes).toEqual([["⏳", false], ["⏸", true], ["✓", true]]);
+  });
+});
+
 describe("the live line", () => {
   test("a multi-line command collapses to one line", async () => {
     // `describeToolCall` joins an argv with spaces, so `exec python3 -c "<script>"` arrives carrying

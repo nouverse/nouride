@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ExportPlan, ImportChecked, ImportReport, TransferState } from "@nouride/wire";
 import { didNotCome } from "@/modules/transfer/components/ImportedCard";
+import { following, restartDaemon } from "@/commons/lib/restart";
 import { holdsLines, waitingLine } from "@/commons/lib/transfer-words";
 import { answer, dom, RESPONSES, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
@@ -100,9 +101,10 @@ describe("the words of a file", () => {
       "The agents' own folders: the file was made without them",
       "A chat app's own session, such as a linked WhatsApp: link it again on Connections",
       "Backups, logs and installed tools: these are made again here",
-      "3 files in the agents' folders that were links, or held a sign-in or a key",
+      "3 of the agents' files and folders that were links, or are named as a key, a password or a sign-in",
     ]);
     expect(didNotCome({ ...REPORT, secrets: null, folders: true, passed: { links: 0, credentials: 0 } })).toContain("Secrets: the file held none, so each is entered again on Secrets");
+    expect(didNotCome({ ...REPORT, passed: { links: 0, credentials: 0, unread: 3 } })).toContain("3 of the agents' files and folders that could not be read when the file was made");
   });
 });
 
@@ -181,6 +183,7 @@ describe("making the file", () => {
     expect(seen.secrets).toContain("The secrets (4), locked with a password");
     expect([before, after, ticked, twice]).toEqual([0, 1, 1, 2]);
     expect(seen.sized).toContain("About 5.2 MB before it is packed");
+    expect(seen.sized).toContain("Files and folders named as a key, a password or a sign-in are left out (12 here).");
     expect(seen.withFolders.at(-1)).toBe("The agents' own folders: 310 files, 80.0 MB");
     expect(seen.larger).toContain("About 85.2 MB before it is packed");
     expect(seen.again).toBe(true);
@@ -385,6 +388,23 @@ describe("after an import", () => {
     expect(seen.kept).toContain("2 sign-ins and 1 device were ended");
     expect(seen.kept).toContain(REPORT.kept);
     expect(record!.sent).toEqual([{ method: "POST", path: "/transfer/live", body: {} }]);
+  });
+
+  test("Go live is sent while a restart waits for running work, and Restart pressed again only joins the one that waits", async () => {
+    answer({ "/transfer": { status: 200, body: { ...STATE, imported: REPORT, held: true } } });
+    await renderPage("/transfer", async (host) => {
+      await eventually(() => card(host, "data-go-live") !== null, 3_000, "the report");
+      record = recordWrites({
+        "/restart": () => ({ status: 200, body: { ok: true, supervisor: "systemd", waiting: true, note: "Once the running work is done." } }),
+        "/transfer/live": () => ({ status: 200, body: { report: { ...REPORT, live: true }, restarting: false, restart: true } }),
+      });
+      await restartDaemon();
+      expect(following()).toBe(true);
+      await restartDaemon();
+      button(host, "Go live")!.click();
+      await eventually(() => record!.sent.length === 2, 3_000, "Go live, beside the restart that waits");
+    });
+    expect(record!.sent.map((one) => one.path)).toEqual(["/restart", "/transfer/live"]);
   });
 
   test("once live it says so, offers no Go live, and the note can be put away", async () => {

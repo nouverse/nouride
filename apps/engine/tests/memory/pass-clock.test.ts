@@ -24,6 +24,16 @@ describe("when the pass starts", () => {
     expect(due(1, 0, null, 1)).toBeNull();
   });
 
+  test("late in the evening, a night held up past midnight is still due, for its own day, and not a morning later", () => {
+    const night = (hh: number, mm: number, day: number, lastDay: string | null) => {
+      const input = { now: at(hh, mm, day), timeZone: TZ, at: "23:50", lastDay };
+      return [isDue({ ...input, running: 0 }), nextRun(input)];
+    };
+    expect(night(0, 5, 26, "2026-09-24")).toEqual(["2026-09-25", { at: at(23, 50, 25), due: true }]);
+    expect(night(0, 5, 26, "2026-09-25")).toEqual([null, { at: at(23, 50, 26), due: false }]);
+    expect(night(8, 0, 26, "2026-09-24")).toEqual([null, { at: at(23, 50, 26), due: false }]);
+  });
+
   test("the next run: today at the hour until today has had it — due once the hour has passed — then tomorrow", () => {
     const next = (hh: number, mm: number, lastDay: string | null = null) => nextRun({ now: at(hh, mm), timeZone: TZ, at: "01:00", lastDay });
     expect(next(0, 30)).toEqual({ at: at(1, 0), due: false });
@@ -126,6 +136,36 @@ describe("the pass on its clock", () => {
     }
   });
 
+  test("a night begun after midnight is the day's before, so that evening's is due too", async () => {
+    h.config.memory.passAt = "23:50";
+    h.memory.passRuns.skipped({ at: at(23, 50, 24), day: "2026-09-24" });
+    h.clock.now = at(0, 5, 26);
+    const late = pass({ tickMs: 20 });
+    try {
+      await eventually(() => h.memory.passRuns.lastScheduledDay() !== "2026-09-24", 4_000, "the night's run");
+      expect(h.memory.passRuns.lastScheduledDay()).toBe("2026-09-25");
+    } finally {
+      clearInterval(late.timer);
+    }
+  });
+
+  test("a run that could not be written down as it began does not stand as running: the next one runs", async () => {
+    h.dm(GADING_DM, "nouva", "halo", "halo", at(9));
+    const { started } = h.memory.passRuns;
+    h.memory.passRuns.started = () => {
+      throw new Error("database or disk is full");
+    };
+    const memoryPass = pass();
+    try {
+      await expect(memoryPass.run()).rejects.toThrow("database or disk is full");
+      expect(memoryPass.status()).toMatchObject({ running: false, lastRun: null });
+      h.memory.passRuns.started = started;
+      expect(await memoryPass.run()).toMatchObject({ report: { filed: 1 } });
+    } finally {
+      clearInterval(memoryPass.timer);
+    }
+  });
+
   test("the status says a run is going on and since when, then when it ran, what it did and when the next one is", async () => {
     h.dm(GADING_DM, "nouva", "halo", "halo", at(9));
     let release = () => {};
@@ -164,6 +204,30 @@ describe("the pass on its clock", () => {
       expect(calls.map((call) => call.model)).toEqual(["gpt-small", "gpt-nix"]);
       expect(used.map((row) => row.agentId)).toEqual(["nouva", "nix"]);
       expect(memoryPass.status()).toMatchObject({ enabled: true, at: "01:00", running: false, lastRun: { filed: 2, failed: 0 } });
+    } finally {
+      clearInterval(memoryPass.timer);
+    }
+  });
+
+  /**
+   * Live: 15 of 327 answers stopped at the pass's 1,500 tokens, on a model that thinks in the same room. Asked again the
+   * next night at the same limit, a conversation was cut the same, and after its third night given up on.
+   */
+  test("a conversation whose answer was cut at its limit is asked about again at once, with more room, and filed that night", async () => {
+    h.dm(GADING_DM, "nouva", "halo", "halo", at(9));
+    const rooms: (number | undefined)[] = [];
+    const chat = async ({ model, maxTokens }: { model: string; maxTokens?: number }) => {
+      const usage = { inputTokens: 100, outputTokens: 10 };
+      if (rooms.push(maxTokens) === 1) return { text: '{"summary": "Fil', cutAtLimit: true, stopReason: "max_tokens", model, usage };
+      return { text: JSON.stringify({ summary: "Filed." }), model, usage };
+    };
+    const memoryPass = pass({ providers: { get: () => ({ chat }) as never } as never });
+    try {
+      const result = await memoryPass.run();
+      // Both calls recorded, and both counted against the night's own budget.
+      expect(result).toMatchObject({ report: { filed: 1, failed: [], spent: { tokens: 220 } } });
+      expect(rooms).toEqual([1_500, 6_000]);
+      expect(used).toHaveLength(2);
     } finally {
       clearInterval(memoryPass.timer);
     }

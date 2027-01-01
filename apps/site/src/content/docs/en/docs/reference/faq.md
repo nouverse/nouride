@@ -182,6 +182,11 @@ which asks you every time.
 Yes, through the Model Context Protocol, declared per agent.
 [MCP servers →](/en/docs/architecture/agents/#mcp-servers)
 
+**Can I use my agents from ChatGPT, Claude or my editor?**
+Yes. Under **Settings → Connected apps** you connect an AI app and say what it may do: at first it may ask one agent,
+and nothing else. In Zed, OpenBot and other apps that speak ACP, an agent of yours can be the one you chat with.
+[Connected apps →](/en/docs/manual/connected-apps/)
+
 **Can my AI assistant read this manual?**
 Yes. [`@@SITE_URL@@/llms.txt`](@@SITE_URL@@/llms.txt) is this manual's index written for a model: every page by
 name with a line on each, one text file per section, and one of the whole manual. Give that address to the assistant

@@ -50,7 +50,7 @@ describe("a room's membership", () => {
     const store = await openStore();
 
     expect(store.membersOf("discord:nero", "1234")).toEqual([]);
-    expect(store.hasMembers("discord:nero", "1234")).toBe(false);
+    expect(store.has("discord:nero", "1234")).toBe(false);
     expect(store.get("discord:nero", "1234")).toBeNull();
   });
 
@@ -348,6 +348,7 @@ async function mountSend(input: {
       enabled: () => ["nouva", "nero", "nox"].map((id) => ({ config: { id, displayName: id } })),
       isPaused: (id: string) => paused.has(id),
     },
+    pipeline: { answersWhilePaused: () => false },
     audit: { record: () => undefined },
     ctx: { config: { daemon: { defaultAgent: "nouva" }, people: [] } },
   };

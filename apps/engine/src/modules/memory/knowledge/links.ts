@@ -11,6 +11,7 @@
  * Pure.
  */
 
+import { nextOf } from "@nouride/shared";
 import { documentKey } from "./related.ts";
 
 export interface LinkTarget {
@@ -19,10 +20,6 @@ export interface LinkTarget {
   target: string;
 }
 
-/** `](target)`, the target up to a space or the closing parenthesis, `<…>` allowed around it, a title allowed after. */
-const MARKDOWN = /\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"')]*["'])?\s*\)/g;
-/** `[[Target]]`, `[[Target|shown as]]`, `[[Target#Heading]]`. */
-const WIKI = /\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g;
 /** A target with a scheme of its own (`https:`, `mailto:`), or only a place in this document (`#…`). */
 const NOT_A_DOCUMENT = /^(?:[a-z][a-z0-9+.-]*:|#)/i;
 
@@ -34,20 +31,68 @@ function decoded(text: string): string {
   }
 }
 
+/**
+ * `](target)`, the target up to a space or the closing parenthesis, `<…>` allowed around it, a title allowed after. Each
+ * closing mark is looked for once (`nextOf`): a document may be 50 MB, and one full of `[a](b` took a second for every
+ * 32,000 characters, and four times that at twice the length.
+ */
+function* markdownTargets(text: string): Generator<string> {
+  const targetEnds = nextOf(text, /[)\s>]/);
+  const wordBehind = nextOf(text, /\S/);
+  const titleEnds = nextOf(text, /["')]/);
+  const wordBehindTitle = nextOf(text, /\S/);
+  const word = /\S/g;
+  for (let at = text.indexOf("]("); at >= 0; at = text.indexOf("](", at)) {
+    at += 2;
+    word.lastIndex = at;
+    let from = word.exec(text)?.index ?? text.length;
+    if (text[from] === "<") from += 1;
+    const to = targetEnds(from);
+    if (to === from) continue;
+    const behind = text[to] === ">" ? to + 1 : to;
+    let end = wordBehind(behind);
+    if (end > behind && (text[end] === '"' || text[end] === "'")) {
+      const close = titleEnds(end + 1);
+      if (text[close] === ")") continue;
+      end = wordBehindTitle(close + 1);
+    }
+    if (text[end] !== ")") continue;
+    yield text.slice(from, to);
+    at = end + 1;
+  }
+}
+
+/** `[[Target]]`, `[[Target|shown as]]`, `[[Target#Heading]]`. */
+function* wikiTargets(text: string): Generator<string> {
+  const targetEnds = nextOf(text, /[\]|#\n]/);
+  const headingEnds = nextOf(text, /[\]|\n]/);
+  const wordsEnd = nextOf(text, /[\]\n]/);
+  for (let at = text.indexOf("[["); at >= 0; at = text.indexOf("[[", at)) {
+    const from = at + 2;
+    at += 1;
+    const to = targetEnds(from);
+    let end = to;
+    if (text[end] === "#") end = headingEnds(end + 1);
+    if (text[end] === "|") end = wordsEnd(end + 1);
+    if (to === from || !text.startsWith("]]", end)) continue;
+    yield text.slice(from, to);
+    at = end + 2;
+  }
+}
+
 /** What one text links to, in order, each once. */
 export function linksIn(text: string): LinkTarget[] {
   const out = new Map<string, LinkTarget>();
   const add = (link: LinkTarget) => {
     if (link.target) out.set(`${link.kind}:${link.target}`, link);
   };
-  for (const match of text.matchAll(MARKDOWN)) {
-    const raw = match[1]!.trim();
+  for (const raw of markdownTargets(text)) {
     if (NOT_A_DOCUMENT.test(raw)) continue;
     const target = decoded(raw.split(/[?#]/)[0]!);
     add(target.startsWith("/") ? { kind: "rooted", target: target.replace(/^\/+/, "") } : { kind: "relative", target });
   }
-  for (const match of text.matchAll(WIKI)) {
-    const target = match[1]!.trim();
+  for (const named of wikiTargets(text)) {
+    const target = named.trim();
     add(target.includes("/") ? { kind: "rooted", target: target.replace(/^\/+/, "") } : { kind: "name", target });
   }
   return [...out.values()];

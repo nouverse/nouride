@@ -109,7 +109,7 @@ export class SecretGuard {
   private readonly cleared = new Set<string>();
 
   /** The question this command must be asked, or null. */
-  ask(ctx: Pick<ToolContext, "turnId" | "untrustedRead">, named: readonly NamedHandle[]): GateAsk | null {
+  ask(ctx: Pick<ToolContext, "turnId" | "untrustedRead" | "app">, named: readonly NamedHandle[]): GateAsk | null {
     if (named.length === 0 || !ctx.untrustedRead?.length) return null;
     const open = named.filter((handle) => !this.cleared.has(this.key(ctx, handle.handle)));
     if (open.length === 0) return null;
@@ -119,7 +119,7 @@ export class SecretGuard {
       grantable: false,
       hardline: true,
       hardlineClass: "credential-out",
-      reason: `it uses ${what}, sent in this chat, after this turn read outside content (${ctx.untrustedRead.join(", ")}), which could be what asked for it`,
+      reason: ctx.app ? `it uses ${what}` : `it uses ${what}, sent in this chat, after this turn read outside content (${ctx.untrustedRead.join(", ")}), which could be what asked for it`,
     };
   }
 

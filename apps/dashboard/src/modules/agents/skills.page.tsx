@@ -224,7 +224,8 @@ export default function AgentSkillsPage({ agentId }: { agentId: string }) {
       >
         <ErrorNote error={skills.error ?? save.error} />
 
-        {list.length === 0 ? (
+        {/* A load that failed says only that: nothing was read to call empty. */}
+        {!skills.data ? null : list.length === 0 ? (
           <div className="space-y-2 py-4 text-sm text-base-content/65">
             <p>No skills yet. An agent writes one when it works out how to do something, or you can find one on the Skills Workshop's Explore tab.</p>
             <Details>
@@ -234,7 +235,7 @@ export default function AgentSkillsPage({ agentId }: { agentId: string }) {
               </p>
             </Details>
           </div>
-        ) : list.length > 0 && visible.length === 0 ? (
+        ) : visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-base-content/65">
             {query.trim() ? `Nothing ${shown === "all" ? "" : `under ${SHOWN.find((entry) => entry.value === shown)!.label} `}matches “${query}”.` : SHOWN.find((entry) => entry.value === shown)!.none}
           </p>
@@ -258,7 +259,7 @@ export default function AgentSkillsPage({ agentId }: { agentId: string }) {
           </Link>
           .
         </span>
-        {!editable ? <span>Read only: you need the operator role to change this.</span> : null}
+        {skills.data && !editable ? <span>Read only: you need the operator role to change this.</span> : null}
       </div>
     </div>
   );

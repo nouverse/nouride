@@ -37,3 +37,19 @@ describe("nouride memory set pass_model", () => {
     expect(await capture(() => memoryCommand(client, ["settings"]))).toContain("with each agent's own small-tier model");
   });
 });
+
+test("memory forget leaves out a count an older daemon does not send", async () => {
+  const report = { episodesDeleted: 1, factsRemoved: 2, factsLeft: 0, summariesRewritten: 0, summariesAnonymized: 0, flagged: [], proposals: 0 };
+  const client = { post: async () => report } as never;
+  const said = await capture(() => memoryCommand(client, ["forget", "sam"]));
+  expect(said).toContain("2 fact(s) removed, 0 summary(ies) rewritten");
+  expect(said).not.toContain("undefined");
+  expect(said).not.toContain("small letters");
+});
+
+test("memory forget says where a name that may be an ordinary word was left", async () => {
+  const report = { episodesDeleted: 0, factsRemoved: 0, factsChanged: 1, factsLeft: 2, episodesLeft: 3, summariesRewritten: 0, summariesAnonymized: 1, flagged: [], proposals: 0 };
+  const said = await capture(() => memoryCommand({ post: async () => report } as never, ["forget", "will", "--anonymize"]));
+  expect(said).toContain("2 fact(s) hold the name in small letters");
+  expect(said).toContain("3 conversation(s) hold the name in small letters");
+});

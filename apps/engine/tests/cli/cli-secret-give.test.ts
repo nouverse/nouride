@@ -48,3 +48,16 @@ test("take: the agent reaches the daemon by name; one it was not handed is said 
   expect(taken.text).toContain("nouva's commands are handed nougate_nix no more");
   expect((await run(["take", "nougate_nix", "--from", "nouva"], { taken: false })).text).toContain("nouva's commands were not handed nougate_nix");
 });
+
+test("give: an --only that names no program is refused, not sent as every command", async () => {
+  const exit = spyOn(process, "exit").mockImplementation((() => {
+    throw new Error("exit");
+  }) as never);
+  const err = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await expect(run(["give", "nougate_nix", "--to", "nouva", "--only", " , "], { commands: ["*"] })).rejects.toThrow("exit");
+  } finally {
+    exit.mockRestore();
+    err.mockRestore();
+  }
+});

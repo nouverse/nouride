@@ -17,7 +17,7 @@ import { doneCard, endedCard, goesOnCard, queuedCard, waitCard } from "./cards.t
 import type { MissionsDeps } from "./deps.ts";
 import { KEEP_MS } from "./limits.ts";
 import { doneNotice, endedNotice, goesOnNotice, needsYouNotice, queuedNotice } from "./notices.ts";
-import { pageOpens, tellNotice, type Notice } from "./telling.ts";
+import { pageOpens, saidIn, tellNotice, type Notice } from "./telling.ts";
 import type { Mission } from "./types.ts";
 
 const log = createLogger("missions");
@@ -55,7 +55,7 @@ export async function tellWait(deps: Tells & Pick<MissionsDeps, "parked" | "send
  * `told` once the notice is there, `handed` once the last file is: seven files take a chat a few seconds, and the
  * agent's own word on the mission stood between the fifth and the sixth.
  */
-export function tellEnded(deps: Pick<MissionsDeps, "tell" | "leftBehind" | "dayOf" | "pageOf" | "sendReport" | "deliver" | "heldBack">, mission: Mission, how: { why?: string; accepted: boolean; reportShown: boolean }): { told: Promise<void>; handed: Promise<void> } {
+export function tellEnded(deps: Pick<MissionsDeps, "tell" | "draftOver" | "leftBehind" | "dayOf" | "pageOf" | "sendReport" | "deliver" | "heldBack">, mission: Mission, how: { why?: string; accepted: boolean; reportShown: boolean; on?: string | undefined }): { told: Promise<void>; handed: Promise<void> } {
   const done = mission.status === "done";
   const goes = (mission.endedAt ?? Date.now()) + KEEP_MS;
   const notice = (files: readonly string[]): Notice => {
@@ -69,7 +69,10 @@ export function tellEnded(deps: Pick<MissionsDeps, "tell" | "leftBehind" | "dayO
     ? left
         .catch((err: unknown) => (log.warn("what an ended mission left uncommitted could not be read", { mission: mission.id, error: String(err) }), [] as string[]))
         .then((files) => tellNotice(deps, mission, notice(notResults(mission, files))))
-    : tellNotice(deps, mission, notice([]));
+    : // One that never ran is said to be dropped where its draft is, or where it was pressed: said under it as well, the chat had it twice.
+      mission.startedAt === null && deps.draftOver
+      ? deps.draftOver(mission, saidIn(deps, mission, notice([])), { ...(how.on ? { on: how.on } : {}), alone: true })
+      : tellNotice(deps, mission, notice([]));
   return { told, handed: told.then(() => (how.reportShown ? undefined : sendReport(deps, mission))).then(() => sendFiles(deps, mission)) };
 }
 

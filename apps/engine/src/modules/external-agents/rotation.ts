@@ -137,6 +137,8 @@ export interface RotationDeps {
   file?: LimitsFile;
   /** Whether an account can be started on: its token is kept. */
   usable: (row: CliRow, account: string) => boolean;
+  /** Whether the last look at an agent's sign-in on an account found it signed out. Absent: none is known to be. */
+  signedOut?: (agentId: string, account: string) => boolean;
   now?: () => number;
   /** Each mark and each move, for the audit log. */
   record?: (action: "cli_account_limited" | "cli_account_moved" | "cli_account_near" | "cli_account_room", details: Record<string, unknown>) => void;
@@ -258,7 +260,10 @@ export class AccountRotation {
     const here = current && accounts.includes(current) && !this.limited(row.id, current, model) ? current : undefined;
     const nearHere = here ? this.near(row.id, here, agent.external.moveAt) : null;
     if (here && !nearHere) return { account: here };
-    const open = accounts.filter((account) => this.deps.usable(row, account) && !this.limited(row.id, account, model));
+    // The first is the agent's own profile, which may be signed in on its Brain tab with nothing kept here to show for it:
+    // passed over, a restart put the agent on its second account and left it there.
+    const signedIn = (account: string) => this.deps.usable(row, account) || (account === accounts[0] && !this.deps.signedOut?.(agent.id, account));
+    const open = accounts.filter((account) => signedIn(account) && !this.limited(row.id, account, model));
     const free = open.find((account) => !this.near(row.id, account, agent.external.moveAt));
     if (free) return { account: free, ...(here && nearHere ? { left: { account: here, mark: nearHere } } : {}) };
     const stay = here ?? open[0];

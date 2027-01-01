@@ -52,7 +52,7 @@ type VaultPart = "episodes" | "groups" | "profiles" | "history" | "proposals" | 
  * frontmatter, so a transcript line that happens to start with `chat:` is what was said.
  */
 export function renameFrontChat(text: string, from: string, to: string): string {
-  const fence = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(text);
+  const fence = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
   if (!fence) return text;
   const line = new RegExp(`^(chat:[ \\t]*["']?)${escapeRegex(from)}:`, "m");
   const front = fence[1]!.replace(line, `$1${to}:`);

@@ -10,6 +10,7 @@
 
 import { arch, hostname, platform } from "node:os";
 import { listDir } from "./fs.ts";
+import { readTextFileSync } from "./read-at-once.ts";
 
 export interface RunningPlatform {
   /** `linux`, `darwin`, … — what `uname` would say, in Node's spelling. */
@@ -22,10 +23,36 @@ export function runningPlatform(): RunningPlatform {
   return { platform: platform(), arch: arch() };
 }
 
-/** The C library programs here are built for; Linux only, null elsewhere. musl's loader is the one file every musl system has and no glibc system does. */
-export function runningLibc(): "glibc" | "musl" | null {
+/** What `runningLibc` reads off the machine. */
+export interface LibcEvidence {
+  /** The files mapped into this very process, or null where that cannot be read. */
+  maps: () => string | null;
+  /** The names in a folder, none where there is no such folder. */
+  names: (dir: string) => string[];
+}
+
+const OWN_MACHINE: LibcEvidence = {
+  maps: () => {
+    try {
+      return readTextFileSync("/proc/self/maps");
+    } catch {
+      return null;
+    }
+  },
+  names: (dir) => listDir(dir).map((entry) => entry.name),
+};
+
+/**
+ * The C library programs here are built for; Linux only, null elsewhere. Asked of the loader this process runs on: a
+ * glibc machine may hold musl's too (Debian's `musl` package), and a musl build fetched for it does not start. Without
+ * that answer, musl's loader counts only where glibc's is not beside it.
+ */
+export function runningLibc(evidence: LibcEvidence = OWN_MACHINE): "glibc" | "musl" | null {
   if (platform() !== "linux") return null;
-  return listDir("/lib").some((entry) => entry.name.startsWith("ld-musl-")) ? "musl" : "glibc";
+  const maps = evidence.maps();
+  if (maps !== null) return maps.includes("/ld-musl-") ? "musl" : "glibc";
+  const loaders = [...evidence.names("/lib"), ...evidence.names("/lib64")];
+  return loaders.some((name) => name.startsWith("ld-musl-")) && !loaders.some((name) => name.startsWith("ld-linux")) ? "musl" : "glibc";
 }
 
 /** What this machine is called on its network (`vps-01`, `Living-Room.local`), as a person would know it by. */

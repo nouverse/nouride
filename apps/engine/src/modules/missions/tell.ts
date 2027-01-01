@@ -75,6 +75,7 @@ export function tellMission(missions: Missions, deps: MissionsDeps, id: string, 
   if ("refused" in kept) return kept;
   const { words, masked } = kept;
   if (words.length > TELL_MAX) return tooLong(words.length);
+  if (came.outside) mission.untrusted = true;
   const { where, said } = handOver(deps, mission, words, who, filesOf(came), came.pictures);
   log.info("a person told a mission", { mission: mission.id, by: who.name, ...(who.via ? { via: who.via } : {}), status: mission.status, chars: words.length, files: came.files?.length ?? 0, ...(masked ? { masked } : {}) });
   const also = alsoSaid(came.files, masked);
@@ -199,6 +200,15 @@ export function markRead(mission: Mission, ids: readonly string[]): boolean {
   if (read.length === 0) return false;
   mission.told = mission.told.map((one) => (read.includes(one) ? { ...one, read: turnNow(mission) } : one));
   readAnswers(mission, (answer) => read.some((one) => one.answers === answer.at));
+  return true;
+}
+
+/** `markRead` taken back: the turn running now was handed them and read none. True where any was marked in it. */
+export function markUnread(mission: Mission, ids: readonly string[]): boolean {
+  const back = mission.told.filter((one) => one.read === turnNow(mission) && ids.includes(one.id));
+  if (back.length === 0) return false;
+  mission.told = mission.told.map((one) => (back.includes(one) ? { ...one, read: undefined } : one));
+  mission.answers = mission.answers.map((answer) => (answer.read === turnNow(mission) && back.some((one) => one.answers === answer.at) ? { ...answer, read: undefined } : answer));
   return true;
 }
 

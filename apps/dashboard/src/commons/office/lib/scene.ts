@@ -225,7 +225,7 @@ export class OfficeScene {
   }
 
   private backgroundOf(layout: OfficeLayout, theme: Theme, daytime: boolean): HTMLCanvasElement {
-    const key = `${theme}:${daytime}:${layout.width}x${layout.height}:${layout.lead ? "lead" : ""}:${layout.away}`;
+    const key = `${theme}:${daytime}:${layout.width}x${layout.height}:${layout.lead ? "lead" : ""}:${layout.away}:${layout.desks.length}:${layout.beds.length}`;
     if (this.background && this.backgroundKey === key) return this.background;
     const canvas = document.createElement("canvas");
     canvas.width = layout.width;

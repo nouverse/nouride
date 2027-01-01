@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { decideExec } from "../src/index.ts";
-import { scriptSegments } from "../src/shell-segments.ts";
+import { scriptParts, scriptSegments } from "../src/shell-segments.ts";
 
 function decide(script: string) {
   return decideExec({
@@ -48,6 +48,26 @@ describe("scriptSegments", () => {
     "'unterminated",
   ])("unreadable: %s", (script) => {
     expect(scriptSegments(script)).toBeNull();
+  });
+});
+
+describe("scriptParts", () => {
+  test("keeps a backslash in double quotes where the shell does", () => {
+    expect(scriptSegments(String.raw`printf "a\nb \"c\" \$d \\e"`)).toEqual([["printf", String.raw`a\nb "c" $d \e`]]);
+  });
+
+  test("says what joins each command to the one before, a new line behind an operator as none", () => {
+    expect(scriptParts("a x && b |\nc || d; e\n\nf")?.map(({ words, joined }) => [joined, words[0]])).toEqual([["", "a"], ["&&", "b"], ["|", "c"], ["||", "d"], [";", "e"], [";", "f"]]);
+  });
+
+  test("tells which words the shell fills in with files, wherever in one its pattern stands, and none in quotes", () => {
+    expect(scriptParts("rm * ''* && find . -name '*.ts' && ls -l src/*.ts a?b*; cat \\*x [ab] -d[e]f && wc a")?.map((part) => part.filled ?? [])).toEqual([[1, 2], [], [2, 3], [2, 3], []]);
+  });
+
+  test("reads a program by its path from the folder only where it is asked to", () => {
+    expect([scriptParts("cd a && ./gradlew test"), scriptParts("../x/run a", {}), scriptSegments("./cat a")]).toEqual([null, null, null]);
+    expect(scriptParts("cd a && ./gradlew test; ../x/run a", { byPath: true })?.map((part) => part.words[0])).toEqual(["cd", "./gradlew", "../x/run"]);
+    expect([scriptParts("./* a", { byPath: true }), scriptParts(". ./a.sh", { byPath: true }), scriptParts("./$x a", { byPath: true })]).toEqual([null, null, null]);
   });
 });
 

@@ -12,11 +12,12 @@ export const notesApi = {
   notes: (sessionId: string) => request<WorkNotes>(`${control}/sessions/${encodeURIComponent(sessionId)}/notes`),
   /**
    * Replace the whole file. Operators and up. A refusal — over 8 KB, or it holds a credential's value — is a 400 whose
-   * `error` is a sentence for the person who typed it.
+   * `error` is a sentence for the person who typed it. `expected` is the text the edit began on: notes that hold
+   * another by now are not written over (409).
    */
-  saveNotes: (sessionId: string, text: string) =>
+  saveNotes: (sessionId: string, text: string, expected: string) =>
     request<Pick<WorkNotes, "text" | "tasks">>(`${control}/sessions/${encodeURIComponent(sessionId)}/notes`, {
       method: "PUT",
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, expected }),
     }),
 };

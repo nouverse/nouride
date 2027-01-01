@@ -68,6 +68,8 @@ describe("what a person sees", () => {
     expect(seenTone(waiting("accept"))).toContain("text-warning");
     expect(seenAs({ ...MISSION, status: "failed", seen: "ended" })).toBe("Ended · failed");
     expect(seenAs({ ...MISSION, status: "stopped", seen: "ended" })).toBe("Ended · stopped");
+    // Nothing of it had run: it is dropped, as the button under it in a chat says.
+    expect(seenAs({ ...MISSION, status: "stopped", seen: "ended", startedAt: null })).toBe("Ended · dropped");
     expect(seenAs({ ...MISSION, status: "queued" })).toBe("Working · queued");
     expect(seenAs({ ...MISSION, status: "checking" })).toBe("Working · checking");
     expect(seenAs(MISSION)).toBe("Working");
@@ -165,6 +167,8 @@ describe("what a person can say to it now", () => {
     // On the board: with what needs the reader, under its own tag, with who and since when.
     expect(columnOf(paused)).toBe("needs");
     expect(badgeOf(paused)).toBe("Paused");
+    // One that was stopped, and one dropped before any of it had run.
+    expect([1, null].map((startedAt) => badgeOf({ ...paused, status: "stopped", waitKind: null, seen: "ended", startedAt }))).toEqual(["Stopped", "Dropped"]);
     expect(cardLine(paused)).toEqual({ label: "Paused", text: "by Gading. Its work so far is kept. Resume lets it go on." });
     expect(timeLine(paused, paused.updatedAt + 3 * 60_000)).toBe("paused 3 min ago");
     expect(whenLines(paused).map((line) => line.label)).toContain("Paused since");
@@ -289,6 +293,8 @@ describe("what it needs from a person", () => {
     expect(needsYouSaid(waiting("accept", { reason: "Wrote result.txt." }))).toBe("Its work is done and its checks passed. Accept the result, or Continue with what is missing.");
     expect(needsYouSaid(waiting("accept", { checks: [] }))).toBe("Its work is done. Accept the result, or Continue with what is missing.");
     expect(needsYouSaid(waiting("accept", { startedAt: null, byAgent: "nox" }))).toBe("A draft by nox: nothing runs until someone starts it.");
+    // Drafted for a connected app: the app is what its person knows it by.
+    expect(needsYouSaid(waiting("accept", { startedAt: null, byAgent: "nox", byApp: "Claude Code" }))).toBe("A draft from Claude Code: nothing runs until someone starts it.");
     expect(needsYouSaid(waiting("approval", { reason: "#apr_1 exec: rm -rf build" }))).toBe("Nothing else can move until you answer #apr_1 exec: rm -rf build.");
     expect(needsYouSaid(waiting("stuck", { reason: "three turns in a row failed" }))).toBe("It is stuck: three turns in a row failed. Continue to try again, Stop to end it.");
   });

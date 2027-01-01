@@ -7,6 +7,7 @@
  */
 
 import {
+  formatBytes,
   imageMode,
   isOpenAgent,
   nativeVision,
@@ -316,7 +317,7 @@ export class AttachmentIntake {
      */
     const { pictures: native, takes } = await this.shown(agentId);
     // A coding CLI opens a picture it is not shown at its path: a description would be a model call for what it reads.
-    const read = native || takes ? all : await Promise.all(all.map((o) => this.readImage(o, agentId)));
+    const read = native ? all.map((o) => this.withinLimit(o)) : takes ? all : await Promise.all(all.map((o) => this.readImage(o, agentId)));
     // And opens each at a path inside its own folder, where no CLI asks before reading (`agent-folder.ts`).
     const described = takes ? await placedIn(privateWorkspace(this.deps.config.daemon.workspaceDir, agentId), agentId, read) : read;
     const images = native ? imageRefs(described, allRefs, this.deps.config.media.maxImageBytes, envelope.timestamp) : [];
@@ -587,6 +588,16 @@ export class AttachmentIntake {
     const text = deafAlertText(target.agentId, target.model || "its model", reason);
     if (!text || !this.deafAlerts.due(target.model, reason)) return;
     void notifier.alert(`audio_deaf:${target.model}:${reason}`, text);
+  }
+
+  /**
+   * A picture heavier than a model is sent says so, and is counted as not seen: the notice told the model that it was
+   * looking at it, or, where it came alone, that no vision model was configured, and the agent passed that on.
+   */
+  private withinLimit(outcome: AttachmentOutcome): AttachmentOutcome {
+    const most = this.deps.config.media.maxImageBytes;
+    if (!isStored(outcome) || outcome.type !== "image" || (outcome.size ?? 0) <= most) return outcome;
+    return { ...outcome, visionError: `${outcome.filename ?? "it"} is ${formatBytes(outcome.size ?? 0)}, more than the ${formatBytes(most)} a picture sent to a model may be` };
   }
 
   /**

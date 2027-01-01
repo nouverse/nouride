@@ -104,13 +104,13 @@ export function registerDraftRoutes(control: ControlApp, deps: ControlDeps): voi
   control.get("/skills/drafts", (c) => {
     if (!deps.reflection) return c.json({ enabled: false, pending: [], recent: [] } satisfies { enabled: boolean; pending: SkillDraft[]; recent: SkillDraft[] });
 
-    const recent = deps.reflection.recent(50);
     return c.json({
       enabled: true,
-      pending: recent.filter((draft) => draft.status === "pending").map(toJson),
+      // Every one that waits, however many were decided since it was written.
+      pending: deps.reflection.pending().map(toJson),
       // Decided rows only — the pending ones are already above, and repeating them would double
       // every row in a table that is meant to be read at a glance.
-      recent: recent.filter((draft) => draft.status !== "pending").map(toJson),
+      recent: deps.reflection.recent(50).filter((draft) => draft.status !== "pending").map(toJson),
     } satisfies { enabled: boolean; pending: SkillDraft[]; recent: SkillDraft[] });
   });
 
@@ -282,7 +282,15 @@ export function registerDraftRoutes(control: ControlApp, deps: ControlDeps): voi
 
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const result = await deps.reflection.approve(c.req.param("id"), principal.actor, readEdits(body));
-    if (!result.ok) return c.json({ error: result.error, plain: "The skill was not kept. Check its name and what you changed, and try again." }, 400);
+    if (!result.ok) {
+      const plain =
+        result.why === "changed-since"
+          ? "It was not kept: the skill was changed after this draft was made, and keeping it would take those changes out. Open the draft to see them, edit it and keep it, or delete it."
+          : result.why === "being-decided"
+            ? "This draft is being decided right now. Look again in a moment."
+            : "The skill was not kept. Check its name and what you changed, and try again.";
+      return c.json({ error: result.error, plain }, 400);
+    }
 
     // Kept, and the agents not loaded again: said with the answer, the command line's words with the reason in them,
     // and the page's. The page's are a chat's too (`NOT_LOADED_AFTER_APPROVAL`), held to these by the route's test.
@@ -302,7 +310,9 @@ export function registerDraftRoutes(control: ControlApp, deps: ControlDeps): voi
     if (!atLeast(principal, "operator")) return c.json({ error: "operator only" }, 403);
 
     const gone = deps.reflection.deny(c.req.param("id"), principal.actor);
-    if (!gone) return c.json({ error: "no such draft, or it has already been decided" }, 404);
+    // Words of its own: it is being approved right now, and is there to look at again.
+    if (!gone.ok && gone.why) return c.json({ error: `the draft ${gone.error}`, plain: "This draft is being decided right now. Look again in a moment." }, 409);
+    if (!gone.ok) return c.json({ error: "no such draft, or it has already been decided" }, 404);
     return c.json({ ok: true } satisfies { ok: true });
   });
 }

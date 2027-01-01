@@ -20,7 +20,7 @@ export function cleanHeadline(headline: string): string | null {
 }
 
 /** The `Headline:` line. */
-const HEADLINE_LINE = /^\s*[-*+]?\s*(?:\*\*|__)?headline(?:\*\*|__)?\s*:(?:\*\*|__)?\s*.*$/im;
+const HEADLINE_LINE = /^[ \t]*(?:[-*+][ \t]*)?(?:\*\*|__)?headline(?:\*\*|__)?[ \t]*:.*$/im;
 
 /**
  * IDENTITY.md with its headline set: the `Headline:` line replaced where there is one, or added after the `Name:` line,
@@ -28,9 +28,9 @@ const HEADLINE_LINE = /^\s*[-*+]?\s*(?:\*\*|__)?headline(?:\*\*|__)?\s*:(?:\*\*|
  */
 export function withHeadline(identity: string, headline: string): string {
   const line = `- **Headline:** ${headline}`;
-  if (HEADLINE_LINE.test(identity)) return identity.replace(HEADLINE_LINE, line);
+  if (HEADLINE_LINE.test(identity)) return identity.replace(HEADLINE_LINE, () => line);
   const lines = identity.split("\n");
-  const name = lines.findIndex((l) => /^\s*[-*+]?\s*(?:\*\*|__)?name(?:\*\*|__)?\s*:/i.test(l));
+  const name = lines.findIndex((l) => /^\s*(?:[-*+]\s*)?(?:\*\*|__)?name(?:\*\*|__)?\s*:/i.test(l));
   const heading = lines.findIndex((l) => /^#/.test(l));
   const at = name >= 0 ? name + 1 : heading >= 0 ? heading + 1 : 0;
   // After a heading, keep the blank line a heading is followed by.

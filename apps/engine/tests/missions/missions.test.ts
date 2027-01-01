@@ -81,7 +81,7 @@ describe("starting", () => {
     expect(h.queued).toHaveLength(0);
     // Said as what it is — a draft nothing has run of — not as a result that passed its checks (0.8.11, `drafts.ts`).
     const id = mission.id.slice(0, 10);
-    expect(h.told.at(-1)!.text).toBe(`📝 Draft ${id} · nova: tidy the logs\n\ntidy the logs\n\nno checks · signed off by: the reviewer · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
+    expect(h.told.at(-1)!.text).toBe(`📝 Draft ${id} · Nova: tidy the logs\n\ntidy the logs\n\nno checks · signed off by: the reviewer · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
     h.missions.accept(mission.id, "Gading");
     await h.settle();
     expect(h.store.get(mission.id)!.status).toBe("running");
@@ -253,6 +253,21 @@ describe("a turn", () => {
     expect(now.status).toBe("waiting");
     expect(now.waitKind).toBe("stuck");
     expect(h.told.at(-1)!.text).toContain("is stuck");
+  });
+
+  test("one whose replies were cut off while it thought: the next turn is told so, and the third in a row tells the person why", async () => {
+    // Each turn starts fresh from the page, so a model that thought its whole reply away twice was handed the same page
+    // with "continue with the next step", and did it again; and its person read only that three turns had called no tool.
+    const h = await missionsHarness();
+    const mission = await h.start();
+    h.turn(mission, { worked: 0, outOfOutput: true });
+    expect(h.queued.at(-1)!.text).toStartWith("your last turn ended because your replies reached the output limit while you were still thinking");
+    // A turn that ends any other way is not told it.
+    h.turn(mission, { worked: 1 });
+    expect(h.queued.at(-1)!.text).toBe("continue with the next step.");
+    for (let i = 0; i < 3; i += 1) h.turn(mission, { worked: 0, outOfOutput: true });
+    expect(h.store.get(mission.id)!.waitKind).toBe("stuck");
+    expect(h.told.at(-1)!.text).toContain("3 turns in a row called no tool and moved no step: its replies reached the output limit while it was still thinking");
   });
 
   test("calls that were all refused are not progress: three such turns and a person is asked", async () => {
@@ -604,7 +619,7 @@ describe("a person", () => {
     expect(h.stopped).toEqual([mission.id]);
     expect(h.killed).toEqual(["job_9"]);
     expect(h.store.get(mission.id)!.status).toBe("stopped");
-    expect(h.told.at(-1)!.text).toContain("stopped: stopped by Gading");
+    expect(h.told.at(-1)!.text).toContain("stopped by Gading.");
   });
 
   test("finds one by the prefix it was shown, and only when one has it", async () => {
@@ -613,6 +628,10 @@ describe("a person", () => {
     expect(h.missions.find(mission.id.slice(0, 10))?.id).toBe(mission.id);
     expect(h.missions.find(mission.id.slice(4, 12))?.id).toBe(mission.id);
     expect(h.missions.find("msn_")).toBeNull();
+    // Still open, however many were made after it.
+    const later = h.store.get(mission.id)!;
+    for (let at = 1; at <= 500; at += 1) h.store.save({ ...later, id: `msn_later${at}`, status: "done", createdAt: later.createdAt + at });
+    expect(h.missions.find(mission.id.slice(0, 10))?.id).toBe(mission.id);
   });
 });
 

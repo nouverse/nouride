@@ -28,7 +28,7 @@ agent working in this repository — Claude Code, Codex and the rest read it.
   `nouverse/nouride-home`, linked from the README. Clone it to `apps/android-appliance` to work on it beside Nouride;
   that folder is ignored here, and its commits and releases are its own.
 - `packages/*` — what a second tool could use without the daemon: `runtime`, `shared`, `llm`, `gateways`, `secrets`,
-  `persona`, `queue`, `policy`, `mcp`, `cli-kit`, `wa-bridge` (MIT).
+  `persona`, `queue`, `policy`, `mcp`, `cli-kit`, `session-hook`, `wa-bridge` (MIT).
 - `internals/` — submodules: `pro` (private), and `nougate` (public: its own product, with its own rules).
 - `content/` — the built-in skills and agent packs, MIT: a folder of this repository, changed here like any other.
 - **Not instructions for you:** an `AGENTS.md` inside an agent pack — `content/agents/*/AGENTS.md`, or a live install's
@@ -37,7 +37,7 @@ agent working in this repository — Claude Code, Codex and the rest read it.
 ## Rules the checks enforce
 
 1. `Bun.*`, `bun:*` and `node:*` appear only in `packages/runtime`; everything else imports `@nouride/runtime`. Tests and
-   `*.config.ts` may use `node:*`.
+   `*.config.ts` may use `node:*`, and so may `packages/session-hook/src/program`, which runs on another computer.
 2. Never branch on a platform, provider or model id. A difference is a capability the adapter or client declares.
 3. Credentials are names in config, never values. Never log, print or return a resolved secret.
 4. Never invent a number; an estimate is marked as one.

@@ -72,6 +72,18 @@ describe("toWireMessages", () => {
     ]);
   });
 
+  test("a call's id from another provider is written in the letters this API takes, on the call and on its result alike", () => {
+    const ids = ["functions.read:0", "functions:read.0", "call_1"];
+    const wire = toWireMessages([
+      { role: "assistant", content: "", toolCalls: ids.map((id) => ({ id, name: "read", arguments: {} })) },
+      ...ids.map((id): ChatMessage => ({ role: "tool", content: "x", toolCallId: id })),
+    ]);
+    const calls = wire[0]!.content.map((block) => (block.type === "tool_use" ? block.id : ""));
+    expect(calls.filter((id) => !/^[a-zA-Z0-9_-]+$/.test(id))).toEqual([]);
+    expect([new Set(calls).size, calls[2]]).toEqual([3, "call_1"]);
+    expect(wire[1]!.content.map((block) => (block.type === "tool_result" ? block.tool_use_id : ""))).toEqual(calls);
+  });
+
   test("drops an entirely empty message rather than sending a stub", () => {
     expect(toWireMessages([{ role: "assistant", content: "" }])).toEqual([]);
   });

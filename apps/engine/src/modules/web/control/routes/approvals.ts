@@ -2,29 +2,16 @@
  * Pending approvals and the standing grants they can turn into.
  */
 
+import { entryOf } from "@nouride/shared";
 import type { ApprovalDecision, ApprovalRequest } from "@nouride/wire";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
+import { askedForApp } from "@/modules/gateways/app.ts";
 import { adminOnly, adminOnlyNotice } from "@/modules/tools/approval-answerers.ts";
-import { sessionIdFor } from "@nouride/shared";
-import { conversationNamed } from "../conversation.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
-import { mayOpen, readerOf, type Reader } from "../whose.ts";
+import { mayAnswerHere, readerOf, type Reader } from "../whose.ts";
 
 /** How many answered requests `?all=1` lists. */
 const SETTLED_LISTED = 50;
-
-/**
- * Whether a request is this reader's to see and to answer: it was asked in a chat they may open, by the question a
- * conversation answers (`whose.ts`). An admin and the control token see every one. Another person's request is not
- * there for an operator: not in the list, not by its id, and not to answer.
- */
-function mayAnswerHere(deps: ControlDeps, reader: Reader, request: { agentId: string; gateway: string; chatId: string }): boolean {
-  if (reader.everyone) return true;
-  // The conversation it was asked in says who opened it; an automation's own and a mission's are read by the chat's
-  // id alone, so one with no row yet is still its owner's.
-  const asked = conversationNamed(deps, sessionIdFor({ agentId: request.agentId, gatewayId: request.gateway, chatId: request.chatId }));
-  return mayOpen(deps, reader, asked ?? { gatewayId: request.gateway, chatId: request.chatId });
-}
 
 export function registerApprovalRoutes(control: ControlApp, deps: ControlDeps): void {
   const readerIn = (c: { get(key: "principal"): Principal }): Reader => readerOf(c.get("principal"), deps.ctx.config.people);
@@ -36,7 +23,9 @@ export function registerApprovalRoutes(control: ControlApp, deps: ControlDeps): 
     deps.reach?.notePoll();
     const agent = c.req.query("agent");
     const reader = readerIn(c);
-    const theirs = <R extends { agentId: string; gateway: string; chatId: string }>(requests: R[]): R[] => requests.filter((request) => mayAnswerHere(deps, reader, request));
+    // Each with the app it is asked for, where it is: the agent works for one, or the call is the app's own.
+    const named = <R extends { gateway: string; chatId: string }>(request: R): R => ((app) => (app ? { ...request, app } : request))(askedForApp(request, (connection) => deps.mcpTokens?.nameOf(connection) ?? null));
+    const theirs = <R extends { gateway: string; chatId: string }>(requests: R[]): R[] => requests.filter((request) => mayAnswerHere(deps, reader, request)).map(named);
     const pending = theirs(deps.approvals.pending(agent));
     // `all=1`: what was answered too, from the rows the gate keeps until its sweep — `nouride approvals --all`.
     if (c.req.query("all") !== "1") return c.json({ pending } satisfies { pending: ApprovalRequest[]; settled?: ApprovalRequest[] });
@@ -56,7 +45,7 @@ export function registerApprovalRoutes(control: ControlApp, deps: ControlDeps): 
       "allow-always": "allow-always",
       deny: "deny",
     };
-    const resolvedDecision = DECISIONS[decision];
+    const resolvedDecision = entryOf(DECISIONS, decision);
     if (!resolvedDecision) {
       return c.json(
         { error: "decision must be one of allow-once, allow-always, deny" },

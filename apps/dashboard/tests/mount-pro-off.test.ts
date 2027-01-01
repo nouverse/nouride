@@ -162,5 +162,7 @@ describe("everybody else, where they sign in", () => {
     expect(await back("pro_off", { error: "unauthorized" })).toBe(KEPT_OUT.plain);
     // Somebody kept out who then tries another account of theirs: that one's answer, not the first one's again.
     expect(await back("no_account", KEPT_OUT)).toContain("has no access here");
+    // Theirs to put right, and where: trying again as it is brings the same answer.
+    expect(await back("email_unverified", { error: "unauthorized" })).toMatch(/is not verified.+Verify it with /);
   });
 });

@@ -20,7 +20,7 @@
  * schedule first and that ordering belongs to the caller.
  */
 
-import { digestFile, ensureDir, extractTarGz, join, makeTempDir, readHeadBytes, removePath, renamePath, runCommand, runningPlatform, setFileMode, statFile, systemProgram } from "@nouride/runtime";
+import { digestFile, ensureDir, extractTarGz, join, listDir, makeTempDir, readHeadBytes, removePath, renamePath, runCommand, runningPlatform, setFileMode, standsAt, statFile, systemProgram } from "@nouride/runtime";
 import { shownAddress } from "./address.ts";
 import type { Edition } from "./edition.ts";
 import { requiresSignature, verifyChecksums } from "./signing.ts";
@@ -75,6 +75,14 @@ export interface ApplyReport {
 }
 
 /**
+ * What was downloaded, or what vouches for it, did not check out: the checksum file's signature, or the tarball against
+ * that file. A class of its own so that the caller throws the download away, where any other failure keeps it.
+ */
+export class VerificationFailed extends Error {
+  override name = "VerificationFailed";
+}
+
+/**
  * Verify, extract, swap.
  *
  * Throws on every failure with a sentence naming the step, because the caller's job is to put
@@ -103,7 +111,7 @@ export async function installStaged(input: InstallInput): Promise<ApplyReport> {
   if (input.signatureUrl) {
     const signature = await fetchText(input.signatureUrl, input.fetchImpl, waits);
     if (!verifyChecksums(checksums, signature, input.trustedKeys)) {
-      throw new Error("the release's checksum file is not signed by Nouverse; refusing to install it");
+      throw new VerificationFailed("the release's checksum file is not signed by Nouverse; refusing to install it");
     }
   } else if (input.edition && requiresSignature(input.edition, input.tag)) {
     throw new Error(
@@ -125,11 +133,13 @@ export async function installStaged(input: InstallInput): Promise<ApplyReport> {
 
   const expected = checksumFor(checksums, input.artifact);
   if (expected !== sha256) {
-    throw new Error(
+    throw new VerificationFailed(
       `checksum mismatch for ${input.artifact}: the channel says ${expected}, the download is ${sha256}`,
     );
   }
 
+  // A kill during an unpack leaves a whole release behind, and nothing else looks for it.
+  for (const left of listDir(input.installDir)) if (left.name.startsWith(".nouride-unpack-")) removePath(join(input.installDir, left.name));
   const tree = makeTempDir(input.installDir, ".nouride-unpack-");
   try {
     await extract(input.tarball, tree);
@@ -267,6 +277,12 @@ async function swap(
   names: readonly string[],
 ): Promise<{ replaced: string[]; backupDir: string }> {
   const backupDir = join(installDir, ".nouride-previous");
+  // A part a swap could not put back stands only in there: back in its place before the folder is emptied.
+  for (const name of names) {
+    const kept = join(backupDir, name);
+    const live = join(installDir, name);
+    if (standsAt(kept) && !standsAt(live)) renamePath(kept, live);
+  }
   removePath(backupDir);
   ensureDir(backupDir);
 
@@ -274,15 +290,18 @@ async function swap(
   try {
     for (const name of names) {
       const staged = join(tree, name);
-      if (!exists(staged)) continue;
+      if (!standsAt(staged)) continue;
 
       const live = join(installDir, name);
-      const hadPrevious = exists(live);
+      const hadPrevious = standsAt(live);
       if (hadPrevious) renamePath(live, join(backupDir, name));
-      renamePath(staged, live);
+      // Before the new one goes in: a failure there has already taken the old one away.
       moved.push({ name, hadPrevious });
+      renamePath(staged, live);
     }
   } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    const stuck: string[] = [];
     for (const { name, hadPrevious } of moved.reverse()) {
       const live = join(installDir, name);
       // Best effort, each on its own: a rollback that stops at the first failure strands the rest.
@@ -290,17 +309,15 @@ async function swap(
         removePath(live);
         if (hadPrevious) renamePath(join(backupDir, name), live);
       } catch {
-        // The error being reported is the one that started this.
+        // The error being reported is the one that started this; what stayed undone is named with it.
+        stuck.push(hadPrevious ? `${live} was not put back, its old copy is at ${join(backupDir, name)}` : `${live} could not be removed`);
       }
     }
-    throw new Error(`the swap failed and was rolled back: ${err instanceof Error ? err.message : String(err)}`);
+    if (stuck.length > 0) throw new Error(`the swap failed and could not be undone: ${why}. Before restarting, see to this: ${stuck.join("; ")}.`);
+    throw new Error(`the swap failed and was rolled back: ${why}`);
   }
 
   return { replaced: moved.map((entry) => entry.name), backupDir };
-}
-
-function exists(path: string): boolean {
-  return statFile(path) !== null;
 }
 
 function isFile(path: string): boolean {

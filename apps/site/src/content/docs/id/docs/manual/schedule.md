@@ -207,11 +207,10 @@ dihentikan dihitung sebagai langkah gagal, jadi automation bisa lanjut ke langka
 
 **Mission yang ditinggal sebagai draft** (0.8.46). Di bawah tombol plus, pilih **Draft a mission**, yang ada di samping
 **Start a mission**; atau di langkah mission, atur **When the run gets here** ke **Leave it in the Backlog as a draft**.
-Jalan itu lalu gak memulai apa pun: mission-nya masuk ke Backlog kamu, chat automation itu mendapat kartu draft-nya
-dengan **Open**, dan jalan langsung lanjut ke langkah berikutnya, dibekali satu baris yang bilang sebuah mission sudah
-dibuat draft-nya. Mission-nya jalan waktu kamu menekan **Start it** di halamannya, kapan pun. Ubah dulu goal, cek, atau
-batasnya di sana kalau mau, seperti [draft](/id/docs/manual/missions/#memulai) mana pun. Chat yang gak bisa membuka
-halamannya mendapat draft itu dalam bentuk tulisan, dengan **Start it** dan **Drop it** di bawahnya. Kotaknya di canvas
+Jalan itu lalu gak memulai apa pun: mission-nya masuk ke Backlog kamu, chat automation itu mendapat kartu draft-nya,
+dan jalan langsung lanjut ke langkah berikutnya, dibekali satu baris yang bilang sebuah mission sudah dibuat draft-nya.
+Mission-nya jalan waktu kamu menekan **Start it**, di kartu itu atau di halamannya, kapan pun. Ubah dulu goal, cek, atau
+batasnya di halamannya kalau mau, seperti [draft](/id/docs/manual/missions/#memulai) mana pun. Kotaknya di canvas
 bertuliskan **Draft a mission**.
 
 Satu draft dari sebuah automation menunggu dalam satu waktu. Jalan yang sampai di langkah itu ketika draft terakhirnya
@@ -369,9 +368,9 @@ tiap langkah meneruskan jalannya. Agent menulisnya lengkap, membiarkannya mati, 
 chat, tiap langkah di barisnya sendiri:
 
 ```
-📋 nouva proposes a scheduled job: Customer mail
+📋 Nouva proposes a scheduled job: Customer mail
 When: cron `0 9 * * 1` (Asia/Jakarta)
-Does: a mission for nouva: "Sum up last week's customer mail for the team.", then a reviewer agrees
+Does: a mission for Nouva: "Sum up last week's customer mail for the team.", then a reviewer agrees
 Results: here
 It stays off until somebody turns it on.          [Turn on] [Discard]
 ```

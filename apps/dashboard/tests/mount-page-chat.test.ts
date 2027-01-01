@@ -8,9 +8,11 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { rendersSettled } from "./borrowed-globals.ts";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { boxIn, pressKey, sendIn } from "./floating-chat-harness.ts";
 import { eventually } from "./wait.ts";
+import { addFiles, boxOf, endUpload, removeFiles } from "@/commons/lib/chat-box";
 
 useMountHarness();
 
@@ -261,17 +263,22 @@ describe("the conversation in it", () => {
   });
 
   test("a yes its agent waits for is the conversation's own card in the panel, answered there; another chat's is not", async () => {
-    const waiting = { id: "apr_page", agentId: "nouva", chatId: "web-1", tool: "exec", params: { command: "python3 edit.py" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
+    const waiting = { id: "apr_page", agentId: "nouva", chatId: "web-1", gateway: "web:dashboard", tool: "exec", params: { command: "python3 edit.py" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
     const other = { ...waiting, id: "apr_other", chatId: "web-2", params: { command: "rm -rf build" } };
-    answer({ ...AT_REST, "/sessions/ses_1/live": turnOf("running"), "/approvals": ok({ pending: [waiting, other] }) });
+    // The same chat id on another agent's bot, and a yes an agent this one asked wants in this chat.
+    const bot = { ...waiting, id: "apr_bot", agentId: "nix", gateway: "telegram:nix", params: { command: "drop the table" } };
+    const asked = { ...waiting, id: "apr_asked", agentId: "nix", params: { command: "git fetch" } };
+    answer({ ...AT_REST, "/sessions/ses_1/live": turnOf("running"), "/approvals": ok({ pending: [waiting, other, bot, asked] }) });
     const record = recordPosts({ "/approvals/apr_page/allow-once": ok({ ok: true, id: "apr_page", decision: "allow-once" }) });
-    const seen = { mine: false, other: true };
+    const seen = { mine: false, other: true, bot: true, asked: false };
     try {
       await renderPage(FULL, async () => {
         await floating();
         await eventually(() => panel()!.textContent?.includes("python3 edit.py") === true, 3_000, "the card in the panel");
         seen.mine = true;
         seen.other = panel()!.textContent?.includes("rm -rf build") === true;
+        seen.bot = panel()!.textContent?.includes("drop the table") === true;
+        seen.asked = panel()!.textContent?.includes("git fetch") === true;
         const allow = [...panel()!.querySelectorAll("button")].find((button) => button.textContent?.includes("Allow once")) as HTMLButtonElement;
         allow.click();
         await eventually(() => record.posts.some((post) => post.path.startsWith("/approvals/")), 2_000, "answered");
@@ -279,7 +286,7 @@ describe("the conversation in it", () => {
     } finally {
       record.restore();
     }
-    expect(seen).toEqual({ mine: true, other: false });
+    expect(seen).toEqual({ mine: true, other: false, bot: false, asked: true });
     expect(record.posts.filter((post) => post.path.startsWith("/approvals/")).map((post) => post.path)).toEqual(["/approvals/apr_page/allow-once"]);
   });
 
@@ -340,6 +347,26 @@ describe("minimized", () => {
     expect(line).not.toContain("waiting for approval");
   });
 
+  test("a yes another agent's bot waits for in a chat of the same id is not said here, nor on the step at work", async () => {
+    keep("nouride-page-chat", "minimized");
+    const call = { at: Date.now(), callId: "c1", name: "exec", ms: 0 };
+    const steps = [{ ...call, seq: 1, kind: "tool", text: "exec make site" }, { ...call, seq: 2, kind: "waiting", text: "waiting for approval: exec" }];
+    const bot = { id: "apr_bot", agentId: "nix", chatId: "web-1", gateway: "telegram:nix", tool: "exec", params: { command: "ls" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
+    answer({ ...AT_REST, "/approvals": ok({ pending: [bot] }), "/sessions/ses_1/live": turnOf("running", { steps }) });
+    const line = () => dom.document.querySelector("[data-page-chat-line]")?.textContent ?? "";
+    const seen = { line: "", waits: true, turn: "" };
+    await renderPage(FULL, async () => {
+      await eventually(() => line().includes("exec make site") && !line().includes("waiting for approval"), 3_000, "the call");
+      seen.line = line();
+      seen.waits = dom.document.querySelector('[data-page-chat-line="waits"]') !== null;
+      press("[data-page-chat-open]");
+      await eventually(() => panel()?.textContent?.includes("exec make site") === true, 3_000, "the turn in the panel");
+      seen.turn = panel()!.textContent ?? "";
+    });
+    expect(seen.waits).toBe(false);
+    expect(seen.turn).not.toContain("waiting for approval");
+  });
+
   test("a side question answered beside the turn at work does not take the line from it", async () => {
     keep("nouride-page-chat", "minimized");
     const transcript = WIRE["/sessions/ses_1/turns"] as { turns: Record<string, unknown>[] } & Record<string, unknown>;
@@ -375,6 +402,43 @@ describe("minimized", () => {
     expect(seen).toEqual({ line: "working", answer: "none" });
   });
 
+  test("a turn somebody stopped, or a restart cut off, is not said as one the agent could not do", async () => {
+    for (const [status, said] of [
+      ["cancelled", "Stopped before it finished."],
+      ["interrupted", "Nouride restarted while this answer was being written."],
+    ] as const) {
+      keep("nouride-page-chat", "minimized");
+      answer({ ...AT_REST, "/sessions/ses_1/live": turnOf("running") });
+      const line = () => dom.document.querySelector("[data-page-chat-line]") as unknown as HTMLElement | null;
+      let read = "";
+      await renderPage(FULL, async () => {
+        await eventually(() => line()?.getAttribute("data-page-chat-line") === "working", 3_000, "at work");
+        answer({ ...AT_REST, "/sessions/ses_1/live": turnOf(status, { endedAt: Date.now() + 1_000 }) });
+        await eventually(() => line()?.getAttribute("data-page-chat-line") === status, 4_000, "the end of it");
+        read = line()!.textContent ?? "";
+      });
+      expect(read).toBe(said);
+    }
+  });
+
+  test("a file that could not be uploaded holds its Send, and the field says which button shows it", async () => {
+    keep("nouride-page-chat", "minimized");
+    answer(AT_REST);
+    const seen = { off: false, label: "" };
+    await renderPage(FULL, async () => {
+      await eventually(() => dom.document.querySelector("[data-page-chat-field] input") !== null, 3_000, "the field");
+      const box = boxOf((WIRE["/auth/me"] as { actor: string }).actor, { sessionId: "ses_1" });
+      addFiles(box, [{ id: "f1", name: "a.png", mimeType: "image/png", bytes: 1 }]);
+      endUpload("f1", { error: "could not be uploaded" });
+      type(dom.document.querySelector("[data-page-chat-field] input") as unknown as HTMLInputElement, "merahin");
+      await eventually(() => dom.document.querySelector("[data-page-chat-files]") !== null, 2_000, "the file");
+      seen.off = (dom.document.querySelector('[data-page-chat-field] button[type="submit"]') as unknown as HTMLButtonElement).disabled;
+      seen.label = dom.document.querySelector("[data-page-chat-files]")!.getAttribute("aria-label") ?? "";
+      removeFiles(box);
+    });
+    expect(seen).toEqual({ off: true, label: "A file was not uploaded. Show it" });
+  });
+
   test("on a phone its field says what it is for in words short enough to fit between its buttons", async () => {
     // The walk at 390 wide: "Ask Claude to change this p", cut mid-word by the send, show and close buttons.
     dom.happyDOM.setViewport({ width: 390, height: 844 });
@@ -399,7 +463,7 @@ describe("minimized", () => {
 
   test("a yes its agent waits for is said over the field, and Answer opens the panel on the conversation's card", async () => {
     keep("nouride-page-chat", "minimized");
-    const waiting = { id: "apr_page", agentId: "nouva", chatId: "web-1", tool: "exec", params: { command: "python3 edit.py" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
+    const waiting = { id: "apr_page", agentId: "nouva", chatId: "web-1", gateway: "web:dashboard", tool: "exec", params: { command: "python3 edit.py" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
     answer({ ...AT_REST, "/sessions/ses_1/live": turnOf("running"), "/approvals": ok({ pending: [waiting] }) });
     const seen = { said: "", card: false };
     await renderPage(FULL, async () => {
@@ -418,16 +482,23 @@ describe("closed", () => {
   test("the bar's button says a turn that ended since it closed, and a yes its agent waits for", async () => {
     keep("nouride-page-chat", "closed");
     answer({ ...AT_REST, "/sessions/ses_1/live": turnOf("done", { reply: "Udah.", endedAt: Date.now() + 60_000 }) });
-    const seen = { ended: "", waits: "" };
+    const seen = { ended: "", bot: "", waits: "" };
     await renderPage(FULL, async (_host, app) => {
       await eventually(() => chatButton()?.getAttribute("data-page-chat-button") === "ended", 3_000, "a new reply");
       seen.ended = chatButton()!.querySelector('[role="img"]')?.getAttribute("aria-label") ?? "";
-      answer({ "/approvals": ok({ pending: [{ id: "apr_1", agentId: "nouva", chatId: "web-1", tool: "exec", params: { command: "ls" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 }] }) });
+      const bot = { id: "apr_bot", agentId: "nix", chatId: "web-1", gateway: "telegram:nix", tool: "exec", params: {}, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
+      answer({ "/approvals": ok({ pending: [bot] }) });
+      await app.queryClient.invalidateQueries({ queryKey: ["approvals"] });
+      await eventually(() => app.queryClient.getQueryCache().findAll({ queryKey: ["transcript", "ses_1"] }).some((query) => query.state.status === "success"), 3_000, "the conversation's connection read");
+      // What was just read is drawn a moment later.
+      await rendersSettled();
+      seen.bot = chatButton()!.getAttribute("data-page-chat-button") ?? "";
+      answer({ "/approvals": ok({ pending: [{ id: "apr_1", agentId: "nouva", chatId: "web-1", gateway: "web:dashboard", tool: "exec", params: { command: "ls" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 }] }) });
       await app.queryClient.invalidateQueries({ queryKey: ["approvals"] });
       await eventually(() => chatButton()?.getAttribute("data-page-chat-button") === "waits", 3_000, "a yes waited for");
       seen.waits = chatButton()!.querySelector('[role="img"]')?.getAttribute("aria-label") ?? "";
     });
-    expect(seen).toEqual({ ended: "New reply", waits: "Waits for your yes" });
+    expect(seen).toEqual({ ended: "New reply", bot: "ended", waits: "Waits for your yes" });
   });
 
   test("an answer that ended before it closed is no dot", async () => {

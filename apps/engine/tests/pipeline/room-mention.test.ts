@@ -258,6 +258,14 @@ describe("/mention in a group several of our bots share", () => {
     expect(h.writes).toEqual(["set telegram:room-1 required"]);
   });
 
+  test("one that was forwarded changes nothing: its sender did not write it", async () => {
+    const h = await group({ daemonRequires: false });
+    await h.say({ text: "/mention required", forwarded: true });
+
+    expect(h.said()).toEqual([]);
+    expect(h.writes).toEqual([]);
+  });
+
   test("where each bot numbers the message its own way, still once", async () => {
     // A Telegram basic group: every copy has its own id, so the copies share only who sent it and when.
     const h = await group({ daemonRequires: false });

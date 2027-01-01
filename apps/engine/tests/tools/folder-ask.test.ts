@@ -9,7 +9,8 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { realpath } from "node:fs/promises";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
 import { skipsApproval } from "@nouride/policy";
@@ -131,7 +132,7 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     expect(skipsApproval("trusted", "folder")).toBe(false);
     expect(adminOnly({ hardlineClass: "folder" })).toBe(true);
     expect(granted).toEqual([`nix ${project}`]);
-    expect(result).toEqual({ content: `Nix can read and write ${project}. Make the same call again to go on.`, isError: false });
+    expect(result).toEqual({ content: `Nix can read and write ${project}. This call has not run yet: make it again now.`, isError: false, metadata: { folderGiven: true } });
     // The yes gave the folder and nothing else: the write is the next call's, gated as any is.
     expect(existsSync(join(project, "notes.md"))).toBe(false);
     expect(pack()).toContain(`roots = ["${project}"]`);
@@ -146,7 +147,7 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     const { result, asked } = await call("read", { path: join(project, "a.txt") });
     expect(asked[0]?.reason).toBe(`Nix asks to read ${project}.`);
     expect(granted).toEqual([`nix ${project} read`]);
-    expect(result.content).toBe(`Nix can read ${project}. Make the same call again to go on.`);
+    expect(result.content).toBe(`Nix can read ${project}. This call has not run yet: make it again now.`);
     expect(pack()).toContain(`read_only_roots = ["${project}"]`);
     expect((await call("read", { path: join(project, "a.txt") })).result.content).toContain("hello");
   });
@@ -158,7 +159,7 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     const { result, asked } = await call("read", { paths: [join(project, "a.txt"), join(photos, "b.jpg"), join(project, "c.txt")] });
     expect(asked.map((one) => one.reason)).toEqual([`Nix asks to read ${project} and ${photos}.`]);
     expect(granted).toEqual([`nix ${project} read`, `nix ${photos} read`]);
-    expect(result.content).toBe(`Nix can read ${project}. Nix can read ${photos}. Make the same call again to go on.`);
+    expect(result.content).toBe(`Nix can read ${project}. Nix can read ${photos}. This call has not run yet: make it again now.`);
     const mixed = await call("write", { path: join(root, "people", "peb", "other", "x.md"), content: "x" });
     expect(mixed.asked).toHaveLength(1);
     expect(mixed.asked[0]?.reason).toBe(`Nix asks to read and write ${project}.`);
@@ -205,7 +206,7 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     await tool.beforeGate!(args, ctx);
     expect(tool.fixedList!(args, ctx)).toEqual({ class: "folder", reason: `Nix asks to read and write ${project}.` });
     answers.set("apr_1", { agentId: "nix", status: "approved", hardlineClass: "folder", reason: `Nix asks to read and write ${project}.` });
-    expect(await tool.execute(args, { ...ctx, approved: { id: "apr_1" } })).toEqual({ content: `Nix can read and write ${project}. Make the same call again to go on.`, isError: false });
+    expect(await tool.execute(args, { ...ctx, approved: { id: "apr_1" } })).toEqual({ content: `Nix can read and write ${project}. This call has not run yet: make it again now.`, isError: false, metadata: { folderGiven: true } });
     expect(ran).toEqual([]);
     // Given, the call made again meets the tool's own question.
     expect(tool.fixedList!(args, ctx)).toEqual({ class: "config", reason: "writes a config" });
@@ -379,6 +380,23 @@ describe("what the agent reads about it", () => {
     for (const line of ["bash: /srv/nouride/workspace/private/nash/run.sh: Permission denied\n", "touch: cannot touch '/srv/nouride/workspace/private/nova/site/a': Permission denied\n", "/srv/nouride/workspace/private/fina is not mine\ncat: /home/peb/a.txt: Permission denied\n"]) {
       expect(said(line)).toContain("ask for it with `folder`");
       expect(said(line)).not.toContain("agent_copy");
+    }
+  });
+
+  test("a script of a folder it holds that is not executable is said to be that, and no folder is asked for", () => {
+    const held = mkdtempSync(join(tmpdir(), "held-"));
+    try {
+      writeFileSync(join(held, "deploy.sh"), "echo hi\n", { mode: 0o644 });
+      writeFileSync(join(held, "run"), "#!/usr/bin/env python3\n", { mode: 0o644 });
+      writeFileSync(join(held, "data.txt"), "1\n", { mode: 0o444 });
+      writeFileSync(join(held, "tool.sh"), "#!/bin/sh\n", { mode: 0o755 });
+      const said = (file: string, folders = [held]) => execHint(`bash: line 1: ${join(held, file)}: Permission denied\n`, 126, undefined, { privateDir: "/w/private/nash", beside: () => [], folders }) ?? "";
+      expect(said("deploy.sh")).toBe(`[hint] \`${join(held, "deploy.sh")}\` is not executable. Run it through its interpreter (\`bash <file>\` for a shell script), or \`chmod +x\` it first.`);
+      expect(said("run")).toContain("is not executable");
+      // Written to and refused, refused though it may run, or in a folder it does not hold: the line as before.
+      for (const other of [said("data.txt"), said("tool.sh"), said("deploy.sh", [])]) expect(other).not.toContain("is not executable");
+    } finally {
+      rmSync(held, { recursive: true, force: true });
     }
   });
 

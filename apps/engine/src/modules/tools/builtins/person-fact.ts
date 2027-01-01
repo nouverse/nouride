@@ -37,7 +37,7 @@ export function factReadWhere(reach: FactReach): string {
 
 /** A fact kept in a turn that read outside content says so at the end of its line, wherever it is shown. */
 function markedOutside(text: string, read: readonly string[]): string {
-  return `${text.replace(/\.?\s*$/, "")} (written after reading outside content: ${read.join(", ")}).`;
+  return `${text.trimEnd().replace(/\.$/, "")} (written after reading outside content: ${read.join(", ")}).`;
 }
 
 export async function changeFact(memory: FactDeps, asked: FactAsked, ctx: ToolContext): Promise<ToolResult> {
@@ -53,8 +53,9 @@ export async function changeFact(memory: FactDeps, asked: FactAsked, ctx: ToolCo
     change === "add" ? { op: "add", section: asked.section || "Notes", text: kept, ...direct } : change === "update" ? { op: "update", current, text: kept, ...direct } : { op: "remove", current: text },
   );
   if ("refused" in result) return { content: result.refused, isError: true };
+  const settled = result.settled?.length ? ` It was in doubt, and what disagreed with it is gone: ${result.settled.map((other) => `"${other}"`).join(" and ")}.` : "";
   return {
-    content: result.status === "unchanged" ? "Already known, so nothing changed." : change === "remove" ? "Removed from their profile." : `Kept in their profile. ${factReadWhere(result.reach)}`,
+    content: result.status === "unchanged" ? "Already known, so nothing changed." : change === "remove" ? "Removed from their profile." : `Kept in their profile.${settled} ${factReadWhere(result.reach)}`,
     isError: false,
     metadata: { about: "person" },
   };

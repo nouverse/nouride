@@ -81,8 +81,13 @@ function ProfileCard({
   const [name, setName] = useState(displayName);
 
   const save = useShownMutation({
-    mutationFn: () => api.saveProfile({ username: nextUsername, displayName: name }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["me"] }),
+    mutationFn: (sent: { username: string; displayName: string }) => api.saveProfile(sent),
+    // The daemon stores a name in its own form (lower case, trimmed): the field takes it, unless typed on since.
+    onSuccess: ({ user }, sent) => {
+      setNextUsername((now) => (now === sent.username ? user.username : now));
+      setName((now) => (now === sent.displayName ? user.displayName : now));
+      return queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
   });
 
   const dirty = nextUsername !== username || name !== displayName;
@@ -96,7 +101,7 @@ function ProfileCard({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (dirty) save.mutate();
+          if (dirty) save.mutate({ username: nextUsername, displayName: name });
         }}
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

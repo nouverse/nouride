@@ -7,6 +7,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Smartphone, Trash2 } from "lucide-react";
 import { api } from "@/commons/lib/api";
+import { showsError } from "@/commons/lib/held-read";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
@@ -19,13 +20,15 @@ export function DeviceTokens() {
   const queryClient = useQueryClient();
   const revoke = useMutation({ mutationFn: (id: string) => api.revokeDevice(id), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["devices"] }) });
   const { ask, dialog } = useConfirm();
-  if (!admin || devices.error) return null;
+  if (!admin || devices.isPending) return null;
   const list = devices.data?.devices ?? [];
 
   return (
     <Card title="Devices that stay signed in" description="Nouride Home on the machine Nouride runs on stays signed in without a password, until it is taken off here. Taken off, that app asks for a password again.">
       {dialog}
-      {list.length === 0 ? (
+      {showsError(devices) ? (
+        <ErrorNote error={devices.error} />
+      ) : list.length === 0 ? (
         <p className="text-sm text-base-content/65" data-devices="none">
           None yet. A device is added from the machine Nouride runs on, never from here.
         </p>

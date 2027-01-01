@@ -9,6 +9,7 @@
 import { createLogger, crashDetail } from "@nouride/shared";
 import { exitProcess, onShutdownSignal, type SqliteDb } from "@nouride/runtime";
 import { markCleanShutdown } from "./integrity.ts";
+import { requestRestart, shutdownBegun } from "./restart.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
@@ -81,7 +82,8 @@ export function installShutdown(
     } catch {
       // The log could not be written; the shutdown is still what an uncaught exception means.
     } finally {
-      process.kill(process.pid, "SIGTERM");
+      // Nothing more where a shutdown is already under way: it goes on to its end, or to its time limit.
+      requestRestart("uncaught exception");
     }
   });
 
@@ -93,6 +95,7 @@ export function installShutdown(
       exitProcess(1);
     }
     shuttingDown = true;
+    shutdownBegun();
     ctx.status = "shutting_down";
     log.info("shutting down", { signal, timeout_ms: ctx.config.daemon.shutdownTimeoutMs });
 

@@ -31,3 +31,9 @@ test("a turn made for somebody else's sake names that person, not the envelope's
   expect(senderFields(ctxWith(PEOPLE), systems).person).toBeUndefined();
   expect(senderFields(ctxWith(PEOPLE), systems, starter).person?.name).toBe("Gading");
 });
+
+test("an app's message names the app beside the person it was connected for", () => {
+  const app = envelope({ gatewayId: "web:app", senderId: "telegram:user-1", senderName: "Gading", app: { name: "Zed" } });
+  expect(senderFields(ctxWith(PEOPLE), app)).toEqual({ person: { name: "Gading", notes: "Call him Ding." }, peopleConfigured: true, app: "Zed" });
+  expect(senderFields(ctxWith(PEOPLE), envelope())).not.toHaveProperty("app");
+});

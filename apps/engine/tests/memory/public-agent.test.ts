@@ -69,6 +69,11 @@ describe("what an open agent's prompt is given", () => {
 });
 
 describe("what an open agent's tools reach", () => {
+  test("a count answers a name in People and a name nobody has the same way, so the household cannot be listed", () => {
+    const about = (value: string) => h.memory.analyze(open(GADING_DM), { intent: "dates", field: "people", value }).replace(value, "X").replace(value.toLowerCase(), "X");
+    expect(about("Raka")).toBe(about("Budi"));
+  });
+
   test("a search finds the collection opened to everyone, and no fact, conversation or other collection", async () => {
     const all = async (query: string) => await h.memory.search(open(GADING_DM), { query });
     const october = await all("October");

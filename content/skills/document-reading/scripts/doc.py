@@ -18,7 +18,8 @@ pdftotext/pdfinfo) and the legacy binary formats (.xls/.doc/.ppt/.xlsb, which Li
 `extract` always writes a file (in $TMPDIR/doc-extract unless --out says otherwise) and prints
 only where it went and how big it is - read that file in pages, or grep it.
 
-Exit codes: 0 done; 1 usage; 2 the file cannot be read as it is (empty, damaged, encrypted);
+Exit codes: 0 done; 1 usage, or a fault that is not the document's (a full disk, a folder that cannot be
+written to); 2 the file cannot be read as it is (empty, damaged, encrypted);
 3 a program or library is missing (the message says which, and how to get it). Never a traceback
 (set DOC_DEBUG=1 to see one).
 """
@@ -30,6 +31,7 @@ import codecs
 import csv
 import datetime as dt
 import email
+import errno
 import json
 import mmap
 import os
@@ -61,6 +63,14 @@ class Refused(Exception):
 
 class Missing(Exception):
     """A program or library this needs is not installed - exit 3."""
+
+
+class BadArgument(Exception):
+    """A range, a row span or a page span that is none - exit 1. A number the document got wrong is the document's."""
+
+
+# What stops a read or a write without the document being at fault. A failed write names no path.
+NOT_THE_DOCUMENT = {errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EMFILE, errno.ENFILE, errno.ENOMEM, errno.EIO}
 
 
 # ---------------------------------------------------------------- small helpers
@@ -115,15 +125,18 @@ def parse_bounds(text):
     if m:
         return None, col_number(m.group(1)), None, col_number(m.group(2))
     first, _, last = text.partition(":")
-    r1, c1 = parse_ref(first)
-    r2, c2 = parse_ref(last) if last else (r1, c1)
+    try:
+        r1, c1 = parse_ref(first)
+        r2, c2 = parse_ref(last) if last else (r1, c1)
+    except ValueError:
+        raise BadArgument(text) from None
     return min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2)
 
 
 def parse_span(text):
     m = re.match(r"^\s*(\d+)\s*(?:-\s*(\d*)\s*)?$", text or "")
     if not m:
-        raise ValueError(text)
+        raise BadArgument(text)
     a = int(m.group(1))
     b = m.group(2)
     return a, (int(b) if b else (None if text.strip().endswith("-") else a))
@@ -2245,15 +2258,17 @@ def main(argv=None):
     except Missing as e:
         print(f"doc.py: {e}", file=sys.stderr)
         return 3
-    except ValueError as e:
+    except BadArgument as e:
         print(f"doc.py: bad argument: {e}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         return 130
     except OSError as e:
         # A path that is not the document - the cache under $TMPDIR, an --out file - is not the document's fault.
-        if e.filename and os.path.abspath(str(e.filename)) != os.path.abspath(args.file):
-            print(f"doc.py: {e.strerror or e}: {e.filename} - not the document; check $TMPDIR or the output path", file=sys.stderr)
+        beside = e.filename and os.path.abspath(str(e.filename)) != os.path.abspath(args.file)
+        if beside or e.errno in NOT_THE_DOCUMENT:
+            where = f": {e.filename}" if e.filename else ""
+            print(f"doc.py: {e.strerror or e}{where} - not the document; check $TMPDIR or the output path", file=sys.stderr)
             return 1
         if os.environ.get("DOC_DEBUG"):
             raise

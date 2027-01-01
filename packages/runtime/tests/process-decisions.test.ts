@@ -105,6 +105,47 @@ describe("a long-lived process speaks in lines", () => {
     expect(await collect(proc.lines())).toEqual(["got ping"]);
     expect(await collect(proc.stderrLines())).toEqual(["oops"]);
   });
+
+  test("a message of millions of characters is put together once, and the next one is a line of its own", async () => {
+    const began = performance.now();
+    const long = "head -c 50000000 /dev/zero | tr '\\0' a; echo";
+    const proc = spawnLongLived(["sh", "-c", `${long}; ${long}; ${long}; echo next`]);
+    // More than one message may have, in all: that is counted anew with each.
+    expect((await collect(proc.lines())).map((line) => line.length)).toEqual([50_000_000, 50_000_000, 50_000_000, 4]);
+    // Every piece of one was searched from its start again: ten seconds.
+    expect(performance.now() - began).toBeLessThan(5_000);
+  });
+
+  test("one that prints lines without end leaves everything else its turn", async () => {
+    // A command that is no MCP server, saved as one: two turns in four seconds were left for the whole daemon.
+    const proc = spawnLongLived(["yes"]);
+    let [turns, lines] = [0, 0];
+    const beat = setInterval(() => (turns += 1), 5);
+    for await (const _line of proc.lines()) {
+      // What reading one as a message takes. The pipe hands over thirty thousand of them at once.
+      for (const until = performance.now() + 0.02; performance.now() < until; );
+      if ((lines += 1) >= 100_000 || turns >= 10) break;
+    }
+    clearInterval(beat);
+    proc.kill("SIGKILL");
+    expect(turns).toBeGreaterThanOrEqual(10);
+  });
+
+  test("a long line beside its messages is handed on in pieces, and the program goes on", async () => {
+    const proc = spawnLongLived(["sh", "-c", "head -c 200000000 /dev/zero | tr '\\0' . >&2; echo done"]);
+    const [said, pieces] = [collect(proc.lines()), collect(proc.stderrLines())];
+    expect(await said).toEqual(["done"]);
+    const lengths = (await pieces).map((piece) => piece.length);
+    expect(lengths.reduce((sum, length) => sum + length, 0)).toBe(200_000_000);
+    expect(Math.max(...lengths)).toBeLessThan(2_000_000);
+    expect(await proc.exited).toBe(0);
+  });
+
+  test("one whose message never ends is stopped", async () => {
+    const proc = spawnLongLived(["head", "-c", "200000000", "/dev/zero"]);
+    expect((await collect(proc.lines())).map((line) => line.length)).toEqual([]);
+    expect(await proc.exited).toBe(137);
+  });
 });
 
 describe("runCommand", () => {
@@ -382,12 +423,12 @@ describe.skipIf(!linux)("activity, measured from /proc", () => {
 
 describe("a background job", () => {
   test("an empty command is refused", () => {
-    expect(() => startBackgroundCommand([], { cwd: dir, env: sandbox.env, logPath: join(dir, "never.log") })).toThrow("startBackgroundCommand: empty command");
+    expect(() => startBackgroundCommand([], { cwd: dir, env: sandbox.env, logPath: join(dir, "never.log"), maxLogBytes: 1_000 })).toThrow("startBackgroundCommand: empty command");
   });
 
   test.skipIf(!linux)("kill with no signal named is a SIGTERM to the whole group", async () => {
     const logPath = join(dir, "kill.log");
-    const job = startBackgroundCommand(["sh", "-c", "sleep 300 & echo started; wait"], { cwd: dir, env: sandbox.env, logPath });
+    const job = startBackgroundCommand(["sh", "-c", "sleep 300 & echo started; wait"], { cwd: dir, env: sandbox.env, logPath, maxLogBytes: 1_000 });
     // Said once the shell has started its `sleep`: a group of two, which only a signal to the whole group ends.
     await eventually(() => existsSync(logPath) && readFileSync(logPath, "utf8").includes("started"), 2_000, "the job to start");
     job.kill();
@@ -399,14 +440,14 @@ describe("a background job", () => {
 
   test("a single byte of output is logged", async () => {
     const logPath = join(dir, "one-byte.log");
-    const job = startBackgroundCommand(["printf", "x"], { cwd: dir, env: sandbox.env, logPath });
+    const job = startBackgroundCommand(["printf", "x"], { cwd: dir, env: sandbox.env, logPath, maxLogBytes: 1_000 });
     await job.exited;
     expect(readFileSync(logPath, "utf8")).toBe("x");
   });
 
   test("its log can be read while it is still running", async () => {
     const logPath = join(dir, "running.log");
-    const job = startBackgroundCommand(["sh", "-c", "echo early; sleep 30"], { cwd: dir, env: sandbox.env, logPath });
+    const job = startBackgroundCommand(["sh", "-c", "echo early; sleep 30"], { cwd: dir, env: sandbox.env, logPath, maxLogBytes: 1_000 });
     try {
       await eventually(() => existsSync(logPath) && readFileSync(logPath, "utf8").includes("early"), 2_000, "its first line in the log");
       expect(readFileSync(logPath, "utf8")).toBe("early\n");

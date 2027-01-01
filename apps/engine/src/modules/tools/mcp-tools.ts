@@ -6,7 +6,7 @@
  * `mcp.ts` for why the gate and the untrusted marking are the engine's and not `@nouride/mcp`'s.
  */
 
-import { createLogger, type McpIdentityHeader, type Person, type Tool } from "@nouride/shared";
+import { createLogger, MCP_SCHEMA_WARN_BYTES, type McpIdentityHeader, type Person, type Tool } from "@nouride/shared";
 import { McpAuthRequiredError, McpError, argumentProblems, type McpImage, type McpTool } from "@nouride/mcp";
 import { toolGrantKey } from "@nouride/policy";
 import { lookAtReturned, type ReadImages } from "./builtins/read-image.ts";
@@ -321,7 +321,7 @@ export function* offered(tools: ReadonlyMap<string, Tool>): Generator<Tool> {
 }
 
 /** The tools an agent is sent whole, not behind `use_tool`: the library marked their server `core`, or named them in `core_tools`. */
-export function* wholeOf(tools: ReadonlyMap<string, Tool>): Generator<Tool> {
+function* wholeOf(tools: ReadonlyMap<string, Tool>): Generator<Tool> {
   for (const tool of offered(tools)) if (tool.definition.origin?.core) yield tool;
 }
 
@@ -329,6 +329,20 @@ export function* wholeOf(tools: ReadonlyMap<string, Tool>): Generator<Tool> {
 export function wholeStatus(tools: ReadonlyMap<string, Tool>): { wholeTools?: number; wholeBytes?: number } {
   const whole = [...wholeOf(tools)];
   return whole.length === 0 ? {} : { wholeTools: whole.length, wholeBytes: schemaBytesOf(whole) };
+}
+
+/** Said once a server's tools are there, or changed: the ones sent whole ride on every request of the agent's. */
+export function warnIfLarge(agentId: string, server: string, tools: ReadonlyMap<string, Tool>): void {
+  const whole = [...wholeOf(tools)];
+  const wholeBytes = schemaBytesOf(whole);
+  if (wholeBytes <= MCP_SCHEMA_WARN_BYTES) return;
+  log.warn("an MCP server's tool schemas are large, and every request this agent makes carries the ones sent whole", {
+    agent_id: agentId,
+    server,
+    tool_count: whole.length,
+    schema_bytes: wholeBytes,
+    hint: `Take core off ${server} in agents/mcp.toml, or name fewer core_tools, so they stand behind use_tool; or give this agent only the tools it needs: nouride mcp tools ${server} --agent ${agentId} --only <tool,…> (or the agent's MCP tab in the dashboard), or give the server only to the agent that does.`,
+  });
 }
 
 /** A server whose agent chose its tools, as the manager's state says it: how many there are, the size of the rest, and what is not there. */

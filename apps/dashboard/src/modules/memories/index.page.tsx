@@ -7,8 +7,8 @@
  * the documents kept on purpose (Knowledge, first, as in the menu's name), what each agent keeps for
  * itself (Agent notes), what is known about each person (People), what happened when and whether the
  * nightly pass is doing its job (Timeline), what every agent knows (Shared), what waits for a decision
- * (Proposals), and how it is set up (Settings). Other tools reaching it over MCP is Integrations, its
- * own menu: it serves personas too.
+ * (Proposals), and how it is set up (Settings). Other apps reaching it over MCP is Connected apps, a page
+ * of its own: they ask the agents too.
  *
  * Every tab reads memory unfiltered by audience, so the whole menu is an operator's.
  */

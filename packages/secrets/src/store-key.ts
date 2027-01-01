@@ -69,7 +69,7 @@ export interface KeyLayout {
   /** The install's folder and its data folder, to tell how far a file is from the data. */
   installDir?: string;
   nourideDir?: string;
-  /** Env files a command outside the service reads for the key, in order. */
+  /** Env files a command outside the service reads for the key, in order: root's first. */
   envFiles?: readonly string[];
   /**
    * Root's file, for a key made by a process that is root (a Box's daemon, `sudo nouride setup`): the place `install.sh`
@@ -149,13 +149,14 @@ export function findStoreKeys(env: Record<string, string | undefined>, layout: K
     if (!found.some((other) => other.fingerprint === key.fingerprint)) found.push(key);
   };
   const installLine = layout.installEnv ? keyLineValue(readable(layout.installEnv) ?? "") : null;
+  const rootsFile = layout.envFiles?.[0];
 
   const fromEnv = env[KEY_VARIABLE]?.trim();
   if (fromEnv) {
     // Where systemd or the shell took it from, as near as can be told: the install's `.env` when it holds this value,
     // root's file when it is there, the environment otherwise.
     if (installLine?.trim() === fromEnv && layout.installEnv) add(storeKeyFrom(fromEnv, layout.installEnv, levelOf(layout.installEnv, layout)));
-    else if (statFile(SYSTEM_KEY_FILE)) add(storeKeyFrom(fromEnv, SYSTEM_KEY_FILE, "outside"));
+    else if (rootsFile && statFile(rootsFile)) add(storeKeyFrom(fromEnv, rootsFile, "outside"));
     else add(storeKeyFrom(fromEnv, "the environment", "outside"));
   }
   const file = env[KEY_FILE_VARIABLE]?.trim();

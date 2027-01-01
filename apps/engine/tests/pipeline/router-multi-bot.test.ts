@@ -162,6 +162,20 @@ describe("a tag meant for one of six", () => {
   });
 });
 
+describe("an app's conversation", () => {
+  const app = (text: string, asked?: string) => envelope({ gateway: "web", gatewayId: "web:app", chatId: "mcp-1", chatType: "dm", text, mentions: asked ? [asked] : [] });
+  const route = (message: MessageEnvelope) => routeMessage(message, registry, { answerUnaddressed: true, orchestrator: "nouva", frontDesk: "nouva" });
+
+  test("is with the agent it asked, whatever other name is in its words", () => {
+    for (const text of ["halo", "nero: masih hidup?", "@nero tolong cek", "Nox, please"]) expect(route(app(text, "nix"))).toMatchObject({ agent: { config: { id: "nix" } }, reason: "mention" });
+  });
+
+  test("is with nobody once that agent is switched off or gone: the orchestrator does not answer in its place", () => {
+    registry.get("nix")!.config.enabled = false;
+    for (const asked of ["nix", "gone", undefined]) expect(route(app("halo", asked))).toEqual({ agent: null, reason: "no_match" });
+  });
+});
+
 describe("a front desk (`[daemon] orchestrator_mode`)", () => {
   /** As the pipeline calls it with the mode on: the desk is passed only where nothing else may answer. */
   const deskOn = (gatewayName: string, env: MessageEnvelope, mentionsSelf: boolean) =>
@@ -419,6 +433,24 @@ describe("an agent's own tag, taken off what it is handed", () => {
     expect(stripAddressPrefix("@nexa gas bikin", nexa)).toBe("gas bikin");
     expect(stripAddressPrefix("Nexa: /new", nexa)).toBe("/new");
     expect(stripAddressPrefix("@Nexa, render ulang", nexa)).toBe("render ulang");
+  });
+
+  test("a name that is a word of the sentence stays in it: no @ before it, and no colon, comma or command after it", () => {
+    const nexa = registry.get("nexa")!;
+    const claude = { ...nexa, config: { ...nexa.config, id: "claude", displayName: "Claude" } };
+    expect(stripAddressPrefix("Claude Code keeps crashing on my laptop", claude)).toBe("Claude Code keeps crashing on my laptop");
+    expect(stripAddressPrefix("Claude's answer was cut off", claude)).toBe("Claude's answer was cut off");
+    expect(stripAddressPrefix("@Claude's answer was cut off", claude)).toBe("@Claude's answer was cut off");
+    expect(stripAddressPrefix("claude, why does Claude Code crash?", claude)).toBe("why does Claude Code crash?");
+    expect(stripAddressPrefix("Claude /new", claude)).toBe("/new");
+  });
+
+  test("a name that begins with the agent's id is taken off whole", () => {
+    const nero = registry.get("nero")!;
+    const named = { ...nero, config: { ...nero.config, displayName: "Nero | Infra Agent" } };
+    expect(stripAddressPrefix("Nero | Infra Agent: /new", named)).toBe("/new");
+    expect(stripAddressPrefix("@Nero | Infra Agent cek server", named)).toBe("cek server");
+    expect(stripAddressPrefix("nero, cek server", named)).toBe("cek server");
   });
 });
 

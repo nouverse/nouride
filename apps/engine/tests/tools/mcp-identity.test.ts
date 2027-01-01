@@ -41,6 +41,12 @@ describe("the header's value", () => {
     expect(identityHeaders(identity("{account}", "fail"), stranger, PEOPLE, "crm")).toEqual({ headers: { "x-app-sender": "telegram:123" } });
   });
 
+  test("through an app they connected, the person's account is the one it was connected with, its platform said once", () => {
+    const ann = who("web:app", "telegram:555");
+    expect(identityHeaders(identity("{account}; {accounts}; {person_key}"), ann, PEOPLE, "crm")).toEqual({ headers: { "x-app-sender": "telegram:555; telegram:555; ann" } });
+    expect(identityHeaders(identity("{person_key}", "fail"), who("web:app", "telegram:123"), PEOPLE, "crm")).toHaveProperty("refused");
+  });
+
   test("an id that would break the header across lines is never sent", () => {
     expect(identityHeaders(identity("{account}", "fail"), who("web:dashboard", "evil\r\nx-admin: 1"), PEOPLE, "crm")).toHaveProperty("refused");
   });

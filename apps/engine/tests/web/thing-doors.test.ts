@@ -194,6 +194,39 @@ describe("an operator's lists", () => {
     expect(((await h.ask("GET", `/automations/${h.jobs.hook.id}`)).body.automation as AutomationSummary).hook?.webhookToken).toBe(h.jobs.hook.webhookToken!);
   });
 
+  test("nor does the schedule's own route hand it to her, nor the address another app is sent results at: by that job, or by a change to it proposed in her chat", async () => {
+    const h = await house();
+    const delivery = { mode: "webhook" as const, webhookUrl: "https://hooks.example/in/k3y" };
+    const sends = h.store.create(job({ name: "sends", owner: "web:u1", target: HER_CHAT, delivery }));
+    const change = h.store.create(job({ name: "change", createdBy: "agent:nova", target: HER_WEB, delivery, proposal: proposalFor("nova", { ...HER_WEB, senderId: "u2" }, 1, { replaces: sends.id }) }));
+    const holds = async (path: string) => {
+      const { status, body } = await h.ask("GET", path);
+      return { path, status, holds: [delivery.webhookUrl, h.jobs.hook.webhookToken!].some((one) => JSON.stringify(body).includes(one)) };
+    };
+    const paths = [`/cron/${h.jobs.hook.id}`, `/cron/${sends.id}`, `/cron/${change.id}`, "/cron?all=1", "/automations", `/automations/${change.id}`];
+    expect(await Promise.all(paths.map(holds))).toEqual(paths.map((path) => ({ path, status: 200, holds: false })));
+    as = "gading";
+    expect(await Promise.all(paths.map(holds))).toEqual(paths.map((path) => ({ path, status: 200, holds: true })));
+  });
+
+  test("nor the chat an automation she may not open reports to, by a change to it proposed in her chat: only that it is another", async () => {
+    const h = await house();
+    const delivery = { mode: "announce" as const, gatewayId: "whatsapp:nouva", chatId: "62811000222@s.whatsapp.net", lasts: 60_000 };
+    const his = h.store.create(job({ name: "his", owner: "web:u1", delivery }));
+    const change = h.store.create(job({ name: "change", createdBy: "agent:nova", target: HER_WEB, delivery, proposal: proposalFor("nova", { ...HER_WEB, senderId: "u2" }, 1, { replaces: his.id }) }));
+    const sentTo = async (path: string) => {
+      const { body } = await h.ask("GET", path);
+      const one = (body.automation ?? body.job) as AutomationSummary;
+      return { names: JSON.stringify(body).includes("62811000222"), delivery: { ...one.delivery, endsAt: 0 } };
+    };
+    const paths = [`/cron/${change.id}`, `/automations/${change.id}`];
+    expect(await Promise.all(paths.map(sentTo))).toEqual(paths.map(() => ({ names: false, delivery: { mode: "announce", lasts: 60_000, elsewhere: true, endsAt: 0 } })));
+    expect(JSON.stringify((await h.ask("GET", "/automations")).body)).not.toContain("62811000222");
+    expect((await h.ask("GET", `/automations/${his.id}`)).status).toBe(404);
+    as = "gading";
+    expect((await Promise.all(paths.map(sentTo))).map((one) => one.names)).toEqual([true, true]);
+  });
+
   test("missions: her own, the one that reports to her chat, and the one proposed there", async () => {
     const h = await house();
     expect(await h.names("/missions", "missions")).toEqual(["hers", "proposed", "to her"]);
@@ -212,6 +245,19 @@ describe("an operator's lists", () => {
     expect(await seen()).toEqual([h.jobs.hers.id]);
     as = "gading";
     expect(await seen()).toEqual([h.jobs.hers.id, h.jobs.his.id, "cron_gone"].sort());
+  });
+
+  test("her own run is among the newest however often another person's job ran since", async () => {
+    const h = await house();
+    const run = (n: number, id: string) => db.prepare("INSERT INTO cron_runs (id, job_id, job_name, started_at, finished_at, status) VALUES (?, ?, ?, ?, ?, 'success')").run(`run_${n}`, id, id, n, n);
+    run(1, h.jobs.hers.id);
+    for (let n = 2; n < 12; n++) run(n, h.jobs.his.id);
+    // Paused since: what it did before that is still hers to read.
+    h.store.setEnabled(h.jobs.hers.id, false, "rina");
+    const newest = async () => ((await h.ask("GET", "/cron/runs?limit=5")).body.runs as { id: string }[]).map((one) => one.id);
+    expect(await newest()).toEqual(["run_1"]);
+    as = "gading";
+    expect(await newest()).toEqual(["run_11", "run_10", "run_9", "run_8", "run_7"]);
   });
 
   test("a step that waits for a person is shown to whoever may answer it, and answered by them", async () => {
@@ -330,9 +376,29 @@ describe("her own", () => {
     expect(h.store.get(id)?.proposal).toBeUndefined();
   });
 
+  test("a proposal asked for by her is hers wherever its card went, also in a chat she never wrote in; another person's there is not", async () => {
+    const h = await house();
+    // On a connection neither of them wrote to: nobody opened a chat there, and the card went by the number in People.
+    const asked = (name: string, senderId: string) => {
+      const at = { gatewayId: "telegram:kelana", chatId: senderId };
+      return h.store.create(job({ name, createdBy: "agent:nova", target: at, proposal: proposalFor("nova", { ...at, senderId }, 1) }));
+    };
+    const hers = asked("asked by her", "555");
+    const his = asked("asked by him", "814");
+    expect(await h.names("/automations", "automations")).toEqual(["asked by her", "hers", "hook", "proposed", "to her"]);
+    expect((await h.ask("GET", `/automations/${his.id}`)).status).toBe(404);
+    expect((await h.ask("POST", `/cron/${his.id}/enable`)).status).toBe(404);
+    as = "gading";
+    expect(await h.names("/automations", "automations")).toEqual(["asked by him", "his", "hook", "nobody's", "to her"]);
+    expect(await h.names("/automations?whose=person:rina", "automations")).toContain("asked by her");
+    as = "rina";
+    expect((await h.ask("POST", `/cron/${hers.id}/enable`)).status).toBe(200);
+    expect(h.store.get(hers.id)).toMatchObject({ enabled: true, owner: "web:u2" });
+  });
+
   test("a change proposed in her chat to another person's automation is not hers to turn on; one to her own is", async () => {
     const h = await house();
-    const change = (replaces: string, name: string) => h.store.create(job({ name, createdBy: "agent:nova", target: HER_WEB, proposal: proposalFor("nova", { ...HER_WEB, senderId: "u2" }, 1, replaces) }));
+    const change = (replaces: string, name: string) => h.store.create(job({ name, createdBy: "agent:nova", target: HER_WEB, proposal: proposalFor("nova", { ...HER_WEB, senderId: "u2" }, 1, { replaces }) }));
 
     // The admin's automation tells her chat, so she sees it, and the agent proposed a change to it there.
     const toHis = change(h.jobs.toHer.id, "to her, rewritten");

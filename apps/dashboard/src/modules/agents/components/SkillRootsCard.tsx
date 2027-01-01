@@ -69,7 +69,7 @@ export function SkillRootsCard({ agentId }: { agentId: string }) {
     >
       <div className="space-y-4">
         <ErrorNote error={roots.error ?? add.error ?? remove.error} />
-        {roots.isPending ? null : list.length === 0 ? (
+        {!roots.data ? null : list.length === 0 ? (
           <p className="text-sm text-base-content/65">No project folders yet.</p>
         ) : (
           <ul className="divide-base-content/10 divide-y" aria-label="Project folders">

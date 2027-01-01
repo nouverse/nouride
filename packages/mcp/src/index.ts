@@ -49,6 +49,8 @@ export type { McpAuth } from "./http-auth.ts";
  * the client and the tokens — every later step reads it.
  */
 export { discoverOAuth, type DiscoverOptions, type OAuthDiscovery } from "./oauth/discovery.ts";
+/** Whether an address is on this very computer: the one place a login goes over plain http. */
+export { isLoopback } from "./oauth/fetch.ts";
 /**
  * Step two: the client the login is made as — a client id the operator registered, or one registered on the spot. Keep
  * the `OAuthClient`; a `clientSecret` in it is a credential.
@@ -78,6 +80,7 @@ export {
   negotiateVersion,
   parseTools,
   type McpImage,
+  type McpProgress,
   type McpServerInfo,
   type McpTool,
   type McpToolCallResult,

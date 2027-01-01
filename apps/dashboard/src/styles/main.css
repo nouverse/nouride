@@ -419,10 +419,27 @@
   }
 }
 
+/* A choice longer than its select ends before the arrow. Where the browser lets a page draw a select (`base-select`,
+   which daisyUI turns on), its words are not cut where their room ends: a long name ran on under the arrow. Any other
+   browser cuts them itself. In the same layer, for the same reason. */
+@layer utilities {
+  @layer held {
+    @supports (appearance: base-select) {
+      .select {
+        overflow: clip;
+        overflow-clip-margin: content-box;
+      }
+    }
+  }
+}
+
 /* ── Less motion, for whoever asked their system for it ───────────────────────────────────────────
    Nothing pulses, nothing fades or slides in, and a press or a hover no longer shrinks, nudges or tilts what it
-   touches. Animations and transitions are cut to 0.01ms rather than removed, so whatever waits on their end
-   event still gets it. Spinners keep turning: they turn in place, and a stopped one reads as nothing happening.
+   touches. Animations are cut to 0.01ms rather than removed, so whatever waits on their end event still gets it.
+   Transitions are removed, and nothing waits on theirs: 0.01ms on everything gave every element a transition of every
+   property, its `visibility` too, and what is shown and given the focus at once (a panel under its button) was still
+   hidden at that instant, so the focus stayed behind it. Spinners keep turning: they turn in place, and a stopped one
+   reads as nothing happening.
    The transforms are the ones a variant applies (`active:scale-95`, `group-hover:translate-x-1`) — every one in
    `src` has a variant — and never one that places something (`-translate-y-1/2`) or says a state (`rotate-180`).
    Unlayered and `!important`, so it wins over the utilities' layer. `tests/reduced-motion.test.ts` holds it. */
@@ -432,7 +449,7 @@
   ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
     transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CliRow } from "@nouride/acp";
@@ -54,5 +54,23 @@ describe("an agent on a coding CLI that Nouride's skills reach", () => {
     expect(await instructed({ ...base, profileEnv: "FAKE_HOME" })).not.toContain("Your skills are");
     // No profile folder, and no user of its own: its HOME is the daemon's, where nothing of one agent's is written.
     expect(await instructed({ ...base, skillsDir: ".fake/skills" })).not.toContain("Your skills are");
+  });
+});
+
+describe("a skill of Nouride's whose name the CLI's skills folder already has", () => {
+  test("is said to the turn that found it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "external-skills-said-"));
+    dirs.push(dir);
+    const folder = privateWorkspace(dir, "coder");
+    mkdirSync(join(folder, ".cli", "fake", "default", "skills", "deploy"), { recursive: true });
+    mkdirSync(join(dir, "pool", "deploy"), { recursive: true });
+    writeFileSync(join(dir, "pool", "deploy", "SKILL.md"), "---\nname: deploy\n---\nDo deploy.\n");
+    const service = new ExternalAgents({ rows: () => [{ ...base, profileEnv: "FAKE_HOME", skillsDir: "skills" }], workspaceDir: () => dir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} } });
+    services.push(service);
+    const agent = { config: { id: "coder", displayName: "Coder", external: { cli: "fake" }, tools: { enabled: [] } }, persona: { identity: "# IDENTITY\nCoder" }, skills: [{ name: "deploy", description: "deploy", path: join(dir, "pool", "deploy", "SKILL.md") }], dir } as unknown as LoadedAgent;
+    const req = { agent, toolset: { definitions: [], get: () => undefined }, history: [], userMessage: { role: "user", content: "one" }, gateway: "telegram", gatewayId: "telegram:coder", chatId: "555", senderId: "555", senderName: "Mira" } as unknown as TurnRequest;
+    const notes: string[] = [];
+    await service.runnerFor(agent, { onActivity: (_kind: string, text: string) => notes.push(text) } as unknown as ExecutorDeps)!.run(req);
+    expect(notes).toContain("did not give Fake CLI the skills deploy: its skills folder has its own of the same name");
   });
 });

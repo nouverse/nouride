@@ -21,14 +21,15 @@ import { useConfirm } from "@/commons/components/ui/confirm";
 import { useToast } from "@/commons/components/ui/toast";
 import { RestartNeeded } from "@/commons/components/box/RestartNeeded";
 import { Details } from "@/commons/components/ui/Details";
+import { useAsksOnLeaving } from "@/commons/hooks/use-asks-on-leaving";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { useTypedText } from "@/commons/hooks/use-typed-text";
 import { useRestartsFinished } from "@/commons/lib/restart";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
 
 export function DaemonConfigEditor() {
   const me = useMe();
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const toast = useToast();
   const { ask, dialog } = useConfirm();
@@ -41,31 +42,31 @@ export function DaemonConfigEditor() {
   // this page, and the card above it is the one most people came for.
   const file = useQuery({ queryKey: ["config"], queryFn: api.readConfig, enabled: open });
 
-  useEffect(() => {
-    setDraft(null);
-  }, [file.data]);
+  // Any setting saved elsewhere writes this file: typed text stays when it is read anew, and the save names the text it
+  // was typed over.
+  const onDisk = file.data?.content ?? "";
+  const { text: value, opened, dirty, type, saved } = useTypedText(onDisk);
+  useAsksOnLeaving(dirty, ask);
 
   const save = useMutation({
     // What was opened goes with it: a file changed since is refused, not overwritten.
-    mutationFn: (content: string) => api.writeConfig(content, file.data?.content),
-    onSuccess: (answer) => {
+    mutationFn: (content: string) => api.writeConfig(content, file.data && opened),
+    onSuccess: (answer, content) => {
+      queryClient.setQueryData(["config"], (before: typeof file.data) => before && { ...before, content });
+      saved(content);
       void queryClient.invalidateQueries({ queryKey: ["config"] });
       // A whole file may move the data directory or a gateway's token, which the daemon reads at boot: it answers that a
       // restart is needed, and the Restart button is offered here and above the page until one happens.
       announce(answer, "The settings file");
       setWaiting(true);
     },
-    // Not read again here: that would replace the draft with the file, and the error says to reload first —
-    // the draft stays until then, to be copied.
+    // The error says to reload first: what was typed stays on the page until then, to be copied.
     onError: (error: unknown) => toast.error("Could not save the settings file", error),
   });
 
-  const saved = file.data?.content ?? "";
-  const value = draft ?? saved;
-  const dirty = file.isSuccess && value !== saved;
   /** Admin, not operator: `POST /config` refuses anything less, and a disabled button says why. */
   const writable = canWrite(me.data ?? null) && me.data?.role === "admin";
-  const missing = file.isSuccess && saved === "";
+  const missing = file.isSuccess && onDisk === "";
 
   async function handleSave() {
     const confirmed = await ask({
@@ -110,15 +111,16 @@ export function DaemonConfigEditor() {
         <div className="space-y-3">
           {file.isPending ? (
             <TextLoading lines={8} className="py-3" />
-          ) : (
+          ) : file.data && (
+            // Only of a file that was read: an empty box under the error took a few typed lines for the whole file.
             <>
               <textarea
                 className="textarea min-h-[24rem] w-full rounded-2xl bg-base-100/90 p-4 font-mono text-xs leading-relaxed focus:ring-2 focus:ring-primary/20"
                 value={value}
-                readOnly={!writable}
+                readOnly={!writable || save.isPending}
                 spellCheck={false}
                 aria-label="Settings file"
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => type(event.target.value)}
               />
 
               {missing && (

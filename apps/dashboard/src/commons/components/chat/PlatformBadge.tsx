@@ -15,9 +15,12 @@ import type { CSSProperties } from "react";
 import { platformName, platformTint } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
 
-/** After a row's name, the size of Orchestrator's pill (`RowTag`); or beside a header's name, a step larger. */
+/**
+ * After a row's name, the size of Orchestrator's pill (`RowTag`); or beside a header's name, a step larger. A row's is
+ * cut short where it would take the name's room: a connected app is called what it calls itself, however long.
+ */
 const SIZES = {
-  row: "px-2 py-0.5 text-[10px] font-bold",
+  row: "block max-w-[45%] truncate px-2 py-0.5 text-[10px] font-bold",
   header: "border px-2 py-0.5 text-[11px] font-semibold",
 } as const;
 

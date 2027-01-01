@@ -101,12 +101,14 @@ describe("a CLI that says a spent account as its answer", () => {
     expect(sent("HOLD:three")).toEqual(["tok-second prompt p1s1"]);
   });
 
-  test("and a message its CLI had not taken stays in the conversation then: it was the turn's already", async () => {
+  test("and a message its CLI had not taken goes back then, to be the next turn's", async () => {
     const stop = new AbortController();
-    const { turn, endsAsking, opened } = await withOneLeft({ signal: stop.signal });
+    const back: ChatMessage[] = [];
+    const { turn, endsAsking, opened } = await withOneLeft({ signal: stop.signal, unsteer: (messages) => void back.push(...messages) });
     await endsAsking();
     stop.abort();
-    expect(kept((await atOnce(turn)).turnMessages)).toEqual(["HOLD:one", "and the totals"]);
+    expect(kept((await atOnce(turn)).turnMessages)).toEqual(["HOLD:one"]);
+    expect(kept(back)).toEqual(["and the totals"]);
     expect(opened("and the totals")).toEqual([]);
   });
 

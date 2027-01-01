@@ -6,7 +6,7 @@
 import { basename } from "@nouride/runtime";
 import { cutAtWord, MISSION_TITLE_MAX, missionLimitRefusal, ownerIdentity, titleFromGoal, type MissionLimitKey, type MissionsSection } from "@nouride/shared";
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
-import { AGENT_MISSIONS_PER_DAY, CHECK_MAX, CHECKS_MAX, GIST_MAX, GOAL_MAX, REVIEW_MAX } from "./limits.ts";
+import { AGENT_MISSIONS_PER_DAY, APP_DRAFTS_PER_DAY, CHECK_MAX, CHECKS_MAX, GIST_MAX, GOAL_MAX, REVIEW_MAX, WORKDIR_MAX } from "./limits.ts";
 import type { MissionsPort } from "./missions.store.ts";
 import { afterRefusal } from "./decide.ts";
 import type { MissionsDeps } from "./deps.ts";
@@ -32,6 +32,8 @@ export interface StartRequest {
   chatId: string;
   /** The agent that started it on that person's behalf. */
   byAgent?: string;
+  /** The connected app it is drafted for, by its name (`Mission.byApp`). */
+  byApp?: string;
   /** Whose it is (`Mission.owner`), where that is not whoever starts it: an automation's owner, a parent mission's. */
   owner?: string | null;
   /** Started on the agent's own initiative: it waits for the person's yes before anything runs. */
@@ -94,7 +96,7 @@ export function briefFilesOf(goal: string): string[] {
   const found = new Set<string>();
   let after = 0;
   for (const match of goal.matchAll(PATH_IN_GOAL)) {
-    const path = match[0].replace(/[.,;:!?]+$/, "");
+    const path = match[0].replace(/(?<![.,;:!?])[.,;:!?]+$/, "");
     // The words before it in its own clause: from the last path or sentence's end, at most 40 characters back.
     const clause = goal.slice(Math.max(after, match.index - 40), match.index).split(/[.;!?\n]\s/).at(-1) ?? "";
     if (/(?:^|[^a-z])brief/i.test(basename(path)) || BRIEF_NOUN.test(clause)) found.add(path);
@@ -186,7 +188,7 @@ export function startRefusal(
     exists: (agentId: string) => boolean;
     /** The agent's name where its `mission` tool is off — `MissionsDeps.agents.missionOff`. */
     missionOff?: (agentId: string) => string | null;
-    store: Pick<MissionsPort, "get" | "startedByAgentSince">;
+    store: Pick<MissionsPort, "get" | "startedByAgentSince" | "draftedByAppSince">;
     now: number;
     judges: CheckJudges;
     /** A brief file's text, or null where it cannot be read — `MissionsDeps.readBrief`. */
@@ -225,11 +227,15 @@ export function startRefusal(
   const limits = limitsRefusal(request.limits, request.proposed === true || request.byAgent === undefined);
   if (limits) return limits;
   if (request.workdir !== undefined && !request.workdir.startsWith("/")) return "`workdir` is an absolute path to a folder the agent can reach.";
+  if ((request.workdir?.length ?? 0) > WORKDIR_MAX) return `\`workdir\` is a folder's path, at most ${WORKDIR_MAX} characters.`;
   // A worktree is made only for a folder given in a repository: the mission's own folder is never one.
   if (request.branch !== undefined && request.workdir === undefined) return "`branch` names the worktree's branch, so it needs a `workdir` in a git repository.";
   // An agent starting work is counted; a person starting it is not.
   if (request.byAgent && deps.store.startedByAgentSince(request.byAgent, deps.now - DAY_MS) >= AGENT_MISSIONS_PER_DAY) {
     return `${request.byAgent} has started ${AGENT_MISSIONS_PER_DAY} missions in the last day, the most an agent may. A person can still start one with /mission.`;
+  }
+  if (request.byApp && !request.byAgent && deps.store.draftedByAppSince(request.byApp, request.owner ?? "", deps.now - DAY_MS) >= APP_DRAFTS_PER_DAY) {
+    return `${request.byApp} has drafted ${APP_DRAFTS_PER_DAY} missions in the last day, the most an app may.`;
   }
   // The brief a goal points at is read as the goal is, turn after turn and by the reviewer: judged the same way — after
   // the day's count, so a file is read for no start that would be refused anyway. One the daemon cannot read is left to
@@ -272,6 +278,7 @@ export function newMission(
     agentId: request.agentId,
     startedBy: request.startedBy,
     byAgent: request.byAgent ?? null,
+    byApp: request.byApp ?? null,
     owner: request.owner !== undefined ? request.owner : (ownerIdentity(request.gatewayId, request.startedBy) ?? null),
     gatewayId: request.gatewayId,
     chatId: request.chatId,
@@ -295,7 +302,7 @@ export function newMission(
     lastCheck: null,
     answers: [],
     told: [],
-    workdir: request.workdir ?? `${at.privateDir.replace(/\/+$/, "")}/missions/${id}`,
+    workdir: request.workdir ?? `${at.privateDir.replace(/(?<!\/)\/+$/, "")}/missions/${id}`,
     branch: request.branch ?? null,
     parentId: request.parentId ?? null,
     after: request.after ?? null,

@@ -48,13 +48,19 @@ interface NotesDaemon {
   refuse?: string;
   reads: number;
   saved: string[];
+  /** What each save said the edit began on. */
+  expected?: unknown[];
+  /** Held until it resolves: a save on its way. */
+  hold?: Promise<void>;
 }
 
 function notesRoute(daemon: NotesDaemon, url: URL, init?: RequestInit): Response | null {
   if (url.pathname !== "/api/control/sessions/ses_1/notes") return null;
   if (init?.method === "PUT") {
-    const { text } = JSON.parse(String(init.body)) as { text: string };
+    const { text, expected } = JSON.parse(String(init.body)) as { text: string; expected?: string };
     daemon.saved.push(text);
+    daemon.expected?.push(expected);
+    if (typeof expected === "string" && expected !== daemon.notes.text) return json({ error: "changed", plain: "Not saved: the notes changed since you opened them." }, 409);
     if (daemon.refuse) return json({ error: daemon.refuse }, 400);
     daemon.notes = { text, tasks: [{ title: "Edited by hand", body: text }], setAside: null };
     return json({ text: daemon.notes.text, tasks: daemon.notes.tasks });
@@ -65,7 +71,7 @@ function notesRoute(daemon: NotesDaemon, url: URL, init?: RequestInit): Response
 
 function serveNotes(daemon: NotesDaemon): void {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
-    notesRoute(daemon, new URL(String(input), "http://localhost"), init) ?? json({ error: "not found" }, 404)) as typeof fetch;
+    (init?.method === "PUT" && (await daemon.hold), notesRoute(daemon, new URL(String(input), "http://localhost"), init)) ?? json({ error: "not found" }, 404)) as typeof fetch;
 }
 
 /** The panel, open, fed by the hook the page reads the notes through. */
@@ -169,6 +175,52 @@ describe("the Notes panel", () => {
       expect(daemon.saved).toEqual(["## Edited by hand\n\nUse the staging disk, not prod."]);
       await eventually(() => daemon.reads > reads, 2_000, "the notes read again");
       await eventually(() => view.host.querySelector('section[aria-label="Edited by hand"]') !== null, 2_000, "the saved task");
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test("notes the agent wrote to meanwhile refuse the save: the words stay, and Reload shows the new ones", async () => {
+    const daemon: NotesDaemon = { notes: NOTES, reads: 0, saved: [], expected: [] };
+    serveNotes(daemon);
+    const view = await mountPanel(true);
+    try {
+      button(view.host, "Edit")!.click();
+      await eventually(() => view.host.querySelector("textarea") !== null, 2_000, "the editor");
+      type(view.host.querySelector("textarea")!, "## Mine");
+      daemon.notes = { ...NOTES, text: "## The agent's" };
+      await eventually(() => button(view.host, "Save")?.disabled === false, 2_000, "Save to be offered");
+      button(view.host, "Save")!.click();
+      await eventually(() => button(view.host, "Reload") !== undefined && view.host.querySelector('[role="alert"]') !== null, 2_000, "the refusal and its way on");
+      expect(daemon.expected).toEqual([NOTES.text]);
+      expect(view.host.querySelector("textarea")!.value).toBe("## Mine");
+      button(view.host, "Reload")!.click();
+      await eventually(() => view.host.querySelector("textarea") === null, 2_000, "the editor to close");
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test("words typed while a save is on its way stay, and the next save is over what the first one left", async () => {
+    let release = () => {};
+    const daemon: NotesDaemon = { notes: NOTES, reads: 0, saved: [], expected: [], hold: new Promise<void>((resolve) => (release = resolve)) };
+    serveNotes(daemon);
+    const view = await mountPanel(true);
+    try {
+      button(view.host, "Edit")!.click();
+      await eventually(() => view.host.querySelector("textarea") !== null, 2_000, "the editor");
+      type(view.host.querySelector("textarea")!, "## First");
+      await eventually(() => button(view.host, "Save")?.disabled === false, 2_000, "Save to be offered");
+      button(view.host, "Save")!.click();
+      await eventually(() => button(view.host, "Save")?.disabled === true, 2_000, "on its way");
+      type(view.host.querySelector("textarea")!, "## First, and more");
+      release();
+      await eventually(() => button(view.host, "Save")?.disabled === false, 2_000, "the rest to save");
+      expect(view.host.querySelector("textarea")!.value).toBe("## First, and more");
+      button(view.host, "Save")!.click();
+      await eventually(() => view.host.querySelector("textarea") === null, 2_000, "the editor to close");
+      expect(daemon.saved).toEqual(["## First", "## First, and more"]);
+      expect(daemon.expected).toEqual([NOTES.text, "## First"]);
     } finally {
       view.unmount();
     }

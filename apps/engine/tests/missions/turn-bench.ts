@@ -9,6 +9,7 @@ import { join } from "node:path";
 import type { CliRow } from "@nouride/acp";
 import { privateWorkspace } from "@nouride/persona";
 import type { MessageEnvelope } from "@nouride/shared";
+import { missionAgents } from "@/boot/mission-agents.ts";
 import { givenFilePorts, noteFilePorts } from "@/boot/mission-folders.ts";
 import { wordsIntoTurn } from "@/boot/mission-words.ts";
 import { ChatAttachmentIndex } from "@/modules/attachments/chat-attachments.store.ts";
@@ -19,6 +20,7 @@ import { MissionGateway } from "@/modules/missions/gateway.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { NotesStore } from "@/modules/notes/store.ts";
+import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
 import { createReadTool } from "@/modules/tools/builtins/files.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
@@ -29,6 +31,8 @@ import { asAgent } from "./as-agent.ts";
 const FAKE_CLI = join(import.meta.dir, "../external-agents/fixtures/fake-cli.ts");
 
 export interface MissionBenchOptions extends Pick<BenchOptions, "turns" | "config"> {
+  /** Agents beside the missions' own. */
+  beside?: BenchOptions["agents"];
   /** Awaited before each request is answered, by its number: held, the model is at work on it. */
   before?: (request: number) => Promise<void>;
   /** Tools its agent holds besides the ones every mission's test here needs. */
@@ -56,6 +60,7 @@ export async function missionBench(options: MissionBenchOptions = {}) {
   bench = await pipelineBench({
     turns: options.turns ?? [],
     ...(options.config ? { config: options.config } : {}),
+    ...(options.beside ? { agents: ["nouva", ...options.beside] } : {}),
     agentToml: `[llm]\nprovider = "test"\n\n[tools]\nenabled = ${JSON.stringify(["notes", "mission", "read", ...(options.enabled ?? [])])}\n${options.cli ? '\n[external]\ncli = "fake"\n' : ""}`,
     gateways: [chat, new MissionGateway()],
     ...(before
@@ -76,7 +81,7 @@ export async function missionBench(options: MissionBenchOptions = {}) {
       missions = new Missions({
         store: new MissionStore(db),
         settings: () => ({ perAgent: 1, maxRunning: 2, limitHours: 8, limitTurns: 50, limitTokens: 50_000_000 }),
-        agents: { exists: () => true, asleep: () => false, privateDir },
+        agents: missionAgents(ports),
         notes,
         parked: () => [],
         tell: async (_mission, text) => void told.push(text),
@@ -108,10 +113,14 @@ export async function missionBench(options: MissionBenchOptions = {}) {
       };
     },
   });
-  const tools = createBuiltinTools({ security: bench.config.security, notes: (bench.pipeline as unknown as { deps: { notes: NotesStore } }).deps.notes });
+  const tools = createBuiltinTools({
+    security: bench.config.security,
+    notes: (bench.pipeline as unknown as { deps: { notes: NotesStore } }).deps.notes,
+    askAgent: { run: bench.pipeline.peerTurnRunner(), ...peersFrom(bench.registry, () => bench.config.agents.mentionsEnabled) },
+  });
   tools.set("read", createReadTool({ mode: () => "native", describe: async () => ({ description: "" }), maxBytes: () => 8 * 1024 * 1024 }));
   bench.pipeline.setTools(tools);
-  bench.pipeline.onToldRead((id, ids) => missions.toldRead(id, ids));
+  bench.pipeline.onToldRead((id, ids, read) => missions.toldRead(id, ids, read));
   bench.pipeline.attach();
   return {
     bench,

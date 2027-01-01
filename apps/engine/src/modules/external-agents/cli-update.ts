@@ -22,6 +22,8 @@ type Versions = { load(): Record<string, string>; save(versions: Record<string, 
 export interface UpdateHost {
   /** The CLIs running now, by agent. */
   runningEntries(): [string, CliConnection][];
+  /** How many of a CLI's processes are still starting: one does not run yet, and will while its files are replaced. */
+  startingOf(cliId: string): number;
   /** Whether a running CLI is in the middle of something: a prompt, a turn holding it, a command it left running. */
   occupied(connection: CliConnection): boolean;
   stopAgent(agentId: string): Promise<void>;
@@ -121,14 +123,14 @@ export class CliUpdates {
   }
 
   /**
-   * Held: no new turn starts in it. How many of its CLIs still work; at none, they are stopped for the install.
+   * Held: no new turn starts in it. How many of its CLIs still work or start; at none, they are stopped for the install.
    * `removing`: held for an uninstall, which a turn refused meanwhile is told (`heldFor`).
    */
   async hold(cliId: string, removing = false): Promise<number> {
     // The first hold's time: the command asks again every two seconds while a turn runs.
     if (!this.holding.has(cliId)) this.holding.set(cliId, { since: this.now(), removing });
     const mine = this.host.runningEntries().filter(([, connection]) => connection.row.id === cliId);
-    const busy = mine.filter(([, connection]) => this.host.occupied(connection)).length;
+    const busy = mine.filter(([, connection]) => this.host.occupied(connection)).length + this.host.startingOf(cliId);
     if (busy === 0) for (const [agentId] of mine) await this.host.stopAgent(agentId);
     return busy;
   }

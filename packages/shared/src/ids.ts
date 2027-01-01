@@ -1,3 +1,6 @@
+import { isAppChat } from "./local-gateway.ts";
+import type { ChatType } from "./types/envelope.ts";
+
 /**
  * Id generation.
  *
@@ -5,6 +8,12 @@
  * does not need to go through `@nouride/runtime` — there is nothing
  * runtime-specific to isolate.
  */
+
+/**
+ * The sender of what the daemon says to an agent itself: that its job is over, that its mission ended. Nobody typed it,
+ * and no platform's id collides with it.
+ */
+export const SYSTEM_SENDER = "nouride:system";
 
 /** Prefixed id: `apr_9f2c…`. The prefix makes a stray id in a log self-describing. */
 export function newId(prefix: string): string {
@@ -70,13 +79,32 @@ export function rootSessionOf(id: string): string {
 }
 
 /**
- * A person, as the owner of something is kept: `<platform>:<their id there>`, the form People writes an id in and a
- * conversation's opener is kept in (`web:<account id>`, `telegram:814…`). `gatewayId` carries the platform. Nothing
- * for a sender that is no person: the command line, the daemon's own, an agent.
+ * A sender as People writes them: `<platform>:<their id there>`, the platform being what comes first in the id of the
+ * connection they wrote on. On the apps' connection the sender is written so already (`APP_GATEWAY_ID`). Nothing where
+ * the connection's id names no platform.
+ */
+export function platformIdentity(gatewayId: string, senderId: string): string | undefined {
+  if (isAppChat({ gatewayId })) return senderId;
+  const platform = gatewayId.split(":")[0];
+  return platform ? `${platform}:${senderId}` : undefined;
+}
+
+/**
+ * Whether somebody acts in the chat something was put in. A person is addressed by their account, and on Discord the
+ * one-to-one with them is a channel with an id of its own: a question put to the account is answered in that channel.
+ * Only in a one-to-one, and only by whose account it is.
+ */
+export function actsIn(at: { chatId: string; chatType: ChatType; senderId: string }, chatId: string): boolean {
+  return at.chatId === chatId || (at.chatType === "dm" && at.senderId === chatId);
+}
+
+/**
+ * A person, as the owner of something is kept: the form People writes an id in and a conversation's opener is kept in
+ * (`web:<account id>`, `telegram:814…`). Nothing for a sender that is no person: the command line, the daemon's own, an
+ * agent.
  */
 export function ownerIdentity(gatewayId: string, senderId: string | null | undefined): string | undefined {
   const who = senderId?.trim();
   if (!who || who === "cli" || who.startsWith("agent:") || who.startsWith("nouride:")) return undefined;
-  const platform = gatewayId.split(":")[0];
-  return platform ? `${platform}:${who}` : undefined;
+  return platformIdentity(gatewayId, who);
 }

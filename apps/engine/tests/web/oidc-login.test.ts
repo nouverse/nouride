@@ -465,6 +465,19 @@ describe.skipIf(!HAS_PLUGIN)("finishing a login", () => {
     expect(res.headers.getSetCookie().some((c) => c.startsWith("nouride_session="))).toBe(false);
   });
 
+  test("an address its provider says is not verified opens no account that has it, and is told apart", async () => {
+    await users.create({ username: ACCOUNT, password: "local-password-1", role: "admin", createdBy: "test" });
+    const back = async (claims: object) => {
+      issuerState.userinfo = { sub: "nv_user_1", email: ACCOUNT, ...claims };
+      const started = await get(app, "/auth/oauth/start");
+      return await get(app, `/auth/oauth/callback?code=abc&state=${stateFrom(started)}`, { cookie: flowCookie(started) });
+    };
+    const refused = await back({ email_verified: false });
+    expect(refused.headers.get("location")).toBe("/dashboard/login?error=email_unverified");
+    expect(refused.headers.getSetCookie().some((c) => c.startsWith("nouride_session="))).toBe(false);
+    expect((await back({ email_verified: true })).headers.get("location")).toBe("/dashboard/");
+  });
+
   test("an identity with no email is refused rather than matched on something else", async () => {
     issuerState.userinfo = { sub: "nv_user_1", name: "Gading" };
 

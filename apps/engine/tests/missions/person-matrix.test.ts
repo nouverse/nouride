@@ -214,7 +214,9 @@ describe("what a person says, from every state", () => {
         if (expected.status === "done" || expected.status === "stopped") {
           // Ended: whatever turn it had is cut off, and nothing is queued after.
           expect(h.queued.length).toBe(queued);
-          expect(h.told.at(-1)!.text).toMatch(expected.status === "done" ? /^✓ .+ \(msn_[0-9a-f]{6}\) done/ : /^✗ .+ \(msn_[0-9a-f]{6}\) stopped/);
+          // One of which nothing had run is dropped, as its button says.
+          const ended = before.startedAt === null ? /^✗ .+ \(msn_[0-9a-f]{6}\) dropped by Gading\./ : /^✗ .+ \(msn_[0-9a-f]{6}\) stopped by Gading\./;
+          expect(h.told.at(-1)!.text).toMatch(expected.status === "done" ? /^✓ .+ \(msn_[0-9a-f]{6}\) done/ : ended);
         }
       });
     }
@@ -513,8 +515,10 @@ describe("pressing them", () => {
 
   test("from another chat: refused, nothing changes", async () => {
     const { h, mission } = await inState("stuck");
-    const pressed = await buttonsPresses(h).actions.press(pressOf(data(mission, "accept", "stuck"), { chatId: "other" }));
-    expect(pressed).toEqual({ notice: "That mission does not report to this chat." });
+    // Somebody else's one-to-one, and a room the person who started it is in.
+    for (const where of [{ chatId: "999", senderId: "999" }, { chatId: "-100", chatType: "group" as const }]) {
+      expect(await buttonsPresses(h).actions.press(pressOf(data(mission, "accept", "stuck"), where))).toEqual({ notice: "That mission does not report to this chat." });
+    }
     expect(h.store.get(mission.id)!.waitKind).toBe("stuck");
   });
 

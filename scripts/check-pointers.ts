@@ -14,7 +14,7 @@
  *
  * ## What it checks
  *
- * In the comments of every tracked source file (TypeScript and JavaScript through the parser, so a string
+ * In the comments of every tracked source file (TypeScript and JavaScript through a reader that knows a string, so one
  * that happens to hold a path is not a pointer; shell, YAML and Dockerfiles by their `#` lines), and in the
  * whole text of the docs and skills:
  *
@@ -67,7 +67,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
-import ts from "typescript";
+import { comments } from "./comments.ts";
 import { commandLines, commandProblem } from "./pointers/commands.ts";
 import { retiredEditionLines, staleEditionMaps } from "./pointers/editions.ts";
 import { PRIVATE } from "./public-tree.ts";
@@ -240,27 +240,19 @@ export function buildIndex(root = ROOT): Index {
 const lineAt = (text: string, offset: number): number => text.slice(0, offset).split("\n").length;
 const unverifiable = (index: Index, rel: string): boolean => index.absent.some((dir) => rel.startsWith(dir) || `${rel}/` === dir);
 
-/** Comments of a TypeScript or JavaScript file, through the parser: a string holding `/**` is not one. */
-export function commentsOf(fileName: string, text: string): { pos: number; end: number; text: string }[] {
-  const kind = /\.tsx$/.test(fileName) ? ts.ScriptKind.TSX : /\.jsx?$|\.mjs$|\.cjs$/.test(fileName) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, false, kind);
-  const seen = new Map<number, { pos: number; end: number; text: string }>();
-  const take = (ranges: ts.CommentRange[] | undefined): void => {
-    for (const r of ranges ?? []) if (!seen.has(r.pos)) seen.set(r.pos, { pos: r.pos, end: r.end, text: text.slice(r.pos, r.end) });
-  };
-  const visit = (node: ts.Node): void => {
-    take(ts.getLeadingCommentRanges(text, node.pos));
-    take(ts.getTrailingCommentRanges(text, node.end));
-    for (const child of node.getChildren(source)) visit(child);
-  };
-  visit(source);
-  take(ts.getLeadingCommentRanges(text, source.endOfFileToken.pos));
-  return [...seen.values()].sort((a, b) => a.pos - b.pos);
+interface Placed {
+  pos: number;
+  end: number;
+  text: string;
 }
 
+/** Comments of a TypeScript or JavaScript file, by the reader the marker count uses: a string holding `/**` is not one. */
+const commentsOf = (fileName: string, text: string): Placed[] =>
+  comments(text, /\.[jt]sx$/.test(fileName)).map((comment) => ({ pos: comment.start, end: comment.start + comment.text.length, text: comment.text }));
+
 /** `#` comments of a shell script, a workflow or a Dockerfile — whole lines and trailing ones. */
-export function hashCommentsOf(text: string): { pos: number; end: number; text: string }[] {
-  const out: { pos: number; end: number; text: string }[] = [];
+export function hashCommentsOf(text: string): Placed[] {
+  const out: Placed[] = [];
   let offset = 0;
   for (const line of text.split("\n")) {
     const at = line.search(/(^|\s)#(?![!{])/);
@@ -522,8 +514,7 @@ export function check(index: Index, root = ROOT): { findings: Finding[]; pointer
       if (/\.mdx?$/.test(rel)) findings.push(...linkProblems(index, text, rel));
       continue;
     }
-    const comments = code ? commentsOf(rel, text) : hashCommentsOf(text);
-    for (const comment of comments) {
+    for (const comment of code ? commentsOf(rel, text) : hashCommentsOf(text)) {
       pointers += [...comment.text.matchAll(PATH)].length;
       findings.push(...pointerProblems(index, comment.text, rel, comment.pos, text), ...commandFindings(index, comment.text, rel, false, comment.pos, text));
     }

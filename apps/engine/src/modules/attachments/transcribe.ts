@@ -13,7 +13,7 @@
  */
 
 import { basename, readFileBytes } from "@nouride/runtime";
-import { createLogger } from "@nouride/shared";
+import { createLogger, wholeJson } from "@nouride/shared";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { Meter } from "@/modules/llm/metered.ts";
 
@@ -50,7 +50,7 @@ export async function transcribe(localPath: string, deps: TranscribeDeps): Promi
     form.append("file", new Blob([await readFileBytes(localPath)]), basename(localPath));
     form.append("model", deps.media.transcribeModel);
 
-    const response = await (deps.fetchImpl ?? fetch)(`${endpoint.baseUrl.replace(/\/+$/, "")}/audio/transcriptions`, {
+    const response = await (deps.fetchImpl ?? fetch)(`${endpoint.baseUrl.replace(/(?<!\/)\/+$/, "")}/audio/transcriptions`, {
       method: "POST",
       headers: { ...endpoint.headers, authorization: `Bearer ${endpoint.apiKey}` },
       body: form,
@@ -63,7 +63,7 @@ export async function transcribe(localPath: string, deps: TranscribeDeps): Promi
     }
     // Answered, so billed — whatever the body turns out to hold.
     deps.record?.({ inputTokens: 0, outputTokens: 0 }, deps.media.transcribeModel);
-    const text = ((await response.json()) as { text?: unknown }).text;
+    const text = ((await wholeJson(response)) as { text?: unknown }).text;
     if (typeof text !== "string") return { ok: false };
     return { ok: true, text: text.trim(), by: `${profile}:${deps.media.transcribeModel}` };
   } catch (err) {

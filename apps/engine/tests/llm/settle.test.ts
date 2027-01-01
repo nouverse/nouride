@@ -74,6 +74,17 @@ describe("before a turn is over", () => {
     expect(fired({ finalText: "", aborted: true })).toEqual([]);
   });
 
+  test("a reply cut off while the model thought is unfinished work, not an empty reply", () => {
+    // One rescue, never the empty reply's after it: that one asks what was found, as if the work were over.
+    const rescued = SETTLE_RULES.map((rule) => rule({ ...settled, finalText: "", stopReason: "max_tokens", cutOff: true })).filter(Boolean);
+    expect(rescued[0]).toMatchObject({ reason: "output limit" });
+    expect(rescued[0]!.instruction).toContain("what is not done yet");
+    // Words from an earlier round do not stand for an answer.
+    expect(fired({ finalText: "Let me look first.", stopReason: "max_tokens", cutOff: true })).toEqual(["output limit"]);
+    expect(fired({ finalText: "", stopReason: "max_tokens", cutOff: true, toolCallCount: 0 })).toEqual([]);
+    expect(fired({ finalText: "", stopReason: "max_tokens", cutOff: true, aborted: true })).toEqual([]);
+  });
+
   test("silence a tool ended the turn with is what it meant: a question sent with its choices was the answer", () => {
     expect(fired({ finalText: "", endedByTool: true })).toEqual([]);
     expect(fired({ finalText: "", endedByTool: false })).toEqual(["empty reply after tool calls"]);

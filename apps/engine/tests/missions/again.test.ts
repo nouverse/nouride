@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { missionHooks } from "@/modules/hooks/builtins/mission.ts";
 import type { HookContext } from "@/modules/hooks/types.ts";
+import { openQuestion } from "@/modules/missions/asking.ts";
 import { KEEP_MS } from "@/modules/missions/limits.ts";
 import { workedMs } from "@/modules/missions/page.ts";
 import type { Mission } from "@/modules/missions/types.ts";
@@ -63,6 +64,31 @@ describe("opened again", () => {
     expect(ran).toHaveLength(2);
     expect(now()).toMatchObject({ status: "done", summary: "The shop is up, with its prices.", endedAt: h.now() });
     expect(now().told.at(-1)!.read).toBe(2);
+  });
+
+  test.each([
+    { how: "asked and waiting", keep_working: false },
+    { how: "asked while it worked on", keep_working: true },
+  ])("a question nobody answered before its end is not open again, and can be asked anew ($how)", async ({ keep_working }) => {
+    const h = await missionsHarness();
+    const mission = await h.start("write the report");
+    const now = () => h.store.get(mission.id)!;
+    const ask = () => h.missions.ask(mission.id, { question: "Which colour?", meanwhile: keep_working });
+    h.turn(mission, {}, ask);
+    h.missions.stop(mission.id, "Sam");
+    h.missions.continueMission(mission.id, SAM, { note: "Go on, use blue." });
+    await h.settle();
+
+    const page = h.turn(mission)!.text;
+    await h.settle();
+    expect(page).toContain('Latest: "Which colour?" → (never answered, and no longer waited for)');
+    expect(now()).toMatchObject({ status: "running", waitKind: null });
+    expect(openQuestion(now())).toBeNull();
+
+    let asked: unknown;
+    h.turn(mission, {}, () => (asked = ask()));
+    expect(asked).toMatchObject({ asked: "Which colour?" });
+    expect(now().answers).toHaveLength(2);
   });
 
   test("one that failed says why; one that was stopped, only that", async () => {

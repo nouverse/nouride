@@ -99,6 +99,12 @@ describe("writing", () => {
     expect(await notes.sweep(now)).toBe(1);
     expect(notes.tasks(MIRA).map((task) => task.title)).toEqual([AUDIT]);
   });
+
+  test("a heading with no words under it is kept as words, never dropped with what stood under it", async () => {
+    const { notes } = store();
+    const tasks = await notes.replace(MIRA, "## Audit\n\n- Done: 1\n\n## \n\n- Next: 2\n");
+    expect(tasks).toEqual([{ title: "Audit", body: "- Done: 1\n\n### \n\n- Next: 2" }]);
+  });
 });
 
 describe("clearing and setting aside", () => {
@@ -128,6 +134,17 @@ describe("clearing and setting aside", () => {
     await notes.write(MIRA, AUDIT, BODY);
     expect(await notes.clear(MIRA, { keep: false })).toBe(1);
     expect(existsSync(prev)).toBe(false);
+  });
+
+  test("a conversation deleted on purpose keeps nothing of a task set aside", async () => {
+    let now = 1_000_000;
+    const { notes } = store(() => now);
+    await notes.write(MIRA, AUDIT, BODY);
+    now += STALE_AFTER_MS + 1;
+    await notes.sweep(now);
+    expect(await notes.clear(MIRA, { keep: false })).toBe(0);
+    expect(existsSync(notes.pathOf(MIRA).archive)).toBe(false);
+    expect(notes.setAside(MIRA)).toBeUndefined();
   });
 
   test("a task untouched two weeks is set aside to the archive, and the agent is told once", async () => {

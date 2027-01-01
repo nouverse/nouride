@@ -27,7 +27,14 @@
  */
 
 import type { SteerOutcome } from "@nouride/acp";
-import type { ChatMessage, ContentPart } from "@nouride/shared";
+import { createLogger, type ChatMessage, type ContentPart } from "@nouride/shared";
+import type { TurnRequest } from "@/modules/llm/executor/types.ts";
+import type { Attempt } from "./account-moves.ts";
+import type { CliConnection } from "./connection.ts";
+import { promptOf, promptTakes } from "./prompt.ts";
+import type { TurnSoFar } from "./turn-so-far.ts";
+
+const log = createLogger("external-agents");
 
 /** How long a message waits for an open tool call to end before it goes into the prompt anyway: a starting value, from the box's month above. */
 const STEER_HOLD_MS = 30_000;
@@ -118,6 +125,28 @@ export class MidPrompt {
       else this.left = this.left ? merged(this.left, message) : message;
     } while (this.again && !this.ended);
   }
+}
+
+/** A turn's messages into the prompt it has running in `sessionId`: what went in is the turn's, the rest is `ran`'s to say again. */
+export function midPromptInto(at: { req: TurnRequest; cli: CliConnection; sessionId: string; read: { running: number }; ran: Attempt; so: TurnSoFar; agentId: string; maxImageBytes: number | undefined; holdMs: number | undefined }): MidPrompt {
+  const { req, cli, sessionId, read, ran, so } = at;
+  return new MidPrompt({
+    // Not into a prompt that is stopped: it is the next turn's, as whatever waits at a turn's end is.
+    take: () => (req.signal?.aborted ? null : (req.steer?.() ?? null)),
+    send: async (said) => {
+      const outcome = await cli.steer(sessionId, await promptOf(said, undefined, "", promptTakes(cli.info), at.maxImageBytes));
+      if (outcome !== "injected" && outcome !== "startedNewTurn") ran.untaken.push(said);
+      return outcome;
+    },
+    busy: () => read.running > 0,
+    replying: () => req.steerReplying?.() === true,
+    taken: (said, outcome) => {
+      so.messages.push(said);
+      ran.sends = merged(ran.sends, said);
+      log.info("a message went into a CLI's running prompt", { agent_id: at.agentId, outcome });
+    },
+    ...(at.holdMs !== undefined ? { holdMs: at.holdMs } : {}),
+  });
 }
 
 /**

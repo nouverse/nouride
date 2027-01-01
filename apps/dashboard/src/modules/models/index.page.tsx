@@ -131,6 +131,8 @@ export default function ModelsPage({ tab, cli, onWhere }: { tab?: "clis" | undef
 
       {source !== "providers" ? null : providers.isPending ? (
         <ListLoading />
+      ) : !providers.data ? (
+        <ErrorNote error={providers.error} />
       ) : list.length === 0 ? (
         <Card>
           {/* An install on a subscription alone has none by choice: what that means is said, not "yet". */}
@@ -145,9 +147,11 @@ export default function ModelsPage({ tab, cli, onWhere }: { tab?: "clis" | undef
             <ProfileCard
               key={profile.name}
               profile={profile}
-              usedBy={(status.data?.agents ?? [])
-                .filter((agent) => agent.provider === profile.name)
-                .map((agent) => agent.id)}
+              // Its own provider or a fallback: the daemon refuses the removal for either.
+              usedBy={(status.data?.agents ?? []).flatMap((agent) => {
+                if (agent.provider === profile.name) return [agent.id];
+                return agent.fallbacks?.some((pair) => pair.provider === profile.name) ? [`${agent.id} (fallback)`] : [];
+              })}
               onChanged={refresh}
             />
           ))}
@@ -158,6 +162,12 @@ export default function ModelsPage({ tab, cli, onWhere }: { tab?: "clis" | undef
     </div>
   );
 }
+
+/** Said where removing a provider leaves its saved key behind, against what the question said. */
+const KEY_STAYS = {
+  used: "Its saved key stays, since something else uses it.",
+  failed: "Its saved key could not be deleted: delete it on the Secrets page.",
+};
 
 function ProfileCard({
   profile,
@@ -173,7 +183,7 @@ function ProfileCard({
   const remove = useMutation({
     mutationFn: () => api.deleteProvider(profile.name),
     onSuccess: (answer) => {
-      saved(answer, `Provider ${profile.name} removed`);
+      saved(answer, `Provider ${profile.name} removed`, answer.keyStays && KEY_STAYS[answer.keyStays]);
       onChanged();
     },
   });
@@ -299,7 +309,11 @@ function ProviderForm({
   const [apiKey, setApiKey] = useState("");
 
   // Tested with what a save would send: the extra headers, and for a saved profile its name, so the key left empty and a header's line with no value are the saved ones.
-  const probe = useShownMutation({ mutationFn: () => api.probe({ kind, baseUrl, apiKey: apiKey.trim(), headers: draft.sentHeaders(), ...(existing ? { name: existing.name } : {}) }) });
+  const toTest = () => ({ kind, baseUrl, apiKey: apiKey.trim(), headers: draft.sentHeaders(), ...(existing ? { name: existing.name } : {}) });
+  const probe = useMutation({ mutationFn: api.probe });
+  // An answer speaks only for what was sent: a key or an address changed since has not been tried.
+  const tried = JSON.stringify(probe.variables) === JSON.stringify(toTest());
+  const answer = tried ? probe.data : undefined;
   const saved = useSaved();
   const save = useShownMutation({
     mutationFn: () =>
@@ -307,6 +321,7 @@ function ProviderForm({
         name,
         kind,
         baseUrl,
+        ...(existing ? {} : { adding: true }),
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
         headers: draft.sentHeaders(),
       }),
@@ -331,7 +346,7 @@ function ProviderForm({
         >
           <input
             className="input w-full rounded-xl text-sm"
-            value={name}
+            value={name} readOnly={save.isPending}
             disabled={Boolean(existing)}
             placeholder="e.g. anthropic-main, openai-default"
             onChange={(e) => setName(e.target.value)}
@@ -358,7 +373,7 @@ function ProviderForm({
       <Field label="Base URL">
         <input
           className="input w-full font-mono text-sm rounded-xl"
-          value={baseUrl}
+          value={baseUrl} readOnly={save.isPending}
           onChange={(e) => setBaseUrl(e.target.value)}
           placeholder="https://api.openai.com/v1"
           required
@@ -378,28 +393,28 @@ function ProviderForm({
           type="password"
           autoComplete="off"
           placeholder={existing ? "•••••••••••• (unchanged)" : ""}
-          value={apiKey}
+          value={apiKey} readOnly={save.isPending}
           onChange={(e) => setApiKey(e.target.value)}
         />
       </Field>
 
       {/* Where a key comes from and what it costs; a line's "Use it" points the form at that service (`useProviderDraft`). */}
       <KeyHints onUse={(hint) => draft.point({ kind: hint.kind, baseUrl: hint.baseUrl, name: hint.id, ...(hint.headers ? { headers: hint.headers } : {}) })} />
-      <ExtraHeaders value={draft.headers} onChange={draft.setHeaders} saved={Boolean(existing)} />
+      <ExtraHeaders readOnly={save.isPending} value={draft.headers} onChange={draft.setHeaders} saved={Boolean(existing)} />
 
-      {probe.data && (
-        <div className={`alert ${probe.data.ok ? "alert-success bg-success/10 border-success/30 text-success" : "alert-error bg-error/10 border-error/30 text-error"} text-xs rounded-xl p-3`}>
-          {probe.data.ok ? (
+      {answer && (
+        <div className={`alert ${answer.ok ? "alert-success bg-success/10 border-success/30 text-success" : "alert-error bg-error/10 border-error/30 text-error"} text-xs rounded-xl p-3`}>
+          {answer.ok ? (
             <div className="flex items-center gap-2 font-medium">
               <Check size={16} />
-              <span>Connected: it offers {probe.data.models.length === 1 ? "1 model" : `${probe.data.models.length} models`}.</span>
+              <span>Connected: it offers {answer.models.length === 1 ? "1 model" : `${answer.models.length} models`}.</span>
             </div>
           ) : (
-            <span>{probe.data.plain ?? probe.data.error ?? "It did not answer."}</span>
+            <span>{answer.plain ?? answer.error ?? "It did not answer."}</span>
           )}
         </div>
       )}
-      <ErrorNote error={save.error} />
+      <ErrorNote error={save.error ?? (tried ? probe.error : null)} />
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <button
@@ -414,7 +429,7 @@ function ProviderForm({
           type="button"
           className="btn btn-ghost btn-sm rounded-xl"
           disabled={(!apiKey.trim() && !existing) || !baseUrl.trim() || probe.isPending}
-          onClick={() => probe.mutate()}
+          onClick={() => probe.mutate(toTest())}
         >
           {probe.isPending ? <span className="loading loading-spinner loading-xs" /> : null}
           Test Connection

@@ -24,7 +24,7 @@
  * leaving, a job that runs unasked, an interactive session, a remote's history rewritten.
  */
 
-import { clip, type HardlineClass, oneLine } from "@nouride/shared";
+import { clip, entryOf, type HardlineClass, oneLine } from "@nouride/shared";
 import { strictest, type HardlineVerdict } from "./class-levels.ts";
 import { resolvedFrom } from "./command-places.ts";
 import { classifyOwnCli, ownCliIn, ownCliInner } from "./own-cli.ts";
@@ -560,7 +560,15 @@ const PREFIX_WRAPPERS: Record<string, { flagsWithValue: Set<string>; operands: n
   },
   nohup: { flagsWithValue: new Set(), operands: 0 },
   setsid: { flagsWithValue: new Set(), operands: 0 },
+  // One program that is all of them, by the word behind it: `busybox rm -rf /`.
+  busybox: { flagsWithValue: new Set(), operands: 0 },
+  toybox: { flagsWithValue: new Set(), operands: 0 },
   nice: { flagsWithValue: new Set(["-n", "--adjustment"]), operands: 0 },
+  // The shell's own `time` is left out before a command is looked at (`shell-commands.ts`); this is the program.
+  time: { flagsWithValue: new Set(["-f", "--format", "-o", "--output"]), operands: 0 },
+  chrt: { flagsWithValue: new Set(["-T", "--sched-runtime", "-P", "--sched-period", "-D", "--sched-deadline"]), operands: 1 },
+  taskset: { flagsWithValue: new Set(), operands: 1 },
+  flock: { flagsWithValue: new Set(["-w", "--wait", "--timeout", "-E", "--conflict-exit-code"]), operands: 1 },
   ionice: { flagsWithValue: new Set(["-c", "--class", "-n", "--classdata", "-p", "--pid"]), operands: 0 },
   stdbuf: {
     flagsWithValue: new Set(["-i", "--input", "-o", "--output", "-e", "--error"]),
@@ -594,14 +602,15 @@ const PRIVILEGE_FLAGS_WITH_VALUE = new Set([
 const PRIVILEGE_TAKES_TARGET = new Set(["chroot", "runas"]);
 
 /**
- * The command a privilege wrapper would run, or `null` when there is none.
+ * The command a privilege wrapper would run, or `null` when there is none, or it is no such program.
  *
  * `su` is read apart: its command comes after `-c` as one shell string, run as a shell would run it — and its trailing
  * argument is a *username*, which read as a program would be one. Since 0.8.0 an elevation is on no list of its own, so
  * a `su -c` this did not read would be a command nothing looked at.
  */
-function privilegePayload(argv: string[]): string[] | null {
+export function privilegePayload(argv: string[]): string[] | null {
   const prog = programName(argv[0] ?? "");
+  if (!PRIVILEGE.has(prog)) return null;
   if (prog === "su") {
     const at = argv.findIndex((arg) => arg === "-c" || arg === "--command");
     const script = at < 0 ? undefined : argv[at + 1];
@@ -631,8 +640,8 @@ function privilegePayload(argv: string[]): string[] | null {
  * A `NAME=VALUE` assignment is only skipped for `env`, where it is part of the wrapper's own syntax.
  * Anywhere else a token with an `=` in it is an ordinary argument and must not be stepped over.
  */
-function prefixWrapperInner(argv: string[]): string[] | null {
-  const spec = PREFIX_WRAPPERS[programName(argv[0] ?? "")];
+export function prefixWrapperInner(argv: string[]): string[] | null {
+  const spec = entryOf(PREFIX_WRAPPERS, programName(argv[0] ?? ""));
   if (!spec) return null;
 
   const isAssignment = (arg: string): boolean =>
@@ -751,40 +760,62 @@ function remoteExecPayload(argv: string[]): string[] | null {
  */
 function shellSegments(payload: string): string[][] {
   const naive = payload.split(/(?:\|\||&&|[;\n|])/).map((segment) => segment.trim().split(/\s+/).filter(Boolean));
-  return [...naive.filter((tokens) => tokens.length > 0), ...shellCommands(payload)];
+  return eachOnce([...naive.filter((tokens) => tokens.length > 0), ...shellCommands(payload)]);
+}
+
+/** Read in two ways, most are the same twice: looked at once, or a line in a line in a line is looked at eight times. */
+const eachOnce = (segments: readonly string[][]): string[][] => [...new Map(segments.map((words) => [words.join("\u0000"), words])).values()];
+
+/** How deep a command stands in others: in lines a shell is given, and in programs that run another (`sudo env timeout 5 …`). */
+interface Deep {
+  lines: number;
+  programs: number;
+}
+/** Each is followed so far, which is further than anybody goes, and no further: every step reads all that is left. */
+const DEEPEST: Deep = { lines: 5, programs: 32 };
+/** What stands deeper than that was not looked at, so a person does. */
+const TOO_DEEP: HardlineVerdict = { class: "stop", reason: "stands in so many other commands that what it runs was not read" };
+
+/** What a command in another is on the list for, with where it stands: said once, however often it stands in one like it. */
+function standing(verdict: HardlineVerdict | null, where: string): HardlineVerdict | null {
+  return verdict === null || verdict.reason.includes(`(${where})`) ? verdict : { ...verdict, reason: `${verdict.reason} (${where})` };
 }
 
 /**
  * Which entry of the fixed list `argv` is, or `null` when it is on none.
  *
  * Ordinary is the common case and stays cheap: most calls fall through every branch.
- *
- * `depth` bounds the recursion into shell payloads. `sh -c "sh -c '...'"` is legitimate and rare;
- * unbounded recursion on a crafted string is neither. `remote` is set for what runs on another machine — over ssh, or
- * in a container — where no operand is inside this agent's workspace, so a relative path is as wide as any.
  */
-export function classifyHardline(argv: string[], depth = 0, remote = false): HardlineVerdict | null {
+export const classifyHardline = (argv: string[]): HardlineVerdict | null => onTheList(argv, { lines: 0, programs: 0 }, false);
+
+/**
+ * The same of a command that stands in another. `remote` is set for what runs on another machine — over ssh, or in a
+ * container — where no operand is inside this agent's workspace, so a relative path is as wide as any.
+ */
+function onTheList(argv: string[], deep: Deep, remote: boolean): HardlineVerdict | null {
   // `sudo A=b reboot`, `ssh host A=b reboot`: what is set for a command stands before its program.
   if (ASSIGNMENT.test(argv[0] ?? "")) {
     const at = argv.findIndex((word) => !ASSIGNMENT.test(word));
-    return at < 0 ? null : classifyHardline(argv.slice(at), depth, remote);
+    return at < 0 ? null : onTheList(argv.slice(at), deep, remote);
   }
+  const inLine = (words: string[], there: boolean) => (deep.lines < DEEPEST.lines ? onTheList(words, { ...deep, lines: deep.lines + 1 }, there) : TOO_DEEP);
+  const inProgram = (words: string[], there: boolean) => (deep.programs < DEEPEST.programs ? onTheList(words, { ...deep, programs: deep.programs + 1 }, there) : TOO_DEEP);
   const program = programName(argv[0] ?? "");
   const args = argv.slice(1);
   if (!program) return null;
 
   // A shell's `-c` payload is a command, not data. Classify what it would actually run, each command on the line.
-  const script = depth < 3 ? shellScript(argv) : null;
+  const script = shellScript(argv);
   if (script !== null) {
-    const verdict = strictest(shellSegments(script).map((segment) => classifyHardline(segment, depth + 1, remote)));
+    const verdict = strictest(shellSegments(script).map((segment) => inLine(segment, remote)));
     // Said explicitly, because the operator is looking at `sh -lc "…"` in the prompt and the dangerous part may be the
     // third command in a pipeline.
-    if (verdict) return { ...verdict, reason: `${verdict.reason} (inside a shell command)` };
+    if (verdict) return standing(verdict, "inside a shell command");
   }
 
   // What `ssh` would run over there is a command, exactly like a shell payload — and on a homelab
   // it is the command that matters, because the machines worth breaking are the remote ones.
-  if ((program === "ssh" || program === "rsh") && depth < 3) {
+  if (program === "ssh" || program === "rsh") {
     const payload = sshPayload(args);
     if (payload) {
       // The remote payload as it was given — this preserves argv boundaries, which matters when the
@@ -792,52 +823,43 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
       // `"systemctl stop x"` as one token. And joined and re-split through the shell splitter:
       // `ssh host "a && b"` arrives as one argument, while `ssh host a b` arrives as several. Both are
       // one remote command line.
-      const verdict = strictest([payload, ...shellSegments(payload.join(" "))].map((segment) => classifyHardline(segment, depth + 1, true)));
-      if (verdict) return { ...verdict, reason: `${verdict.reason} (on the remote host, over ssh)` };
+      const verdict = strictest(eachOnce([payload, ...shellSegments(payload.join(" "))]).map((segment) => inLine(segment, true)));
+      if (verdict) return standing(verdict, "on the remote host, over ssh");
     }
   }
 
   // Remote-execution wrappers: `pct exec`, `lxc exec`, `docker exec`, `kubectl exec`, `nsenter`.
   // Same idea as SSH — the wrapper itself is benign, the *inner* command is what matters.
-  if (depth < 3) {
-    const inner = remoteExecPayload(argv);
-    if (inner) {
-      const verdict = classifyHardline(inner, depth + 1, true);
-      if (verdict) {
-        // `nsenter` has no `exec` subcommand, so naming it that way would describe a command the
-        // operator never typed. The wrapper's own name is what they are looking at.
-        return { ...verdict, reason: `${verdict.reason} (run through ${program})` };
-      }
-    }
+  const inner = remoteExecPayload(argv);
+  if (inner) {
+    const verdict = inProgram(inner, true);
+    // `nsenter` has no `exec` subcommand, so naming it that way would describe a command the
+    // operator never typed. The wrapper's own name is what they are looking at.
+    if (verdict) return standing(verdict, `run through ${program}`);
   }
 
   // Prefix wrappers — `timeout`, `env`, `nohup`, `nice`, `xargs`. Same shape, one layer simpler. And a shell given a file,
   // which runs it with the words after it: this daemon's CLI is a script where its own program is not on the PATH.
-  if (depth < 3) {
-    const wrapped = prefixWrapperInner(argv) ?? shellFile(argv);
-    if (wrapped) {
-      const verdict = classifyHardline(wrapped, depth + 1, remote);
-      if (verdict) {
-        return { ...verdict, reason: `${verdict.reason} (run through ${program})` };
-      }
-    }
+  const wrapped = prefixWrapperInner(argv) ?? shellFile(argv);
+  if (wrapped) {
+    const verdict = inProgram(wrapped, remote);
+    if (verdict) return standing(verdict, `run through ${program}`);
   }
 
   // This daemon's own CLI: one verb table — see `own-cli.ts` — and what it runs for the agent, classified as itself.
   const own = ownCliIn(argv);
   if (own) {
-    const inner = depth < 3 ? ownCliInner(own.args) : null;
-    const within = inner ? (classifyHardline(inner.argv, depth + 1, remote) ?? (inner.asDaemon ? classifyOwnState(inner.argv) : null)) : null;
-    if (within) return { ...within, reason: `${within.reason} (${inner!.how})` };
+    const handed = ownCliInner(own.args);
+    const within = handed ? (inProgram(handed.argv, remote) ?? (handed.asDaemon ? classifyOwnState(handed.argv) : null)) : null;
+    if (within) return standing(within, handed!.how);
     return classifyOwnCli(own.args);
   }
 
   // What an elevation runs decides, never that it elevates: `sudo rm -rf /` is a delete, `sudo cat` is on no list.
   if (PRIVILEGE.has(program)) {
     const elevated = privilegePayload(argv);
-    if (!elevated || depth >= 3) return null;
-    const verdict = classifyHardline(elevated, depth + 1, remote);
-    return verdict ? { ...verdict, reason: `${verdict.reason} (as another user via ${program})` } : null;
+    if (!elevated) return null;
+    return standing(inProgram(elevated, remote), `as another user via ${program}`);
   }
 
   // The daemon stopped for good — by name, or with the machine under it. Above the disposable-path exemption: a
@@ -892,7 +914,7 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
     if (reason) return { class: "delete", reason: `\`${program}\` ${reason}` };
   }
 
-  const removal = PACKAGE_REMOVAL[program];
+  const removal = entryOf(PACKAGE_REMOVAL, program);
   if (removal && args.some((arg) => removal.test(arg))) {
     return {
       class: "delete",
@@ -900,7 +922,7 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
     };
   }
 
-  const teardown = TEARDOWN[program];
+  const teardown = entryOf(TEARDOWN, program);
   if (teardown) {
     // `--dry-run` turns a delete into a preview, and `terraform apply -destroy` is a destroy by another name.
     const dryRun = args.some((arg) => arg === "--dry-run" || arg.startsWith("--dry-run="));
@@ -1081,7 +1103,7 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   {
     class: "people",
     what: "Who People says a person is, changed (an admin is one), or what is remembered of one answered for or forgotten; asked under trusted too, and answered in a chat by an admin only",
-    examples: ["nouride people set|remove", "nouride access approve <code> --as <key>|--me", "nouride memory approve|deny|forget"],
+    examples: ["nouride people set|remove", "nouride access approve <code> --as <key>|--me", "nouride memory approve|deny|keep|forget"],
   },
   {
     class: "setting",

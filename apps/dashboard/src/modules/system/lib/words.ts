@@ -4,7 +4,7 @@
  */
 
 import type { SystemOverview } from "@nouride/wire";
-import { formatBytes } from "@/commons/lib/format";
+import { formatBytes, howLong } from "@/commons/lib/format";
 
 /** How full something is, as the bar's colour and its words say it: from three quarters it is worth a look. */
 export type Fullness = "fine" | "high" | "full";
@@ -45,8 +45,5 @@ export function commandsWords(commands: SystemOverview["memory"]["commands"]): s
 
 /** `3 days`, `5 h`, `12 min`: how long the daemon has been up. */
 export function upFor(seconds: number): string {
-  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} min`;
-  if (seconds < 86_400) return `${Math.round(seconds / 3600)} h`;
-  const days = Math.round(seconds / 86_400);
-  return `${days} day${days === 1 ? "" : "s"}`;
+  return howLong(Math.max(60, seconds) * 1000);
 }

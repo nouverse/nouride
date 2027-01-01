@@ -46,6 +46,16 @@ describe("shortening old calls", () => {
     ...written("w3", "c.ts", fileText("C", 8_000)),
   ];
 
+  test("a file of one line is said as one, and is known when it is sent back", () => {
+    const messages: ChatMessage[] = [{ role: "user", content: "write it" }, ...written("w1", "a.txt", "x".repeat(8_000)), ...written("w2", "b.ts", fileText("B", 8_000))];
+    const room = { maxTokens: 10, targetTokens: 10, keepRecent: 1, bulkArguments: bulkOf };
+    const once = trimToolResults(messages, room);
+    const said = String(once.messages[1]!.toolCalls![0]!.arguments.content);
+    expect(said).toContain("once it ran: 8000 characters, 1 line. The call's result");
+    // Sent back as a file's text it is known for what it is.
+    expect(sendsShortenedArgument({ path: "b.txt", content: said }, ["content"])).toBe(true);
+  });
+
   test("the oldest first, only as far as needed, and every call keeps its id, its path and its result", () => {
     const messages = conversation();
     const result = trimToolResults(messages, { maxTokens: estimateMessagesTokens(messages) - 100, targetTokens: estimateMessagesTokens(messages) - 100, keepRecent: 3, bulkArguments: bulkOf });

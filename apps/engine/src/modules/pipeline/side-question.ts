@@ -31,8 +31,9 @@ import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { resolveToolset, type AgentToolset } from "@/modules/tools/registry.ts";
 import { conversationSoFar, workInFlight } from "./aside-context.ts";
+import { mayCommand } from "./command-in.ts";
 import { alertOnFallback } from "./fallback-alert.ts";
-import { composeContent } from "./messages.ts";
+import { composeContent, cutAnswer } from "./messages.ts";
 import { withQuotedContext } from "./quoted.ts";
 import { senderFields } from "./sender-fields.ts";
 import { SideFiles, type SideFilesRead } from "./side-files.ts";
@@ -58,8 +59,8 @@ const SIDE_EFFORT: LlmEffort = "low";
 const SIDE_MARK = "btw: ";
 
 /** A message that asks a side question: `/btw …`, also addressed (`@bot /btw`, `nova: /btw`) as a room has it. */
-export function isSideQuestion(text: string): boolean {
-  return commandAddressed(text)?.command === "/btw";
+export function isSideQuestion(envelope: MessageEnvelope): boolean {
+  return mayCommand(envelope) && commandAddressed(envelope.text)?.command === "/btw";
 }
 
 /** A side answer one of our bots posted, as a platform echoes it back. */
@@ -207,7 +208,7 @@ export class SideQuestions {
         ...senderFields(this.ctx, envelope),
         sessionId,
       }), controller.signal);
-      const answer = result.text.trim();
+      const answer = result.stopReason === "max_tokens" && result.text.trim() ? cutAnswer(result.text.trim(), { goesOn: false }) : result.text.trim();
       log.info("side question answered", {
         agent_id: agent.config.id,
         chat_id: envelope.chatId,

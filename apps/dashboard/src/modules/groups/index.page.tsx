@@ -61,7 +61,7 @@ export default function GroupsPage() {
 
       {groups.isPending ? (
         <ListLoading />
-      ) : groups.isError ? (
+      ) : !groups.data ? (
         <ErrorNote error={groups.error} />
       ) : list.length === 0 ? (
         <Card>

@@ -21,8 +21,9 @@
  * deleted takes its own backups with it.
  */
 
-import { ensureDir, join, listDir, readTextFileIfExists, removePath, statFile, writeTextFileAtomic } from "@nouride/runtime";
+import { ensureDir, join, listDir, removePath, renamePath, statFile, writeTextFileAtomic } from "@nouride/runtime";
 import { createLogger, snapshotStamp } from "@nouride/shared";
+import { readPackFile, whyUnread } from "./pack-file.ts";
 
 const log = createLogger("agents.backup");
 
@@ -42,9 +43,13 @@ export interface BackupResult {
 // Sortable, and sorting is how the sweep decides what is oldest — the one stamp every backup writes.
 const stamp = snapshotStamp;
 
+/** A snapshot still being written, as its folder is named until it is whole. */
+const UNFINISHED = /^\.\d{4}(?:-\d{2}){5}\.partial$/;
+
+/** The whole snapshots, oldest first: not one still being written, whose name starts with a dot. */
 function snapshots(root: string): string[] {
   return listDir(root)
-    .filter((entry) => entry.isDirectory)
+    .filter((entry) => entry.isDirectory && !entry.name.startsWith("."))
     .map((entry) => entry.name)
     .sort();
 }
@@ -81,14 +86,29 @@ export async function backupAgents(input: {
   const empty: BackupResult = { path: null, agents: 0, files: 0, removed: 0 };
 
   try {
+    // What a process killed in the middle of a snapshot left, and nothing else hidden there: a `.git` of the person's
+    // own was removed with it, and one folder that could not be removed kept every later snapshot from being made.
+    for (const left of listDir(root).filter((entry) => entry.isDirectory && UNFINISHED.test(entry.name))) {
+      try {
+        removePath(join(root, left.name));
+      } catch (err) {
+        log.warn("a snapshot cut short earlier could not be removed", { name: left.name, error: String(err) });
+      }
+    }
     const entries = listDir(input.agentsDir).filter((entry) => entry.isDirectory);
     if (entries.length === 0) return empty;
 
     // Read first, written after: what is read decides whether anything is.
+    const newest = snapshots(root).at(-1);
     const found: { agent: string; name: string; content: string }[] = [];
     for (const entry of entries) {
       for (const name of BACKED_UP) {
-        const content = await readTextFileIfExists(join(input.agentsDir, entry.name, name));
+        const content = await readPackFile(join(input.agentsDir, entry.name, name)).catch((err: unknown) => {
+          // One file of one agent's kept every pack from being backed up. It stays as the last snapshot has it, or that
+          // copy would be gone once `keep` others were made.
+          log.warn("a file of an agent's pack could not be read, so its last copy is kept", { agent: entry.name, file: name, error: whyUnread(err) });
+          return newest ? readPackFile(join(root, newest, entry.name, name)) : null;
+        });
         // A pack legitimately lacks most of these. Absent is not an error, and writing an empty file
         // for one would make a restore create files the original never had.
         if (content !== null) found.push({ agent: entry.name, name, content });
@@ -96,19 +116,28 @@ export async function backupAgents(input: {
     }
     if (found.length === 0) return empty;
 
-    const newest = snapshots(root).at(-1);
     if (input.skipUnchanged && newest) {
       const held = listDir(join(root, newest)).flatMap((agent) => (agent.isDirectory ? listDir(join(root, newest, agent.name)).map(() => 1) : []));
       let same = held.length === found.length;
       for (const file of found) {
         if (!same) break;
-        same = (await readTextFileIfExists(join(root, newest, file.agent, file.name))) === file.content;
+        same = (await readPackFile(join(root, newest, file.agent, file.name))) === file.content;
       }
       if (same) return { ...empty, unchanged: true };
     }
 
     const target = join(root, stamp(now));
-    for (const file of found) await writeTextFileAtomic(join(target, file.agent, file.name), file.content);
+    // Named as a snapshot only once whole: on a full disk each run left one with some of the files, which the sweep
+    // counted, and so dropped the older snapshots that still held the rest.
+    const building = join(root, `.${stamp(now)}.partial`);
+    try {
+      for (const file of found) await writeTextFileAtomic(join(building, file.agent, file.name), file.content);
+      removePath(target);
+      renamePath(building, target);
+    } catch (err) {
+      removePath(building);
+      throw err;
+    }
     const agents = new Set(found.map((file) => file.agent)).size;
     const files = found.length;
 

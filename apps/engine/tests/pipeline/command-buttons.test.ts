@@ -37,7 +37,7 @@ async function withDraft(options: { buttons: boolean; config?: Record<string, un
     ...(options.agents ? { agents: options.agents } : {}),
     deps: ({ db, agentsDir, registry, providers, gateways }) => {
       const notifier = new Notifier({ gateways });
-      cards = new DraftCards({ notifier, drafts: () => engine, mayAnswer: (press) => bench.pipeline.isAdmin(press) || bench.pipeline.takesCommandsFrom(press) });
+      cards = new DraftCards({ notifier, drafts: () => engine, mayAnswer: (press) => bench.pipeline.isAdmin(press) || bench.pipeline.takesCommandsFrom(press), nameOf: (id) => registry.get(id)?.config.displayName || id });
       engine = new ReflectionEngine({
         config: { mode: "ask", model: "", notifyChat: true },
         drafts: new DraftStore(db),
@@ -78,9 +78,11 @@ async function withDraft(options: { buttons: boolean; config?: Record<string, un
 
 describe("`/drafts` typed in a chat", () => {
   test("leaves with the draft's three buttons where the connection carries them, and a press on one decides", async () => {
-    const { gateway, engine, draft, typed } = await withDraft({ buttons: true });
+    const { bench, gateway, engine, draft, typed } = await withDraft({ buttons: true });
     const said = await typed("/drafts");
     expect(said.text).toContain("**restart-stuck-ingress**");
+    // Whose it is, by the name its person knows the agent by.
+    expect(said.text).toContain(`\n_${bench.registry.get(draft.agentId)!.config.displayName}, `);
     expect(said.text).not.toContain("/drafts");
     expect((said.buttons ?? []).map((button) => [button.label, button.data])).toEqual([
       ["Approve", `draft:yes:${draft.id}`],
@@ -102,7 +104,7 @@ describe("`/drafts` typed in a chat", () => {
     // The list of one draft carries that draft's buttons too.
     await typed("/drafts");
 
-    expect(engine.deny(draft.id, "cli")).toBe(true);
+    expect(engine.deny(draft.id, "cli")).toEqual({ ok: true });
     await eventually(() => gateway.settled.length === 2, 2_000, "both replies rewritten");
     expect(gateway.settled.map((one) => one.messageId).sort()).toEqual([`${gateway.id}#1`, `${gateway.id}#2`]);
     expect(gateway.settled[0]!.text).toBe("🗑️ **restart-stuck-ingress**: discarded. The draft and its transcript are gone.");
@@ -131,6 +133,16 @@ describe("who a press answers for", () => {
 
     expect((await pressed("user-1")).notice).toBe("Approved.");
     expect(engine.pending()).toHaveLength(0);
+  });
+
+  test("somebody let in by their username, whose number nobody knew: they press as they write", async () => {
+    const { bench, gateway, engine, draft, typed } = await withDraft({ buttons: true, config: { security: { access: { mode: "allowlist", allowlist: ["telegram:main:@Mira_K"] } } } });
+    await typed("/drafts", { senderId: "9001", senderAlso: ["@mira_k"] });
+    const pressed = (senderAlso?: string[]) => gateway.press({ chatId: "chat-1", chatType: "group", messageId: `${gateway.id}#1`, data: `draft:yes:${draft.id}`, senderId: "9001", senderName: "Mira", ...(senderAlso ? { senderAlso } : {}) });
+    expect([await pressed(), await pressed(["@sam_l"])]).toEqual(Array(2).fill({ notice: "Only a person this Nouride has let in can answer this one." }));
+    expect((await pressed(["@mira_k"])).notice).toBe("Approved.");
+    expect(engine.pending()).toHaveLength(0);
+    expect(bench.pipeline.takesCommandsFrom({ gatewayId: gateway.id, chatId: "chat-1", senderId: "9002" })).toBe(false);
   });
 
   test("a stranger an open agent lets in has no `/drafts`, and no button of it either", async () => {

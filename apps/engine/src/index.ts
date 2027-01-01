@@ -24,7 +24,7 @@
 import { ensureDir, exitProcess, fileExists, isolateCommands, join, makeNonDumpable } from "@nouride/runtime";
 import { AgentRegistry, ProjectSkills, resolveBuiltinSkillsDir, skillsDirFor } from "@nouride/persona";
 import { createGateways } from "@nouride/gateways";
-import { configureLogger, createLogger, toUserMessage, ConfigError } from "@nouride/shared";
+import { configureLogger, createLogger, sessionIdFor, toUserMessage, ConfigError } from "@nouride/shared";
 import { bridgeOpener } from "@/modules/gateways/bridge.ts";
 import { settleSecretStore } from "@/boot/secret-store.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
@@ -48,7 +48,7 @@ import { resolveLinkedPlugins } from "@/boot/linked-plugins.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { startPresence } from "@/boot/presence.ts";
 import { startGateways } from "@/boot/gateways-start.ts";
-import { connectionsFor, heldBack } from "@/modules/transfer/held.ts";
+import { connectionsFor, heldBack, workFrom } from "@/modules/transfer/held.ts";
 import { SkillsWatch } from "@/boot/skills-watch.ts";
 import { startControlPlane } from "@/boot/control-plane.ts";
 import { maskOutbound } from "@/commons/egress.ts";
@@ -354,16 +354,16 @@ export async function runDaemon(): Promise<void> {
    * and there is nothing further that depends on it — the rows were already corrected above.
    */
   // The approvals it kept, first, so a turn taken up below finds its question already back in front of the person.
-  askKeptApprovals({ approvals, ...keptApprovals, notifier, chatEvents, voice: (...asked) => questionOn(pipeline, ...asked) });
+  askKeptApprovals({ approvals, ...keptApprovals, notifier, chatEvents, voice: (...asked) => questionOn(pipeline, ...asked), nameOf: (agentId) => registry.get(agentId)?.config.displayName || agentId });
   // Then what else the restart owes: reports, undelivered replies, the inbox — `boot/durable.ts`.
-  void resumeAfterBoot({ recovered: recoveredTurns, orphaned: orphanedTurns.conversations, stores: durable, startedAt, pipeline, turns, notifier, chatEvents, keptFor: (turn) => approvals.keptFor(turn), unclaimed: () => approvals.leftUnclaimed() });
+  void resumeAfterBoot({ recovered: recoveredTurns, orphaned: orphanedTurns.conversations, stores: durable, startedAt, pipeline, turns, notifier, chatEvents, keptFor: (turn) => approvals.keptFor(turn), unclaimed: () => approvals.leftUnclaimed(), workFrom: workFrom(state) });
   // After the inbox it reopened, so a message from before the restart is ahead of these.
-  reportInterruptedJobs({ jobs, orphanedJobs, pipeline, wakes: jobWakes, audit });
+  reportInterruptedJobs({ jobs, orphanedJobs, pipeline, wakes: jobWakes, audit, workFrom: workFrom(state) });
   // And the commands external agents' CLIs had left running, which the last process was stopped with.
   for (const chat of externalAgents.interrupted()) pipeline.wakeForCliStopped(chat);
   // Then the missions that were running: each goes on from its page, and their timer starts — and each bot shows its agent.
   ctx.backgroundTimers.push(
-    missions.begin(recoveredTurns, (key) => cutInMission({ turns, sessions }, key)),
+    missions.begin(recoveredTurns, (key) => cutInMission({ turns, sessions }, key), (key) => turns.latestForSession(sessionIdFor(key)) !== null),
     startPresence({ gateways, config: () => ctx.config, status: (id) => pipeline.agentStatus(id) }),
     skillsWatch.start(),
   );
@@ -384,7 +384,7 @@ export async function runDaemon(): Promise<void> {
     grants, toolGrants, access, openDoor: stores.openDoor, memory, memoryPass, jobs, notifier, audit, logs, logStore, mcp, reach, projectSkills, skillRoots, folders, agentCopies, machineGroups, settingKeys,
     builtinSkillsDir, autoApprove, sessions, notes, missions: missions.missions, externalAgents, turns, events, chatEvents, roomMessages, attachmentIndex, rooms, usage, uploads, cron, scheduler, proposals: proposals.cards, localGateway,
     supervisorInfo, licenses, reflection, mcpCatalog, skillsCatalog, mcpLogins, state, agentAccounts: agentUsers,
-    builtinTools: tools,
+    builtinTools: tools, mcpTokens: stores.mcpTokens, sessionKeys: stores.sessionKeys, apps: { gateway: parts.apps, inbox: durable.inbox, knownSecrets, held: stores.heldSecrets, placeFor: parts.placeForApp, onQuestion: parts.onQuestion, onMission: missions.watch },
   });
   const { server, streams } = controlPlane;
 

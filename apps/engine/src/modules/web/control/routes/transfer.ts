@@ -12,7 +12,8 @@ import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { VERSION } from "@/commons/version.ts";
 import { CONFIRM_WORD, PASSPHRASE_MIN, Transfer } from "@/modules/transfer/service.ts";
 import { atLeast } from "@/modules/users/auth.ts";
-import { asciiName, fileResponse } from "../file-response.ts";
+import { disposition, fileResponse } from "../file-response.ts";
+import { keptOpen } from "../kept-open.ts";
 import { leftOut } from "../system-files.ts";
 import { jsonBody } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -49,7 +50,7 @@ export function registerTransferRoutes(control: ControlApp, deps: ControlDeps, g
     return c.json(service().state() satisfies TransferState);
   });
 
-  control.get("/transfer/plan", async (c) => {
+  control.get("/transfer/plan", keptOpen, async (c) => {
     if (!admin(c)) return c.json(ADMIN_ONLY, 403);
     return c.json((await service().plan(c.req.query("folders") === "1")) satisfies ExportPlan);
   });
@@ -73,7 +74,7 @@ export function registerTransferRoutes(control: ControlApp, deps: ControlDeps, g
     if (!admin(c)) return c.json(ADMIN_ONLY, 403);
     const file = service().exportFile();
     if (!file) return c.json({ error: "no export is ready", plain: "There is no file to download yet. Make one first." }, 404);
-    return fileResponse(file.path, file.bytes, c.req.header("range"), { "content-type": "application/gzip", "content-disposition": `attachment; filename="${asciiName(file.name)}"`, "cache-control": "no-store" });
+    return fileResponse(file.path, file.bytes, c.req.header("range"), { "content-type": "application/gzip", "content-disposition": disposition("attachment", file.name), "cache-control": "no-store" });
   });
 
   control.delete("/transfer/export", (c) => {
@@ -108,9 +109,11 @@ export function registerTransferRoutes(control: ControlApp, deps: ControlDeps, g
               ? "This file was made by a Nouride too old to bring in here. Update the old machine first, then make the file again."
               : checked.why === "damaged"
                 ? "The database in this file is damaged. Make the file again on the old machine."
-                : checked.why === "cut-short"
-                  ? "This file could not be read to its end. It may have been cut short on its way here."
-                  : "This file is not one Nouride made.";
+                : checked.why === "no-room"
+                  ? "There is not enough room on this machine's disk to open the file. Free some, then try again: the file itself may be fine."
+                  : checked.why === "cut-short"
+                    ? "This file could not be read to its end. It may have been cut short on its way here."
+                    : "This file is not one Nouride made.";
       // A file that only wants its password is told apart by its status: the page then asks for one, and says no error.
       return c.json({ error: checked.error, plain, why: checked.why }, checked.why === "passphrase" ? 422 : 400);
     }

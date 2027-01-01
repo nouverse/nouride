@@ -26,6 +26,7 @@ import { resolveToolPath } from "@/modules/tools/builtins/files.ts";
 import { coerceArguments } from "@/modules/tools/arguments.ts";
 import { inFoldedWords, openFolded, retiredToolAnswer, unfoldCall } from "@/modules/tools/fold.ts";
 import { logToolThrow } from "@/modules/tools/audited.ts";
+import { reached } from "@/modules/tools/drives.ts";
 import { resultCharsFor } from "@/modules/llm/spill.ts";
 import { keepsNothing, withinRoom } from "./turn-only.ts";
 import { compactResult } from "@/modules/llm/output-by-kind.ts";
@@ -36,9 +37,9 @@ import { arrivedEmpty, malformedArguments, withCutNote } from "./cut-off.ts";
 import { notBegun, STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
 import { installStepsFor } from "./install-steps.ts";
 import { OutputLine, PrintedLines } from "@/commons/output-line.ts";
-import type { ApprovalAsk } from "@/modules/tools/approval.ts";
+import type { ApprovalAsk, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import type { CallRan } from "@/modules/llm/project-notes.ts";
-import type { ExecutorDeps, ToolControl, TurnRequest } from "./types.ts";
+import type { CallRequest, ExecutorDeps, ToolControl } from "./types.ts";
 
 const log = createLogger("llm.executor");
 
@@ -58,30 +59,57 @@ const APPROVAL_REPLY_RESERVE_MS = 45_000;
  * call timed out, while the question stood and its yes ran the tool for nobody. Stopped in time, the call answers that
  * the question is still open, and a later yes carries on as it does after any turn.
  */
-function approvalWait(req: TurnRequest, parked: boolean, cap: number | undefined): number | undefined {
+function approvalWait(req: CallRequest, parked: boolean, cap: number | undefined): number | undefined {
   if (parked) return 0;
   const ends = Math.min(req.clock?.deadlineAt ?? Infinity, req.deadlineAt ?? Infinity);
   const wait = Math.min(ends - Date.now() - APPROVAL_REPLY_RESERVE_MS, cap ?? Infinity);
   return wait === Infinity ? undefined : wait;
 }
 
-/** A call a coding CLI made over MCP, as `ToolCaller.run` is handed it. */
-interface LentCall {
-  lent: true;
+/** A call no model of ours made, as `ToolCaller.run` is handed it. */
+interface CallFrom {
+  /** A coding CLI made it over MCP (`LentTools.call`): `ToolContext.lent`. */
+  lent?: true;
+  /** A connected app made it by itself (`pipeline/direct-call.ts`): `ToolContext.app`. */
+  app?: NonNullable<ToolContext["app"]>;
+  /** The longest it waits on a person's answer, since whoever made it gives the call only so long. */
   approvalWaitMs?: number;
 }
 
 /** A call whose lookup before its gate failed: refused in words, the detail in the log. */
 const LOOKUP_FAILED = "Not run: what this call needs looked up before it is asked could not be found out. Make the same call again.";
 
+/** What a call that nobody allowed answers with. `parked`: nobody waits for the answer, which is the approval `parkedAs`. */
+function notAllowed(outcome: Exclude<ApprovalOutcome, { status: "approved" }>, parked: boolean, parkedAs: string | undefined): string {
+  if (outcome.status === "unavailable") return outcome.reason;
+  if (outcome.status === "denied") return `A human denied this call${outcome.reason ? `: ${outcome.reason}` : "."}`;
+  if (!outcome.stillAnswerable) return "The approval request expired without an answer.";
+  if (parked) {
+    return (
+      `Parked as approval #${parkedAs ?? "?"}: a person has been asked, and nobody waits for the answer. Go on ` +
+      `with what does not depend on this call, or end your turn. Do not check on it: nothing changes until ` +
+      `they answer, and their answer is the next turn of this mission. If they allow it, run the same call ` +
+      `again then.`
+    );
+  }
+  // The useful case, and the one the model has never seen before. It is not a no: it is "not yet", and the right move is
+  // to get on with everything else and say so.
+  return (
+    `Nobody has answered the approval for this yet, and I stopped waiting so this turn ` +
+    `could finish. It is still open: if they approve it, you will be asked to carry on ` +
+    `from here. Do whatever else the request needs, then say plainly what is waiting on ` +
+    `their approval and what you did without it.`
+  );
+}
+
 /**
  * The answer to a call of a tool the agent does not hold. A name a tool had before (a session's own history, a skill a
  * person wrote) is said with how it is called now. Any other gets the list: models invent tool names, especially ones
  * they have seen elsewhere, and naming what is there turns a dead end into a mistake to recover from.
  */
-function unknownTool(name: string, toolset: TurnRequest["toolset"], lent: boolean): ToolResult {
+function unknownTool(name: string, toolset: CallRequest["toolset"], byName: boolean): ToolResult {
   const names = toolset.definitions.map((definition) => definition.name);
-  const retired = retiredToolAnswer(name, toolset.definitions, lent ? false : toolset.compact);
+  const retired = retiredToolAnswer(name, toolset.definitions, byName ? false : toolset.compact);
   return { content: retired ?? `Unknown tool "${name}". Available: ${names.join(", ") || "none"}.`, isError: true };
 }
 
@@ -93,13 +121,13 @@ export class ToolCaller {
    * later call of that turn as `ToolContext.untrustedRead` — a memory write after a fetched page is marked as
    * one. Keyed by the turn's request, so it ends with the turn.
    */
-  private readonly untrustedRead = new WeakMap<TurnRequest, Set<string>>();
+  private readonly untrustedRead = new WeakMap<CallRequest, Set<string>>();
 
   /**
    * The turn read outside content, by `what`: a tool of this caller's whose result carried it, or a way that is no call
    * of its own, a coding CLI's own fetch (`LentTools.readOutside`). Every later call of the turn is handed it.
    */
-  readOutside(req: TurnRequest, what: string): void {
+  readOutside(req: CallRequest, what: string): void {
     this.untrustedRead.set(req, (this.untrustedRead.get(req) ?? new Set()).add(what));
   }
 
@@ -128,6 +156,13 @@ export class ToolCaller {
    * that had all been approved, and sent the operator to an empty queue.
    */
   lastToolNotApproved = false;
+
+  /**
+   * The question the last call was left waiting on: its approval, still open once the call stopped waiting for it. The
+   * same call made again waits on that question, or takes the answer it got meanwhile. For a caller that is no model
+   * and says so to its own (`pipeline/direct-call.ts`); null for a call that ran, or was told no.
+   */
+  lastLeftOpen: string | null = null;
 
   /**
    * Did the gate answer for the operator on the call that just ran?
@@ -182,7 +217,7 @@ export class ToolCaller {
    * A refusal for want of anyone to ask is looked at when the level would answer its question: otherwise the look was
    * skipped exactly when no person is around. Held, it stays refused — there is still nobody to ask.
    */
-  private async secondLookAt(req: TurnRequest, call: ToolCall, tool: Tool, ctx: ToolContext, decision: GateDecision): Promise<GateDecision | null> {
+  private async secondLookAt(req: CallRequest, call: ToolCall, tool: Tool, ctx: ToolContext, decision: GateDecision): Promise<GateDecision | null> {
     const look = this.deps.secondLook;
     if (!look || !req.unattended || !ctx.untrustedRead?.length) return null;
     const question = decision.action === "refuse" ? decision.unasked : decision.action === "ask" ? decision : undefined;
@@ -209,37 +244,35 @@ export class ToolCaller {
    * a `web_fetch` of a generated page, an MCP server that returns a whole table.
    */
   async run(
-    req: TurnRequest,
+    req: CallRequest,
     call: ToolCall,
     maxResultTokens: number,
     /** The reply carrying this call stopped at this output limit (`ChatResponse.cutAtLimit`) — see `cut-off.ts`. */
     cutAt?: number,
-    /**
-     * A call an external agent's CLI made over MCP (`LentTools.call`): `ToolContext.lent`. `approvalWaitMs`: the
-     * longest it waits on a person's answer, since the CLI itself gives the call only so long.
-     */
-    from?: LentCall,
+    /** Who made it, where that is no model of ours: a coding CLI, or a connected app. */
+    from?: CallFrom,
   ): Promise<ToolResult> {
     this.lastApprovalWaitMs = 0;
     this.lastToolNotApproved = false;
+    this.lastLeftOpen = null;
     this.lastAutoApproved = false;
     if (req.signal?.aborted) return notBegun();
     const seen: CallRan = {};
     const ran = await this.attempt(req, call, maxResultTokens, cutAt, from, seen);
-    // A coding CLI is lent the tools by their own names; a model of ours is sent some of them as one entry.
+    // A coding CLI is lent the tools by their own names, and an app's call names one; a model of ours is sent some as one entry.
     const { definitions, compact } = req.toolset;
-    const result = from?.lent ? ran : { ...ran, content: inFoldedWords(unfoldCall(call, definitions, compact).name, ran.content, definitions, compact) };
+    const result = from ? ran : { ...ran, content: inFoldedWords(unfoldCall(call, definitions, compact).name, ran.content, definitions, compact) };
     if (cutAt !== undefined && result.isError && arrivedEmpty(call)) return withCutNote(result, cutAt);
     // A project's own conventions, under the result of the first call that works in it (`project-notes.ts`).
     return this.deps.projects ? await this.deps.projects.noted(req, seen, result) : result;
   }
 
   private async attempt(
-    req: TurnRequest,
+    req: CallRequest,
     call: ToolCall,
     maxResultTokens: number,
     cutAt: number | undefined,
-    from?: LentCall,
+    from?: CallFrom,
     seen: CallRan = {},
   ): Promise<ToolResult> {
     const { toolset, agent } = req;
@@ -250,7 +283,7 @@ export class ToolCaller {
     if (opened) return opened;
     const tool = toolset.get(call.name);
 
-    if (!tool) return unknownTool(call.name, toolset, from?.lent === true);
+    if (!tool) return unknownTool(call.name, toolset, from !== undefined);
 
     // Arguments that are not one JSON object are answered with what went wrong, before any gate or approval: run,
     // the tool said a field was missing, and the model resent the same call to the iteration cap (`argumentsError`).
@@ -274,7 +307,7 @@ export class ToolCaller {
     // Built before the gate runs, not after: the decision needs the resolved workspace roots to
     // work out which directory a command would run in, and that is the same context `execute`
     // gets. Two constructions would be two chances for them to disagree about the cwd.
-    const ctx: ToolContext = {
+    const whole: ToolContext = {
       agentId: agent.config.id,
       sessionId: req.sessionId,
       chatId: req.chatId,
@@ -288,8 +321,8 @@ export class ToolCaller {
       ...(req.senderName ? { senderName: req.senderName } : {}),
       ...(req.liveEdit ? { liveEdit: req.liveEdit } : {}),
       chatType: req.chatType,
-      // The same values the prompt was built from, or for a coding CLI's call its own folder first. See `folderContext`.
-      ...folderContext(req, from?.lent === true),
+      // The same values the prompt was built from, or for a coding CLI's agent its own folder first. See `folderContext`.
+      ...folderContext(req, from?.lent === true || (from?.app !== undefined && agent.config.external !== undefined)),
       agentDir: agent.dir,
       ...(req.readOnlyRoots?.length ? { readOnlyRoots: req.readOnlyRoots } : {}),
       // Derived from the private directory rather than passed alongside it, so the path `exec` sets
@@ -308,8 +341,13 @@ export class ToolCaller {
         : {}),
       signal: req.signal ?? new AbortController().signal,
       // Read here, before the gate and any wait for a person: a tool that waits takes what the call has left (`lentLeft`).
-      ...(from?.lent ? { lent: true as const, lentSince: Date.now() } : {}),
+      ...(from?.lent ? { lent: true as const, lentSince: Date.now() } : {}), ...(from?.app ? { app: from.app } : {}),
     };
+
+    // A drive that is away is asked for off the daemon's thread before anything here looks at a path on it.
+    const onDrives = await reached(call.arguments, whole, this.deps.lookUp);
+    if ("refused" in onDrives) return { content: `Not run: ${onDrives.refused}`, isError: true };
+    const { ctx } = onDrives;
 
     // What the gate decided — or, for work nobody watches that would send something out after reading outside content,
     // the question the second look puts in its place (0.8.0).
@@ -378,7 +416,8 @@ export class ToolCaller {
       const approvalStartedAt = Date.now();
       const hint = this.deps.carefulHint?.();
       const jobGrant = jobGrantFor(req, decision, tool.sendsOut?.(call.arguments, ctx) ?? null);
-      /** The approval this call is parked as, once the gate has one — what the parked call is told to wait on. */
+      const runs = tool.runs?.(call.arguments);
+      /** The approval this call waits on, once the gate has one — what a parked call is told, and one left waiting (`lastLeftOpen`). */
       let parkedAs: string | undefined;
       const outcome = await this.deps.approvals.request({
         agentId: agent.config.id,
@@ -388,7 +427,7 @@ export class ToolCaller {
         senderId: req.senderId,
         ...(req.turnId ? { turnId: req.turnId } : {}),
         tool: call.name,
-        params: call.arguments,
+        params: call.arguments, folder: ctx.workspaceDir,
         // *Always* is on offer for a job's guard too: it allows this one destination for that job, not the agent (0.8.0).
         grantable: decision.grantable || jobGrant !== undefined,
         ...(jobGrant ? { jobGrant } : {}),
@@ -406,7 +445,7 @@ export class ToolCaller {
         ...(req.signal ? { signal: req.signal } : {}),
         ...(waitMs !== undefined ? { waitMs } : {}),
         ...(parked ? { answerableMs: req.parkApprovalsMs } : {}),
-        ...(decision.grant ? { grant: decision.grant } : {}),
+        ...(decision.grant ? { grant: decision.grant } : {}), ...(runs ? { runs } : {}),
         ...(decision.toolGrant ? { toolGrant: decision.toolGrant } : {}),
         /**
          * The `waiting` step, once the gate has a request for it to name (`approvalId`, stream 1.2) — and awaited by
@@ -438,33 +477,16 @@ export class ToolCaller {
       this.lastApprovalWaitMs = Date.now() - approvalStartedAt;
 
       if (outcome.status !== "approved") {
-        const detail =
-          outcome.status === "unavailable"
-            ? outcome.reason
-            : outcome.status === "denied"
-              ? `A human denied this call${outcome.reason ? `: ${outcome.reason}` : "."}`
-              : outcome.stillAnswerable && parked
-                ? `Parked as approval #${parkedAs ?? "?"}: a person has been asked, and nobody waits for the answer. Go on ` +
-                  `with what does not depend on this call, or end your turn. Do not check on it: nothing changes until ` +
-                  `they answer, and their answer is the next turn of this mission. If they allow it, run the same call ` +
-                  `again then.`
-              : outcome.stillAnswerable
-                ? // The useful case, and the one the model has never seen before. It is not a no —
-                  // it is "not yet", and the right move is to get on with everything else and say so.
-                  `Nobody has answered the approval for this yet, and I stopped waiting so this turn ` +
-                  `could finish. It is still open: if they approve it, you will be asked to carry on ` +
-                  `from here. Do whatever else the request needs, then say plainly what is waiting on ` +
-                  `their approval and what you did without it.`
-                : "The approval request expired without an answer.";
         log.info("tool call not approved", {
           agent_id: agent.config.id, turn_id: req.turnId,
           tool: call.name,
           outcome: outcome.status,
         });
         this.lastToolNotApproved = true;
+        if (outcome.status === "expired" && outcome.stillAnswerable) this.lastLeftOpen = parkedAs ?? null;
         // Denial is a tool *result*, not an error: the model should adapt, and often can. A parked one says so, for the
         // rounds the turn has left after it (`index.ts`, `PARKED_ROUNDS`).
-        return { content: detail, isError: true, ...(outcome.status === "expired" && outcome.stillAnswerable && parked ? { metadata: { parked: parkedAs ?? true } } : {}) };
+        return { content: notAllowed(outcome, parked, parkedAs), isError: true, ...(outcome.status === "expired" && outcome.stillAnswerable && parked ? { metadata: { parked: parkedAs ?? true } } : {}) };
       }
       // The request the yes answered, with what it showed, for a tool whose write depends on it (0.8.13): the persona tool.
       if (outcome.id) approved = { id: outcome.id, ...(this.deps.approvals.previewOf?.(outcome.id) ? { preview: this.deps.approvals.previewOf(outcome.id)! } : {}) };
@@ -547,7 +569,7 @@ export class ToolCaller {
   }
 
   /** What the call's gate needs found out first (`Tool.beforeGate`): one that fails is the call's refusal, its detail logged. */
-  private async lookedUpFirst(req: TurnRequest, call: ToolCall, ctx: ToolContext): Promise<boolean> {
+  private async lookedUpFirst(req: CallRequest, call: ToolCall, ctx: ToolContext): Promise<boolean> {
     try {
       await req.toolset.beforeGate?.(call.name, call.arguments, ctx);
       return true;
@@ -571,7 +593,7 @@ export class ToolCaller {
  * the second look held — on a run of that job, about a call that says where it goes. A call that cannot say where is
  * asked every time: an allowance must name its destination, or it would allow everything.
  */
-function jobGrantFor(req: TurnRequest, decision: GateDecision, out: SendsOut | null): ApprovalAsk["jobGrant"] | undefined {
+function jobGrantFor(req: CallRequest, decision: GateDecision, out: SendsOut | null): ApprovalAsk["jobGrant"] | undefined {
   const jobId = req.unattended?.jobId;
   if (!jobId || decision.action !== "ask" || decision.hardlineClass !== "unwatched" || !out?.to.length) return undefined;
   return { jobId, keys: [...out.to], label: out.what };

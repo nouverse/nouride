@@ -23,6 +23,8 @@ export interface ApprovalRequest {
   id: string;
   agentId: string;
   chatId: string;
+  /** The connection it is asked on: a chat id alone is that chat on every one. */
+  gateway: string;
   tool: string;
   params: Record<string, unknown>;
   preview?: ApprovalPreview;
@@ -35,6 +37,8 @@ export interface ApprovalRequest {
   timeoutMs: number;
   /** Not asked in its chat yet: it waits behind the question shown there, one at a time. Answerable here all the same. */
   queued?: boolean;
+  /** The connected app it is asked for, by its name. `itself`: the call is the app's own, made as that agent. */
+  app?: { name: string; itself?: true };
 }
 
 export type { ApprovalDecision };

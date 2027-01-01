@@ -19,7 +19,7 @@ import type { TagTidyKept } from "@/commons/daemon-state.ts";
 import { dirname, join } from "@nouride/runtime";
 import { createLogger, type ChatType, type MemorySection, type MemorySemanticSection, type Person } from "@nouride/shared";
 import { audienceOf, canSeeEpisode, memoryChatKey, scopeOf, type Audience } from "./access.ts";
-import { analyze, type AnalyzeRequest } from "./analyze.ts";
+import { analyze, soughtPeople, type AnalyzeRequest } from "./analyze.ts";
 import { passBacklog, type PassBacklog } from "./backlog.ts";
 import { localTime, startOfLocalDay } from "@/commons/clock.ts";
 import type { Episode } from "./episode.ts";
@@ -36,7 +36,7 @@ import { graphShown, withCollections, type GraphAsked, type GraphFilter, type Me
 import { createTagTools } from "./memory-tags.ts";
 import { archiveSize } from "./maintain.ts";
 import { identityOf, personOf } from "./people.ts";
-import { noteOwnFact, type FactReach, type OwnFactChange } from "./own-fact.ts";
+import { noteOwnFact, type OwnFactChange, type OwnFactResult } from "./own-fact.ts";
 export type { FactReach } from "./own-fact.ts";
 import { nobody, PUBLIC_KEEPS_NOTHING, publicAudience, publicRecall } from "./public.ts";
 import { recallFor, type Recall } from "./recall.ts";
@@ -57,6 +57,7 @@ import { createKnowledge, type KeepRequest, type KeepResult, type KnowledgeDeps,
 
 export type { Recall, RecalledFact } from "./recall.ts";
 export { recallSaysAnything } from "./recall.ts";
+export { factTold } from "./fact-marks.ts";
 
 // What runs without a `Memory` — the CLI, the config check, the tools, the MCP surface, the control routes.
 export { SHARED, vaultAt } from "./vault.ts";
@@ -70,7 +71,8 @@ export function knowledgeDirOf(dataDir: string): string {
   return join(dirname(dataDir), "knowledge");
 }
 export { applyVaultRename, planVaultRename, type VaultRename } from "./rename.ts";
-export { SAVED_MAX_CHARS, type SavedTurn } from "./saved.ts";
+export { APPS_MISSION, SAVED_MAX_CHARS, type SavedTurn } from "./saved.ts";
+export { writtenByApp } from "./access.ts";
 export { memoryTextIsEnglish, workTextIsEnglish, writeWorkInEnglish, WRITE_IN_ENGLISH } from "./english.ts";
 export type { AnalyzeField, AnalyzeRequest } from "./analyze.ts";
 export type { Period } from "./memory-analytics.store.ts";
@@ -83,7 +85,7 @@ export { NOTE_MAX, TITLE_MAX } from "./knowledge/collections.ts";
 export type { IndexedSection, KnowledgeDocument } from "./knowledge/knowledge.store.ts";
 export type { KnowledgeSyncReport } from "./knowledge/sync.ts";
 export type { CollectionView, KeepRequest, KeepResult, KnowledgeDeps } from "./knowledge/surface.ts";
-export type { PendingDocument } from "./knowledge/files.ts";
+export type { KnowledgeRefusal, PendingDocument } from "./knowledge/files.ts";
 export { collectionIdOf } from "./knowledge/files.ts";
 export { docPyIn, officeKind, readOffice, type OfficeReader } from "./knowledge/office.ts";
 export { TRAIL_MARK, type Section } from "./knowledge/sections.ts";
@@ -215,7 +217,7 @@ export function createMemory(deps: MemoryDeps) {
     const identity = identityOf(config.people, sender);
     const entry = personOf(config.people, sender);
     const present = speaker.chatType === "dm" ? [] : (deps.speakersIn?.(speaker.gatewayId, speaker.chatId) ?? []).map((senderId) => identityOf(config.people, { gatewayId: speaker.gatewayId, senderId }));
-    const audience = audienceOf({ chat: memoryChatKey(speaker.gatewayId, speaker.chatId), chatType: speaker.chatType, person: identity, present });
+    const audience = audienceOf({ chat: memoryChatKey(speaker.gatewayId, speaker.chatId), chatType: speaker.chatType, person: identity, ...(entry ? { accounts: idsOf(entry) } : {}), present });
     return {
       identity,
       person: entry?.key ? { key: entry.key, name: entry.name } : null,
@@ -302,7 +304,7 @@ export function createMemory(deps: MemoryDeps) {
 
     async search(speaker: Speaker, query: { query: string; since?: string; until?: string; people?: string[]; agents?: readonly string[]; limit?: number; kind?: "knowledge" }): Promise<SearchHit[]> {
       const semantic = semanticNow();
-      const { kind, ...asked } = query;
+      const { kind, ...asked } = { ...query, ...(query.people ? { people: soughtPeople(query.people, isPublic(speaker) ? [] : config.people) } : {}) };
       const scoped = (collection: Collection) => ({ id: collection.id, name: collection.settings.name, about: collection.settings.about });
       const scopes = [...knowledge.usable(who(speaker)).map(scoped), ...knowledge.brought(who(speaker)).map((collection) => ({ ...scoped(collection), own: true as const }))];
       const hits = await searchMemory(
@@ -333,7 +335,8 @@ export function createMemory(deps: MemoryDeps) {
         ...(range.until ? { until: range.until } : {}),
         ...(range.agents?.length ? { agents: range.agents } : {}),
       };
-      return analyze(analytics, filter, request, range.until ? `from ${since} to ${range.until}` : `since ${since}`);
+      // An open agent looks up nobody's name: an answer that told a known name from an unknown one would list the household.
+      return analyze(analytics, filter, request, range.until ? `from ${since} to ${range.until}` : `since ${since}`, { aliases: index.aliases(), people: isPublic(speaker) ? [] : config.people });
     },
 
     /**
@@ -370,7 +373,7 @@ export function createMemory(deps: MemoryDeps) {
     },
 
     /** Keep, correct or drop something about the speaker, now — `person` with a `fact` (`own-fact.ts`). */
-    async noteAboutSpeaker(speaker: Speaker, change: OwnFactChange): Promise<{ status: "written" | "unchanged"; reach: FactReach } | { refused: string }> {
+    async noteAboutSpeaker(speaker: Speaker, change: OwnFactChange): Promise<OwnFactResult> {
       if (isPublic(speaker)) return { refused: PUBLIC_KEEPS_NOTHING };
       return await noteOwnFact({ vault, index, state, now }, { ...situate(speaker), brings: config.memory.privateInGroups }, change);
     },
@@ -406,7 +409,7 @@ export function createMemory(deps: MemoryDeps) {
 
     /** A conversation another tool saves, condensed, as a raw episode filed tonight — `saved.ts`. */
     async saveConversation(request: SaveRequest): Promise<{ saved: string[]; replaced: number } | { refused: string }> {
-      return await saveConversation({ vault, index, messages: deps.messages, state, ...(deps.vectors ? { vectors: deps.vectors } : {}), people: config.people, timeZone: timeZone(), now }, request);
+      return await saveConversation({ vault, index, messages: deps.messages, state, ...(deps.vectors ? { vectors: deps.vectors } : {}), people: config.people, timeZone: timeZone(), now, replaced: management.forgetAnswers }, request);
     },
 
     // ─── the nightly pass ───
@@ -478,13 +481,13 @@ export function createMemory(deps: MemoryDeps) {
       /** A kept document's own file, for `send` to send where it is asked from: only what this chat may read. */
       fileOf: (speaker: Speaker, item: string) => knowledge.fileOf(who(speaker), item),
       /** A document kept from this chat (`memory_write` about knowledge): saved, or waiting for an admin's yes. */
-      keep: (speaker: Speaker, request: Omit<KeepRequest, "from"> & { name?: string; where: string }): Promise<KeepResult> => {
+      keep: (speaker: Speaker, request: Omit<KeepRequest, "from" | "day"> & { name?: string; where: string }): Promise<KeepResult> => {
         if (isPublic(speaker)) return Promise.resolve({ refused: PUBLIC_KEEPS_NOTHING });
         // Who, as People knows them: in a one-to-one chat a platform's display name is not given to a turn (it is not
         // verified), and the admin asked to approve read "Someone".
         const { name, where, ...rest } = request;
         const chat = { agentId: speaker.agentId, gatewayId: speaker.gatewayId, chatId: speaker.chatId, chatType: speaker.chatType };
-        return knowledge.keep(who(speaker), { ...rest, chat, from: `${situate(speaker).person?.name ?? name ?? "Someone"}, ${where}` });
+        return knowledge.keep(who(speaker), { ...rest, chat, day: localTime(now(), timeZone()).day, from: `${situate(speaker).person?.name ?? name ?? "Someone"}, ${where}` });
       },
       /** What a file already kept is, written from this chat (`memory_write` about knowledge, with `document`): saved, or waiting as a kept document does. */
       note: (speaker: Speaker, request: Omit<NoteRequest, "from" | "chat"> & { name?: string; where: string }): Promise<NoteResult> => {

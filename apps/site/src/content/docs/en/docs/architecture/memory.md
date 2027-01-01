@@ -187,10 +187,24 @@ A profile is facts under headings. Each line says where it came from and who may
   holds are not follow-ups. They are listed on their own in the prompt, and removed when a later
   conversation (or the agent, with `memory_write`) says they are done or their day has passed. A
   proposed follow-up nobody decided is dropped after two weeks, or once its day has passed.
+- **`(in doubt 7f2a)`** (0.8.74) stands behind two facts that cannot both be true. Both lines carry the same four
+  characters, and both stay until you say which one holds. An agent that recalls one is told what the other says.
+- **`(still true on YYYY-MM-DD)`** (0.8.74) is the last day you, or a conversation, said that a plan still holds.
+
+What a conversation teaches is looked at beside what is kept already (0.8.74). The same thing in other words stays one
+line. Something that changed, such as a new job or another phone, takes the old one's place, and nobody is asked. Where
+two cannot both be true and nothing says which one is, both stay and you are asked. Only facts that the same people may
+read in the same places are ever compared. Where a new fact comes near a kept one, the pass asks its model one more
+short question for that conversation, of about a thousand tokens.
+
+A plan with no end that nobody has spoken of for 90 days is asked about too. It is never removed by itself.
 
 Whether facts are learned is a choice: `facts` is `off`, `ask` (every change becomes a Proposal) or
-`auto` (applied at once), for everyone, and overridden per person on the People tab. Shared knowledge
-is read in every chat, so it is only ever proposed, never applied, and only with `propose_shared`.
+`auto` (applied at once), for everyone, and overridden per person on the People tab. What a
+[connected app](/en/docs/manual/connected-apps/) wrote is not its person's own word: from 0.8.74 it
+becomes a Proposal with `auto` too, and a conversation it had or saved says so where an agent reads it
+back. Shared knowledge is read in every chat, so it is only ever proposed, never applied, and only with
+`propose_shared`.
 What the pass proposes is what belongs to nobody in particular: in a household the house rules, who
 lives there and the home's devices; in a team (0.8.54) what it makes and for whom, who is responsible
 for what, and the decisions and rules everyone works to. How software is set up, and one task's
@@ -203,7 +217,7 @@ replaced and why, and shown as Recent changes. Each profile keeps its previous v
 
 | Where the agent is talking | Conversations it may recall |
 |---|---|
-| A DM with a person | The ones that person took part in, on any agent: their DMs and their groups |
+| A DM with a person | The ones that person took part in, on any agent: their DMs and their groups, also from before you added them to People |
 | A group | That group's own |
 | An MCP token for a person | As a DM with them, limited to the agents the token names |
 
@@ -308,7 +322,7 @@ next and whether search by meaning is on; under it, the last tag tidy, with **Un
 | **People** | Everyone with a profile: their facts, where each came from and who may read it, whether facts are learned for them (`off`, `ask`, `auto`), earlier versions of the profile, and **Forget**. **Notes** opens their notes from People, the same text and dialog. |
 | **Timeline** | Conversations by day, newest first, with their summary, tags, people and importance, and the ones the pass could not file, to retry. |
 | **Shared** | `shared.md`, what every agent knows. |
-| **Proposals** | Changes waiting for a person: facts while `facts = "ask"`, and anything for `shared.md`. |
+| **Proposals** | What waits for a person: two facts that disagree, where you pick the one that is true or keep both; changes to facts while `facts = "ask"`, what a connected app wrote, and anything for `shared.md`; and old plans, which still hold or go. Each answer has an **Undo** for ten minutes. |
 | **Settings** | The nightly pass, the helper model (the pass's model, which also summarizes long conversations) and whether it is working, how many recent summaries each prompt carries, and search by meaning. |
 
 **Tidy tags** and **Graph view** open the two tools described in [Tags](#tags) and below.
@@ -414,6 +428,11 @@ how to keep them.
   of every profile lose what their conversations taught, and so does Recent changes. Every chat is cut
   first, so what they said since the last cut goes too. The weekly snapshots above keep it until they
   rotate out, a chat still open with them until `/new`, and the turn log for `session_days`.
+- **A name that is also a word:** a name your chats use as an ordinary word too (Will, May, Bagus) is
+  taken out of other people's conversations only where it is written as a name: `Will`, `WILL` or
+  `@will`. You are told how many conversations still hold the word. A name is taken for a word when
+  at least three conversations write it in small letters without being about that person, and more
+  than are about them.
 - **Secrets never reach memory:** transcripts are redacted before a model sees them, and the pass is
   told never to write credentials, codes or addresses.
 
@@ -460,7 +479,6 @@ embeds everything again, a night's share at a time. Until then the old vectors s
 is replaced as its conversation or fact is embedded again, so a model that can't be reached, or one you
 switch back from, leaves search by meaning as it was.
 
-Nouride can also serve memory to other tools as an MCP server: search and read as a person, and save
-a conversation from elsewhere to be filed tonight. See **Integrations** in the dashboard.
-
-![Integrations: Nouride's MCP server, and one key per app](/media/dashboard-integrations.png)
+Another AI app can use this memory too: search and read it as you do, and save a conversation from
+elsewhere to be filed tonight, each once you turn it on for that app.
+[Connected apps →](/en/docs/manual/connected-apps/)

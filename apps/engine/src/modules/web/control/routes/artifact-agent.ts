@@ -16,6 +16,7 @@
 import { createHash, isAbsolute, readUnder, realPathStrict, sha256Text, statFile } from "@nouride/runtime";
 import { sessionId } from "@nouride/shared";
 import type { ArtifactAbout, ArtifactChecked, ArtifactLink } from "@nouride/wire";
+import { headingIn } from "@/commons/text.ts";
 import { pagesWith } from "@/modules/web/artifact-pages.ts";
 import { dashboardLink, pagePath } from "@/modules/web/links.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -24,7 +25,7 @@ import { artifactPlace, type ArtifactPlace } from "../artifact-place.ts";
 import { checkArtifact } from "../artifact-check.ts";
 import { sourcesProblems } from "../artifact-sources.ts";
 import { FILE_MAX, servedType } from "../artifact-folder.ts";
-import { filesRoot } from "../system-files.ts";
+import { leftOut } from "../system-files.ts";
 import { idsFor, pictureOf, readPage } from "./artifacts.ts";
 import { HELPER_BEHIND } from "../plain.ts";
 
@@ -33,7 +34,7 @@ type Refused = { ok: false; status: 400 | 403 | 404; plain: string };
 
 /** An agent's path as the command line gives it, as the agent and the path in its folder; or why not. */
 function agentPath(deps: ControlDeps, agent: string, asked: string): { agent: string; path: string } | Refused {
-  const workspace = realPathStrict(`${filesRoot(deps.ctx.configSource, deps.ctx.config.daemon.dataDir)}/workspace`);
+  const workspace = realPathStrict(deps.ctx.config.daemon.workspaceDir);
   if (!workspace) return { ok: false, status: 404, plain: "There is no workspace folder here, so no agent has a page to open." };
   if (!isAbsolute(asked)) {
     if (!agent) return { ok: false, status: 400, plain: "Name the page by its whole path, in an agent's folder." };
@@ -64,7 +65,8 @@ async function checked(place: Placed, html: string): Promise<{ textElements: num
   for (const [i, one] of loads.entries()) {
     const found = read[i];
     const there = found && ("bytes" in found || found.why === "too-large");
-    if (!there) findings.push(`The page loads ${one.named}, which is not in its folder: nothing is loaded there.`);
+    if (leftOut(`workspace/private/${place.agent}/${one.path}`)) findings.push(`${one.named} is never given to a page: its name says a key, a password or a token is kept in it. Give the file another name, and load it by that.`);
+    else if (!there) findings.push(`The page loads ${one.named}, which is not in its folder: nothing is loaded there.`);
     else if (!servedType(one.path)) findings.push(`${one.named} is a kind of file a page is not given (its name says no type a page uses): it is not loaded.`);
     else if ((statFile(`${place.under}/${one.path}`)?.size ?? 0) > FILE_MAX) findings.push(`${one.named} is larger than 25 MB, the most a file of an artifact may be: it is not loaded.`);
   }
@@ -74,14 +76,17 @@ async function checked(place: Placed, html: string): Promise<{ textElements: num
 
 /** A page's `<title>`, its words as a person reads them: the few entities a title holds written out, its spaces one. */
 function titleOf(html: string): string | null {
-  const raw = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
-  const words = raw?.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+  const open = /<title[^<>]*>/i.exec(html);
+  const rest = open ? html.slice(open.index + open[0].length) : "";
+  const ends = rest.search(/<\/title>/i);
+  const words = ends < 0 ? "" : rest.slice(0, ends).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
   return words ? words.slice(0, 120) : null;
 }
 
 /** A markdown file's first heading, as a title's words: its marks left out, cut as a title is. */
 function headingOf(words: string): string | null {
-  const heading = /^ {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$/m.exec(words)?.[1]?.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+  const line = /^ {0,3}#{1,6}[ \t]+\S.*$/m.exec(words)?.[0] ?? "";
+  const heading = headingIn(line)?.words.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
   return heading ? heading.slice(0, 120) : null;
 }
 

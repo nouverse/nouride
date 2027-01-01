@@ -13,6 +13,7 @@ import { removePath, type SqliteDb } from "@nouride/runtime";
 import type { LearningSeen } from "@nouride/wire";
 import { openAndMigrate } from "@/db/index.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
+import { DraftStore } from "@/modules/reflection/drafts.store.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import { NOT_LOADED_AFTER_APPROVAL } from "@nouride/shared";
 import { registerDraftRoutes } from "@/modules/web/control/routes/drafts.ts";
@@ -45,12 +46,13 @@ beforeEach(async () => {
       return { ok: true as const, draft: { id: "dft_1", name, files: [], carries: [], retire: [], removeFiles: [] } };
     },
     forgetCandidate: (name: string, by: string) => (calls.push(`forget ${name} by ${by}`), name === "restart-stuck-ingress"),
-    approve: async (id: string) => ({
+    approve: async (id: string) => id === "dft_changed" ? { ok: false as const, error: "the daemon's reason", why: "changed-since" as const } : ({
       ok: true as const,
       draft: { id, name: "restart-stuck-ingress" },
       path: "/pool/restart-stuck-ingress/SKILL.md",
       ...(id === "dft_stale" ? { notLoaded: "Error: EACCES: permission denied, scandir '/srv/nouride/.nouride/agents'" } : {}),
     }),
+    deny: (id: string) => (id === "dft_busy" ? { ok: false as const, error: "is being decided right now", why: "being-decided" as const } : { ok: false as const, error: "was already decided" }),
     tryOut: async (asked: { agentId: string; transcript: string }) => (calls.push(`try ${asked.agentId}`), asked.agentId === "nobody" ? { error: 'no agent "nobody"' } : { decision: "nothing", why: "nothing done", calls: 1 }),
   } as unknown as ReflectionEngine;
   app = new Hono<{ Variables: { principal: unknown } }>();
@@ -72,6 +74,18 @@ const did = (action: string, details: Record<string, unknown>, agentId = "nouva"
   clock += 1000;
   audit.record({ action, agentId, details });
 };
+
+test("a draft still waiting is in the queue however many were decided since", async () => {
+  const drafts = new DraftStore(db, () => ++clock);
+  const make = (name: string) => drafts.create({ agentId: "nouva", triggerKind: "manual" as never, triggerReason: "asked", name, description: "d", requires: "", body: "b" });
+  const waits = make("site-moving");
+  for (let n = 0; n < 50; n++) db.prepare("UPDATE skill_drafts SET status = 'approved' WHERE id = ?").run(make(`invoice-${n}`).id);
+  const page = new Hono<{ Variables: { principal: unknown } }>();
+  registerDraftRoutes(page as never, { reflection: { pending: () => drafts.pending(), recent: (limit: number) => drafts.recent(limit) } } as never);
+  const shown = (await (await page.request("/skills/drafts")).json()) as { pending: { id: string }[]; recent: { name: string }[] };
+  expect(shown.pending.map((draft) => draft.id)).toEqual([waits.id]);
+  expect([shown.recent.length, shown.recent[0]?.name]).toEqual([50, "invoice-49"]);
+});
 
 describe("what learning holds and did, as the page reads it", () => {
   test("each held kind of work, with how often it was seen and whether it can be written now", async () => {
@@ -188,6 +202,17 @@ describe("the replay of a recorded conversation", () => {
 });
 
 describe("a draft approved", () => {
+  test("discarded while it is being decided, it says so and is not called gone", async () => {
+    const busy = await post("/skills/drafts/dft_busy/deny");
+    expect([busy.status, await busy.json()]).toEqual([409, { error: "the draft is being decided right now", plain: "This draft is being decided right now. Look again in a moment." }]);
+    expect((await post("/skills/drafts/dft_1/deny")).status).toBe(404);
+  });
+
+  test("refused for a skill changed since, the page is told that", async () => {
+    const refused = await post("/skills/drafts/dft_changed/approve");
+    expect([refused.status, await refused.json()]).toEqual([400, { error: "the daemon's reason", plain: expect.stringContaining("changed after this draft was made") }]);
+  });
+
   test("answers the skill and where it is; kept while the agents could not be loaded again, it says so in the page's words with the reason beside", async () => {
     expect(await (await post("/skills/drafts/dft_1/approve")).json()).toEqual({ ok: true, skill: "restart-stuck-ingress", path: "/pool/restart-stuck-ingress/SKILL.md" });
     const stale = await post("/skills/drafts/dft_stale/approve");

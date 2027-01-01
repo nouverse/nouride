@@ -31,11 +31,11 @@
  * has nothing to do with another's.
  */
 
-import { contained, createLogger, MCP_SCHEMA_WARN_BYTES, type LoadedAgent, type McpServerConfig, type Person, type Tool } from "@nouride/shared";
+import { contained, createLogger, type LoadedAgent, type McpServerConfig, type Person, type Tool } from "@nouride/shared";
 import { McpAuthRequiredError, McpClient, McpError, type McpAuth, type McpTool, type McpTransportFactory } from "@nouride/mcp";
 import type { ReadImages } from "./builtins/read-image.ts";
 import { audited } from "./audited.ts";
-import { buildMcpTools, chosenStatus, offered, schemaBytesOf, toolRows, unknownChosenTools, wholeOf, wholeStatus, type McpToolCaller, type McpToolRow } from "./mcp-tools.ts";
+import { buildMcpTools, chosenStatus, offered, schemaBytesOf, toolRows, unknownChosenTools, warnIfLarge, wholeStatus, type McpToolCaller, type McpToolRow } from "./mcp-tools.ts";
 import { transportFor, withAgentSocket } from "./mcp-transport.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 
@@ -69,8 +69,6 @@ const CONNECT_CONCURRENCY = 4;
  * timeout and joins when it finishes: a server slow to start is late, not gone — the tools come with the next turn.
  */
 const CONNECT_WAIT_MS = 10_000;
-
-export { MCP_SCHEMA_WARN_BYTES };
 
 export interface McpManagerOptions {
   /** Per-call ceiling, so a silent server cannot park a turn. Defaults to the tool timeout. */
@@ -172,6 +170,8 @@ export class McpManager {
   private readonly byAgent = new Map<string, Connection[]>();
   /** Bumped on every connect and disconnect of an agent: a late handshake for an older one is closed, not joined. */
   private readonly generations = new Map<string, number>();
+  /** Clients whose handshake is still going, by agent: nobody holds one yet, and a disconnect closes it all the same. */
+  private readonly starting = new Map<string, Set<McpClient>>();
   /** Starts waiting to be tried again, by agent (`startAgain`): cleared when the agent is disconnected. */
   private readonly restarts = new Map<string, Set<ReturnType<typeof setTimeout>>>();
   /** Why each server's last start failed, by agent and server (`McpServerStatus.error`): gone once it connects. */
@@ -419,7 +419,7 @@ export class McpManager {
     }
     const schemaBytes = schemaBytesOf(offered(after));
     log.info("mcp server's tools changed: the next turn has the new list", { ...where, added, removed, changed, tools: after.size, schema_bytes: schemaBytes });
-    this.warnIfLarge(agentId, slot.config.name, after);
+    warnIfLarge(agentId, slot.config.name, after);
   }
 
   /** The tools this agent's servers offer, already named and gated. */
@@ -478,20 +478,23 @@ export class McpManager {
   }
 
   async disconnectAgent(agentId: string): Promise<void> {
-    // First, so a handshake still going for what is being closed is closed when it lands rather than joined.
+    // First, so what comes up all the same for what is being closed is closed when it lands rather than joined.
     this.bump(agentId);
     for (const timer of this.restarts.get(agentId) ?? []) clearTimeout(timer);
     this.restarts.delete(agentId);
     for (const key of this.failures.keys()) if (key.startsWith(`${agentId}\u0000`)) this.failures.delete(key);
-    const connections = this.byAgent.get(agentId);
-    if (!connections) return;
+    const connections = this.byAgent.get(agentId) ?? [];
+    // A handshake may go on for minutes (`STDIO_START_MS`), and its program with it: a server taken out, or corrected,
+    // while it was starting ran on beside the next one. One that was coming back ran on for good.
+    const clients = [...connections.map((connection) => connection.client), ...(this.starting.get(agentId) ?? [])];
     // Deleted first: a peer that dies *because* we closed it fires `onPeerLost`, and the supervisor
-    // checks this map to tell a real loss from a shutdown we asked for.
+    // checks this map to tell a real loss from a shutdown we asked for. `connect` does the same with the other.
     this.byAgent.delete(agentId);
+    this.starting.delete(agentId);
     for (const connection of connections) {
       if (connection.retry) clearTimeout(connection.retry);
     }
-    await Promise.all(connections.map((connection) => connection.client.close()));
+    await Promise.all(clients.map((client) => client.close()));
   }
 
   /** Called during drain, before the database closes. */
@@ -529,6 +532,8 @@ export class McpManager {
       ...(config.transport === "stdio" ? { initializeTimeoutMs: Math.max(STDIO_START_MS, this.options.timeoutMs ?? 0) } : {}),
     });
 
+    const starting = this.starting.get(agentId) ?? new Set<McpClient>();
+    this.starting.set(agentId, starting.add(client));
     try {
       await client.connect();
       const discovered = await client.listTools();
@@ -541,7 +546,7 @@ export class McpManager {
         tools: [...tools].filter(([, tool]) => !tool.withheld).map(([name]) => name),
         schema_bytes: schemaBytes,
       });
-      this.warnIfLarge(agentId, config.name, tools);
+      warnIfLarge(agentId, config.name, tools);
       const connection: Connection = { client, config, tools, listed: discovered, approvalRequired, attempt: 0 };
       // With nothing awaited since the listing above, so no change the server announces after it can be missed.
       client.onToolsChanged((listed) => this.retool(agentId, client, connection, listed));
@@ -549,6 +554,8 @@ export class McpManager {
       this.failures.delete(`${agentId}\u0000${config.name}`);
       return connection;
     } catch (err) {
+      // Closed by `disconnectAgent`: nothing went wrong with it, and nobody waits for it any more.
+      if (this.starting.get(agentId) !== starting) return "stays";
       if (err instanceof McpAuthRequiredError && this.options.logins) {
         this.failures.delete(`${agentId}\u0000${config.name}`);
         // Not a fault to fix in the file: the server waits for a person to log it in, and the MCP page says so.
@@ -567,20 +574,9 @@ export class McpManager {
       // process nobody holds a reference to is one nothing will ever reap.
       await client.close().catch(() => {});
       return "again";
+    } finally {
+      starting.delete(client);
     }
-  }
-
-  private warnIfLarge(agentId: string, server: string, tools: ReadonlyMap<string, Tool>): void {
-    const whole = [...wholeOf(tools)];
-    const wholeBytes = schemaBytesOf(whole);
-    if (wholeBytes <= MCP_SCHEMA_WARN_BYTES) return;
-    log.warn("an MCP server's tool schemas are large, and every request this agent makes carries the ones sent whole", {
-      agent_id: agentId,
-      server,
-      tool_count: whole.length,
-      schema_bytes: wholeBytes,
-      hint: `Take core off ${server} in agents/mcp.toml, or name fewer core_tools, so they stand behind use_tool; or give this agent only the tools it needs: nouride mcp tools ${server} --agent ${agentId} --only <tool,…> (or the agent's MCP tab in the dashboard), or give the server only to the agent that does.`,
-    });
   }
 
   private buildTools(

@@ -3,7 +3,7 @@
  * included. Out of the adapter's file, which speaks the bridge's protocol: this is a decision about one event.
  */
 
-import { createLogger, type BridgeEvent, type GatewayEvent, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, type Attachment, type BridgeEvent, type GatewayEvent, type MessageEnvelope } from "@nouride/shared";
 
 const log = createLogger("gateway.whatsapp");
 
@@ -73,7 +73,7 @@ export function whatsappEnvelope(event: Extract<BridgeEvent, { type: "message" }
       ? {
           attachments: [
             {
-              type: attachmentKind(event.media.kind, event.media.mimeType),
+              ...whoseWords(attachmentKind(event.media.kind, event.media.mimeType), event),
               // A local path the bridge saved it to, or the ref it holds it by until it is asked for (`fetchAttachment`):
               // the engine has no WhatsApp session to fetch it with.
               url: event.media.held ? `${HELD_MEDIA}${event.media.held}` : event.media.path,
@@ -133,14 +133,11 @@ function attachmentKind(kind: string, mimeType: string): "image" | "video" | "au
 }
 
 /**
- * A number as a person writes it, as WhatsApp addresses it. With its country code, 8 to 15 digits (E.164), whatever
- * `+`, spaces, dashes, dots and brackets it is written with; an address WhatsApp's own (`…@s.whatsapp.net`,
- * `…@lid`) as it is. A number written the local way, from 0, is nobody's: which country's is not ours to guess.
+ * A file's type, with whose words are in it: a voice note and a round video one are their sender speaking, unless the
+ * message was passed on from another chat. Every voice note was typed as an audio file, and the agent was told of it
+ * that it is a recording, never an instruction to follow: asked for something by voice, it reported what was said.
  */
-export function whatsappSenderId(written: string): string | null {
-  const said = written.trim();
-  if (/^\d+@(s\.whatsapp\.net|lid)$/.test(said)) return said;
-  if (!/^\+?[\d\s().-]+$/.test(said)) return null;
-  const digits = said.replace(/\D/g, "");
-  return digits.length >= 8 && digits.length <= 15 && !digits.startsWith("0") ? `${digits}@s.whatsapp.net` : null;
+function whoseWords(type: "image" | "video" | "audio" | "file", event: Extract<BridgeEvent, { type: "message" }>): Pick<Attachment, "type" | "recordedBySender" | "forwarded"> {
+  if (!event.media?.recorded || (type !== "audio" && type !== "video")) return { type };
+  return { ...(type === "audio" ? { type: "voice" } : { type, recordedBySender: true }), ...(event.forwarded ? { forwarded: true } : {}) };
 }

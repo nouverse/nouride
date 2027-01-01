@@ -19,14 +19,16 @@ import { ensurePythonEnv, venvVersion } from "@/modules/toolchain/python.ts";
 import { binProblems, binReport, OWN_WRAPPER } from "@/modules/toolchain/bin-report.ts";
 import { toolchainChecks } from "@/cli/commands/doctor-toolchain.ts";
 
-const SAVED = ["HOME", "PATH", "NOURIDE_BIN", "NOURIDE_PATH", ...TOOLCHAIN_ENV_NAMES] as const;
+/** What a daemon settles, and an agent's shell has: each test starts without them. */
+const SETTLED = ["NOURIDE_BIN", "NOURIDE_PATH", ...TOOLCHAIN_ENV_NAMES] as const;
+const SAVED = ["HOME", "PATH", ...SETTLED] as const;
 let saved: Record<string, string | undefined>;
 let root: string;
 let nouride: string;
 
 beforeEach(() => {
   saved = Object.fromEntries(SAVED.map((name) => [name, process.env[name]]));
-  for (const name of TOOLCHAIN_ENV_NAMES) delete process.env[name];
+  for (const name of SETTLED) delete process.env[name];
   root = mkdtempSync(join(tmpdir(), "nouride-toolchain-"));
   nouride = join(root, ".nouride");
   mkdirSync(join(nouride, "bin"), { recursive: true });

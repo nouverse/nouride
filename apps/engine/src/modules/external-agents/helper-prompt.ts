@@ -58,6 +58,8 @@ async function promptIn(cli: CliConnection, text: string, model: string | undefi
   // When it ran, as a chat's prompt is kept: a command begun meanwhile is no chat's to show (`left-running.ts`).
   runs?.(key, Date.now(), false);
   try {
+    // Given up on while its session opened: the signal had fired before anything listened to it.
+    signal?.throwIfAborted();
     const answered = await cli.prompt(
       sessionId,
       [{ type: "text", text: `${HELPER_OPENING}\n\n${text}` }],

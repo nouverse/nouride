@@ -13,10 +13,14 @@ siapa yang boleh mencapai sebuah agent adalah pengaturan sungguhan, bukan renung
 | | |
 |---|---|
 | **`pair`** (default) | Pengirim asing diberi kode pendek lalu pesannya dibuang. Kamu menyetujui kodenya dan mereka diingat, di disk, permanen. |
-| **`allowlist`** | Hanya id yang terdaftar atau sudah disetujui yang lewat. Sisanya dibuang **dalam diam**: tanpa balasan, tanpa error. |
+| **`allowlist`** | Hanya id yang terdaftar atau sudah disetujui yang lewat. Sisanya **gak dijawab**: tanpa balasan, tanpa error. Bahwa mereka menulis tercatat di halaman Access (sejak 0.8.74). |
 
 Jalur biasanya: pasang dengan `pair`, lalu pindah ke `allowlist` setelah orang-orang yang kamu inginkan
 masuk. Pengirim yang sudah disetujui tetap bisa bicara; sisanya dihentikan di gerbang.
+
+Di keduanya, sebuah grup Telegram diberi tahu, paling banyak sekali sehari, kenapa admin yang menulis ke
+agent secara anonim gak dijawab, dan [apa yang perlu diubah](/id/docs/start/troubleshooting/#agent-gak-menjawab).
+Itu gak membuat siapa pun diizinkan masuk.
 
 Gak ada instalasi yang membolehkan semua orang masuk. Satu agent bisa: meja depan yang menjawab siapa
 pun yang menemukannya, dengan beberapa tool milik Nouride sendiri dan tanpa satu pun tool kamu. Itu
@@ -61,7 +65,7 @@ perjalanan sebuah permintaan:
 
 | Tab | Isinya |
 |---|---|
-| **Pending** | Semua permintaan yang menunggu, beserta kodenya dan kapan kedaluwarsa. Admin bisa langsung menyetujuinya, menyetujuinya *sebagai* seseorang (**It's me**, orang yang sudah ada di People, atau orang baru), menolaknya (Deny), atau memblokirnya (Block) |
+| **Pending** | Semua permintaan yang menunggu, beserta kodenya dan kapan kedaluwarsa. Admin bisa langsung menyetujuinya, menyetujuinya *sebagai* seseorang (**It's me**, orang yang sudah ada di People, atau orang baru), menolaknya (Deny), atau memblokirnya (Block). Di mode `allowlist`, siapa pun yang menulis dan belum diizinkan juga ada di sini selama seminggu, dengan jawaban yang sama dan tanpa kode: mereka memang gak diberi kode |
 | **Approved** | Semua yang sudah di-pair, masing-masing dengan Revoke, Block, dan orang di People pemilik akun itu, plus id yang diizinkan config tanpa kode kalau config menyebut seseorang |
 | **Denied** | Siapa yang ditolak untuk sementara, berapa lama lagi mereka boleh minta, dan tombol **Reset** |
 | **Blocked** | Siapa yang ditolak sampai kamu **Unblock** |
@@ -87,6 +91,10 @@ Dua cara bilang tidak, dan artinya beda:
 
 Keduanya gak diberitahukan ke orangnya: balasan cuma mengundang mereka mencoba lagi, dan memberi tahu
 bahwa botnya hidup.
+
+Yang mereka tulis sebelum itu tetap dijawab. Boleh atau gaknya seseorang menulis dilihat saat pesannya masuk, jadi pesan
+yang masih menunggu giliran waktu kamu menekan Deny, Block atau Revoke untuk pengirimnya tetap dapat jawaban, dan pesan
+berikutnya gak.
 
 ![Tab Denied: dua penolakan yang menghitung mundur sampai mereka boleh minta lagi, masing-masing dengan Reset dan Block](/media/dashboard-access-denied.png)
 
@@ -318,12 +326,45 @@ Untuk memasukkan seseorang sebelum dia pernah chat, izinkan dari terminal (hanya
 approve):
 
 ```bash
+nouride access allow whatsapp:main:+6281234567890 --name "Bu Rina"
 nouride access allow telegram:nouva:123456789 --name "Sam"
 ```
+
+Yang di belakang nama koneksi ditulis seperti kamu biasa mencatatnya: di WhatsApp nomor telepon dengan
+kode negaranya (pakai tanda kutip kalau ada spasinya), di Telegram dan Discord id atau username.
+Jawabannya menyebut siapa yang dimasukkan dan pesannya dicocokkan dengan apa. Yang gak mungkin jadi
+siapa pun di sana, misalnya nomor tanpa kode negara, ditolak dengan contoh cara menulisnya, begitu juga
+koneksi yang gak ada. `block`, `revoke` dan yang lain menerima orang dengan cara yang sama.
+
+Sebelum 0.8.74, nomor yang diberikan dengan cara ini disimpan persis seperti diketik, dan gak ada pesan
+yang cocok dengannya. Start pertama 0.8.74 mencocokkan semuanya, kecuali kalau orangnya sudah kamu tolak
+setelah itu, dan **History** menyebut siapa saja yang jadi masuk atau ditahan karenanya.
 
 Dia masuk ke **Approved** seolah-olah sudah pairing: Revoke dan Block berlaku untuknya, dan History
 mencatat siapa yang memasukkannya. Pairing berlaku per koneksi, jadi orang di tiga bot berarti tiga
 baris.
+
+### Username dan nomor bisa berpindah tangan
+
+Username atau nomor telepon yang dilepas seseorang bisa jadi milik orang lain besoknya. Jadi sejak 0.8.74,
+jawaban yang kamu berikan lewat salah satunya menjadi milik akun yang pertama kali menulis dengannya, baik
+izin maupun blokir:
+
+- Jawaban itu tetap berlaku untuknya dengan username apa pun. Blokir juga, termasuk di agent yang terbuka untuk
+  semua orang.
+- Siapa pun yang memakai nama itu setelah dia adalah orang baru, dan harus pairing seperti yang lain.
+- Di WhatsApp, yang kebanyakan orangnya menulis dengan id tersembunyi, jawaban itu berlaku juga untuk pesan
+  yang cuma membawa id tersembunyi, begitu satu pesan pernah membawa nomornya juga. Pesan yang cuma membawa
+  nomornya dianggap dari dia, jadi orang yang belakangan mendapat nomor itu masih terhitung sebagai dia sampai
+  ada pesan yang membawa id tersembunyi orang itu sendiri.
+
+Kamu tetap menemukannya lewat apa yang kamu ketik. Halaman Access menampilkannya di sebelah akunnya
+(**known as @sam_lee**), kotak filternya dan perintah di atas menerimanya, dan **History** mencatat kapan
+seseorang pertama kali menulis dengan username yang sudah kamu jawab. Begitu orang lain menulis dengan nama itu,
+nama itu berarti orang tersebut.
+
+Siapa pun yang memegang username itu waktu pesan pertama datang dianggap orang yang kamu maksud. Id sebuah akun
+gak pernah diberikan ke orang lain, jadi pakai itu kalau penting.
 
 ### Sekaligus satu daftar
 
@@ -388,9 +429,9 @@ Nama dari daftar ditampilkan sampai orang itu menulis. Sejak itu tab Approved me
 dipakai akunnya, sama seperti siapa pun yang disetujui.
 
 Di WhatsApp orang biasanya menulis ke kamu dengan id tersembunyi, bukan nomornya. Nouride diberi tahu
-nomor di baliknya dan memasukkan dia lewat yang mana pun, jadi daftar nomor tetap jalan. Di Telegram
-dan Discord, orang yang dimasukkan lewat username dikenal lewat username itu: kalau ia melepasnya dan
-orang lain mengambilnya, orang lain itu yang masuk. Pakai id kalau itu penting.
+nomor di baliknya dan memasukkan dia lewat yang mana pun, jadi daftar nomor tetap jalan. Daftar yang dikirim
+lagi setelah sebagian dari mereka menulis akan mendapati mereka sudah masuk, dan gak memasukkan siapa pun
+yang sekarang memakai salah satu username-nya.
 
 Begitu ribuan orang di-approve, tab Approved menampilkan 500 yang terbaru dan bilang jumlah semuanya.
 Untuk menjangkau yang di luar itu, ketik id atau namanya di filter lalu tekan **Search everyone**; dari
@@ -408,15 +449,26 @@ Config juga bisa melakukannya, untuk instalasi yang diatur lewat file, bukan lew
 [security.access]
 mode = "pair"
 allowlist = [
-  "123456789",                    # id polos
-  "telegram:nouva:123456789",     # lengkap dengan koneksinya
+  "whatsapp:main:+62 812-3456-7890",   # nomor telepon, dengan kode negaranya
+  "telegram:nouva:123456789",          # id akun
+  "discord:sam.lee",                   # username, di semua koneksi Discord
 ]
 ```
 
 Daftar ini berlaku di semua mode dan tampil di Approved sebagai *Allowed by config* kalau ada isinya,
-tapi dashboard gak bisa me-revoke-nya; hanya block yang bisa mengalahkannya. Pakai bentuk lengkap kalau
-satu daemon menjalankan bot di lebih dari satu platform: id Telegram dan snowflake Discord sama-sama
-angka, dan id polos bisa cocok di platform yang salah.
+tapi dashboard gak bisa me-revoke-nya; hanya block yang bisa mengalahkannya.
+
+Satu entri ditulis seperti satu baris daftar di atas, dengan tempat berlakunya di depan: sebuah koneksi
+(`whatsapp:main`), atau sebuah aplikasi (`whatsapp`) untuk semua koneksinya. Entri tanpa keduanya,
+seperti `"123456789"`, berlaku di semua koneksi. Ia dibaca sebagai nomor telepon atau username hanya
+kalau cuma satu dari aplikasi chat kamu yang bisa memaksudkan seseorang dengannya: id Telegram dan
+nomor telepon sama-sama angka, dan sebuah username di Discord bisa jadi milik orang lain di Telegram.
+Entri yang gak mungkin siapa-siapa, misalnya nomor tanpa kode negaranya, disebut di Overview dashboard
+dan oleh `nouride doctor`.
+
+Sebuah entri tetap seperti yang tertulis di file: username atau nomor di dalamnya memasukkan siapa pun yang
+memegangnya waktu dia menulis. Supaya terikat ke satu orang, tulis id-nya, atau masukkan dia dengan
+`nouride access allow`.
 
 ## Pembatasan per agent
 
@@ -429,9 +481,8 @@ lebih sempit:
 sender_allowlist = ["telegram:nouva:123456789"]
 ```
 
-Dua bentuk yang sama dengan allowlist tingkat daemon: lengkap dengan koneksinya
-(`telegram:nouva:123456789`), atau id polos, yang cocok di semua koneksi milik agent itu. Kalau kosong,
-ia gak mempersempit apa-apa: aturan tingkat daemon yang memutuskan sendiri.
+Entrinya ditulis seperti di daftar tingkat daemon. Kalau kosong, ia gak mempersempit apa-apa: aturan
+tingkat daemon yang memutuskan sendiri.
 
 ## Nama, bukan id
 
@@ -445,6 +496,7 @@ agent memanggil orang dengan benar.
 nouride people                                        # siapa yang dikenal agent, dan siapa yang belum bernama
 nouride people set sam --name "Kak Sam"               # orang lewat key: ditambah dengan nama, belum ada akun
 nouride people set telegram:123456789 --name "Sam" --note "Adiknya Alex"   # siapa pun pemegang akun itu
+nouride people set "whatsapp:+62 812 3456 7890" --name "Sam"   # di WhatsApp, nomor teleponnya
 nouride people remove sam                             # lewat key, atau lewat akun yang dia pegang; memorinya tetap
 ```
 
@@ -455,7 +507,8 @@ nama. **Person Key** terisi sendiri dari nama itu (`Kak Sam` → `sam`) dan bisa
 huruf kecil dan angka, kata-katanya disambung `-`, dan gak boleh sama dengan milik orang lain. Key itu
 adalah orangnya sekaligus nama file memorinya (`people/sam.md`), jadi gak bisa diubah setelah disimpan.
 Akunnya opsional: saat dia chat ke salah satu bot-mu dan minta pairing, **Approve as…** di halaman Access
-menampilkan semua orang di People, jadi akunnya masuk ke orang yang sudah kamu tambahkan.
+menampilkan semua orang di People, jadi akunnya masuk ke orang yang sudah kamu tambahkan. Sejak itu dia
+juga bisa mencari lagi, di DM-nya sendiri, apa yang pernah dia katakan dari akun itu.
 
 Notes berupa markdown, sepanjang yang diperlukan. Di halaman People,
 **Notes** di tiap baris membukanya untuk dibaca dan diedit, dialog yang sama dengan di Memory. Admin
@@ -466,9 +519,9 @@ orang yang belum dideskripsikan siapa pun, dan yang berubah seiring waktu (kerja
 masuk ke profil memory orang itu.
 
 Di disk setiap orang punya berkas sendiri (sejak 0.8.18), `people/<key>.toml` di samping `config.toml`, nama
-berkasnya jadi key-nya. Satu orang bisa mengirim dari beberapa akun, dan di WhatsApp khususnya manusia yang sama
-muncul dengan dua id (`…@s.whatsapp.net` dan `…@lid`); semuanya masuk ke `ids`, dan kosong pun boleh.
-`people/sam.toml`:
+berkasnya jadi key-nya. Satu orang bisa mengirim dari beberapa akun: semuanya masuk ke `ids`, dan kosong pun
+boleh. Di WhatsApp manusia yang sama muncul dengan dua id, nomornya dan id tersembunyi (`…@lid`). Nomornya saja
+cukup: id tersembunyinya ditambahkan saat dia pertama kali menulis (sejak 0.8.74). `people/sam.toml`:
 
 ```toml
 [person]
@@ -483,7 +536,12 @@ berkasnya bisa dimuat. Sebelum 0.8.18 mereka adalah entri `[[people]]` di `confi
 memindahkannya.
 
 Setiap id terdiri dari platform dan akunnya (`telegram:…`, `discord:…`, `whatsapp:…`), dan mengenali
-mereka di semua bot kamu yang mereka ajak bicara. Id yang ditulis dengan nama koneksi di tengah
+mereka di semua bot kamu yang mereka ajak bicara. Untuk WhatsApp, tulis nomor teleponnya lengkap dengan
+kode negara, misalnya `whatsapp:+62 812 3456 7890`: sejak 0.8.74 nomor itu dibaca sebagai alamat asal
+pesannya, dan yang gak mungkin milik siapa pun, seperti `whatsapp:0812…`, ditolak sambil menyebut apa yang
+harus ditulis. Username Telegram atau Discord juga bisa, misalnya `telegram:@sam_lee`: saat orang yang sudah
+diizinkan pertama kali menulis dengan username itu, id-nya menggantikan username tadi, jadi siapa pun yang nanti
+memakai nama itu gak dianggap dia. Id yang ditulis dengan nama koneksi di tengah
 (`whatsapp:nouva:…`), seperti sebelum 0.7.0, ditolak sejak 0.8.0 sambil menyebut id tanpa nama koneksi
 itu. Access satu-satunya tempat koneksi itu berarti: di sanalah bot mana yang mengizinkan siapa.
 Id polos ditolak, dengan alasan yang sama seperti di atas.
@@ -506,7 +564,8 @@ Siapa yang boleh masuk ke dashboard adalah pertanyaan berbeda dari siapa yang bo
 bot. Akun dan peran ada di **Users**, khusus admin. Lebih dari satu akun ada di [Nouride Pro](/id/docs/deployment/pro/),
 yang dijual di [Nouverse Vault](@@PRO_URL@@).
 Gak ada yang bisa menghapus akunnya sendiri, dan admin terakhir gak bisa diturunkan, karena itu akan
-mengunci instance ini dari manajemen akun.
+mengunci instance ini dari manajemen akun. Menghapus sebuah akun mengakhiri sesinya dan, sejak 0.8.74, memutus
+[aplikasi yang tersambung](/id/docs/manual/connected-apps/) lewat akun itu.
 
 Yang dilihat sebuah akun adalah miliknya sendiri: [chat](/id/docs/manual/dashboard/#chat)-nya,
 [automation](/id/docs/manual/schedule/#automation-ini-milik-siapa)-nya dan [misi](/id/docs/manual/missions/#memantaunya)-nya.

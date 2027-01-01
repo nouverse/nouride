@@ -9,6 +9,8 @@
  */
 
 import type { RoomMessage } from "@nouride/wire";
+import { isAppChat } from "@nouride/shared";
+import { connectionOf } from "@/modules/gateways/app.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { personFor } from "@/modules/pipeline/known-rooms.ts";
 import type { Principal } from "@/modules/users/auth.ts";
@@ -19,7 +21,12 @@ type Where = { gatewayId: string; chatId: string };
 
 const onAnApp = (deps: Pick<ControlDeps, "local">, gatewayId: string) => Boolean(deps.local) && gatewayId !== deps.local!.id;
 
-type Sources = Pick<ControlDeps, "ctx" | "roomMessages" | "local" | "access">;
+type Sources = Pick<ControlDeps, "ctx" | "roomMessages" | "local" | "access" | "mcpTokens">;
+
+/** The connected app a conversation is with, by the name it goes by, its access taken back or not. */
+export function appIn(deps: Pick<ControlDeps, "mcpTokens">, at: Where): { app?: string } {
+  return isAppChat(at) ? { app: deps.mcpTokens?.nameOf(connectionOf(at.chatId) ?? "") ?? "A connected app" } : {};
+}
 
 function nameOf(deps: Sources, gatewayId: string, senderId: string): string | undefined {
   return (
@@ -57,10 +64,13 @@ export function writerOf(principal: Pick<Principal, "user">, body: { senderId?: 
   return { ...(body.senderId ? { senderId: body.senderId } : {}), ...(body.senderName ? { senderName: body.senderName } : {}) };
 }
 
-/** A turn's asker, by name, where the turn is on a chat app and a person asked it. */
+/**
+ * A turn's asker, by name, where the turn is on a chat app and a person asked it; where an app did, the app: the words are
+ * its own, written for its person and not by them.
+ */
 export function askedBy(deps: Sources, turn: Where & { senderId?: string }): { senderName?: string } {
   if (!turn.senderId || turn.senderId === SYSTEM_SENDER || !onAnApp(deps, turn.gatewayId)) return {};
-  const name = nameOf(deps, turn.gatewayId, turn.senderId);
+  const name = appIn(deps, turn).app ?? nameOf(deps, turn.gatewayId, turn.senderId);
   return name ? { senderName: name } : {};
 }
 

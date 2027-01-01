@@ -54,7 +54,7 @@ function withGroups(text: string, groups: readonly string[]): string {
   if (groups.length > 0) return upsertTomlTable(text, "security", { machine_groups: [...groups] });
   const without = removeTomlKey(text, "security", "machine_groups");
   const left = parseToml<{ security?: Record<string, unknown> }>(without).security;
-  return left && Object.keys(left).length === 0 ? removeTomlTable(without, "security").replace(/\n+$/, "\n") : without;
+  return left && Object.keys(left).length === 0 ? removeTomlTable(without, "security").replace(/(?<!\n)\n+$/, "\n") : without;
 }
 
 /** A reason as a sentence. One that opens with the group's name keeps it as the machine spells it: `Sudo` is no group. */

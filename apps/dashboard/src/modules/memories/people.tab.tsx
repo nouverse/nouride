@@ -21,7 +21,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ChevronDown, NotebookText, Pencil, UserX } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import type { FactsMode, PersonSummary } from "@nouride/wire";
+import type { FactsMode, ForgetReport, PersonSummary } from "@nouride/wire";
 import { PersonNotes } from "@/commons/components/people/PersonNotes";
 import { useToast } from "@/commons/components/ui/toast";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
@@ -35,6 +35,7 @@ import { Leaving, overPage } from "@/commons/components/ui/OverPage";
 import { DocumentDialog, type OpenDocument } from "./knowledge/document.dialog";
 import { DocumentsAbout } from "./knowledge/documents-about";
 import { ListLoading } from "@/commons/components/ui/Spinner";
+import { showsError } from "@/commons/lib/held-read";
 
 const FACTS: { value: FactsMode; label: string }[] = [
   { value: "auto", label: "Save and update facts on their own" },
@@ -43,7 +44,11 @@ const FACTS: { value: FactsMode; label: string }[] = [
 ];
 const factsLabel = (mode: FactsMode) => FACTS.find((option) => option.value === mode)?.label ?? mode;
 
-/** A key the engine accepts — lower case, letters, digits, `-` and `_` — that nobody holds yet. */
+/** What still holds the name in small letters, which a forget leaves where it may be an ordinary word. */
+function leftInSmallLetters(report: ForgetReport): string {
+  const left = [report.factsLeft ? `${report.factsLeft} fact(s)` : "", report.episodesLeft ? `${report.episodesLeft} conversation(s)` : ""].filter(Boolean).join(" and ");
+  return left && ` ${left} hold the name in small letters, which may be an ordinary word: they were left as they are.`;
+}
 
 function ForgetDialog({ person, onClose }: { person: PersonSummary; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -53,8 +58,11 @@ function ForgetDialog({ person, onClose }: { person: PersonSummary; onClose: () 
     onSuccess: async (report, mode) => {
       toast.success(
         mode === "forget" ? `${person.name} forgotten` : `${person.name}'s name hidden`,
-        `${report.episodesDeleted} conversation(s) deleted, ${report.factsRemoved} fact(s) removed, ${report.summariesRewritten + report.summariesAnonymized} summary(ies) changed.` +
+        `${report.episodesDeleted} conversation(s) deleted, ${report.factsRemoved} fact(s) removed, ` +
+          // A daemon older than this page does not count other people's facts.
+          `${report.factsChanged === undefined ? "" : `${report.factsChanged} of other people's changed, `}${report.summariesRewritten + report.summariesAnonymized} summary(ies) changed.` +
           (report.flagged.length ? ` ${report.flagged.length} still named them and were anonymized; read them on the Timeline.` : "") +
+          leftInSmallLetters(report) +
           (report.unreadable?.length ? ` ${report.unreadable.length} archived transcript(s) could not be read and still name them: ${report.unreadable.join(", ")}.` : ""),
       );
       for (const key of ["memory-people", "memory-episodes", "memory-document", "memory-proposals"]) await queryClient.invalidateQueries({ queryKey: [key] });
@@ -167,7 +175,7 @@ function PersonRecall({ person, fallback, editable }: { person: PersonSummary; f
 
 function Profile({ person, mode, nameOf, onOpenEpisode, inGroups }: { person: PersonSummary; mode: FactsMode; nameOf: (key: string) => string; onOpenEpisode: (id: string) => void; inGroups: boolean }) {
   const doc = useQuery({ queryKey: ["memory-document", person.key], queryFn: () => api.memoryDocument(person.key) });
-  if (doc.error) return <ErrorNote error={doc.error} />;
+  if (showsError(doc)) return <ErrorNote error={doc.error} />;
   const facts = factsOf(doc.data?.content ?? "");
   if (facts.length === 0) {
     return (
@@ -194,7 +202,7 @@ function EveryoneFacts({ editable }: { editable: boolean }) {
     },
     onError: (err) => toast.error("Could not save", err),
   });
-  if (settings.error) return <ErrorNote error={settings.error} />;
+  if (showsError(settings)) return <ErrorNote error={settings.error} />;
   if (!settings.data) return null;
   return (
     <div className="border-base-content/[0.08] bg-base-200/40 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-3.5">

@@ -12,7 +12,7 @@ import { BOLD, DIM, GREEN, RESET, YELLOW, bareArgs, emit, fail, hasFlag, say, us
 import { plural } from "@nouride/shared";
 import type { ImportReport } from "@nouride/wire";
 import { commandKeyLayout, commandStoreEnv } from "@/boot/secret-store.ts";
-import { keptName, stagingOf } from "@/boot/staged-import.ts";
+import { forgetImportFailure, importBegins, importStaged, keptName, stagingOf, unstageImport } from "@/boot/staged-import.ts";
 import { refuseWhileRunning } from "@/cli/commands/db.ts";
 import { agentsIn, holds } from "@/cli/commands/export.ts";
 import { loadConfig } from "@/cli/load-config.ts";
@@ -28,7 +28,8 @@ function sayReport(report: ImportReport): void {
   for (const line of holds(report.parts, 0).slice(1)) say(`  - ${line}`);
   say(report.secrets === null ? `${YELLOW}!${RESET} The file held no secrets: set each again on Secrets, or the connections and models that need one will not work.` : `  - ${report.secrets} ${plural(report.secrets, "secret")}, now under this machine's own key`);
   say(`${DIM}Did not come: a coding CLI's sign-ins (sign each in again), the snapshots, logs, installed tools, a chat app's own session${report.folders ? "" : ", the agents' own folders"}.${RESET}`);
-  if (report.passed.links + report.passed.credentials > 0) say(`${DIM}Passed over when the file was made: ${report.passed.links} ${plural(report.passed.links, "link")}, ${report.passed.credentials} ${plural(report.passed.credentials, "file")} that hold a sign-in or a key.${RESET}`);
+  if (report.passed.links + report.passed.credentials > 0) say(`${DIM}Passed over when the file was made: ${report.passed.links} ${plural(report.passed.links, "link")}, ${report.passed.credentials} ${plural(report.passed.credentials, "file or folder", "files and folders")} named as a key, a password or a token.${RESET}`);
+  if (report.passed.unread) say(`${YELLOW}!${RESET} ${report.passed.unread} ${plural(report.passed.unread, "file or folder", "files or folders")} of the agents could not be read when the file was made, and did not come.`);
   for (const one of report.missing) say(`${YELLOW}!${RESET} ${one.setting} names ${one.path}, which is not on this machine.`);
   say(`${DIM}Everyone signs in again (${report.ended.sessions} ${plural(report.ended.sessions, "session")} and ${report.ended.devices} ${plural(report.ended.devices, "device")} ended), with the accounts of the install that was exported.${RESET}`);
   say(`${BOLD}Not live yet.${RESET} ${report.held.connections.length} ${plural(report.held.connections.length, "connection")} and ${report.held.automations} ${plural(report.held.automations, "automation")} wait, and ${report.held.missions} ${plural(report.held.missions, "mission")} ${report.held.missions === 1 ? "was" : "were"} paused.`);
@@ -48,6 +49,12 @@ export async function importInstall(args: string[]): Promise<void> {
 
   const piped = hasFlag(args, "--stdin") ? (await readStdin()).split("\n").map((line) => line.trim()) : null;
   const staging = stagingOf(data);
+  // One the dashboard left ready is unpacked where this one goes: its note would outlive it, and the next start would
+  // report a failed import.
+  if (importStaged(data)) {
+    say(`${YELLOW}!${RESET} The import left ready from the dashboard is removed for this one. To use that one after all, choose its file there again.`);
+    unstageImport(data);
+  }
   const prompt = piped ? null : openLinePrompt();
   try {
     let opened = await openImport({ file, staging, version: VERSION, ...(piped ? { passphrase: piped[0] } : {}) });
@@ -70,7 +77,9 @@ export async function importInstall(args: string[]): Promise<void> {
     }
 
     const kept = join(dirname(data), keptName(Date.now()));
+    importBegins(data, kept, Date.now());
     const done = await applyImport({ opened, config, configPath, kept, store: { env: commandStoreEnv(), layout: commandKeyLayout({ dataDir: data, configPath }) } });
+    forgetImportFailure(data);
     if (!done.ok) fail(done.restored ? "The import failed, and this install was put back as it was." : `The import failed, and not everything could be put back: what this install held is in ${kept}.`, done.error);
     emit(done.report);
     sayReport(done.report);

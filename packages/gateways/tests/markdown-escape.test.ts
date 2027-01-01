@@ -6,7 +6,8 @@
 
 import { describe, expect, test } from "bun:test";
 import { toTelegramHtml } from "../src/channels/telegram/html.ts";
-import { escapeMarkdown, parseMarkdown, toPlainText } from "../src/commons/markdown.ts";
+import { escapeMarkdown } from "../src/commons/markdown-inline.ts";
+import { parseMarkdown, toPlainText } from "../src/commons/markdown.ts";
 
 describe("escaped markdown", () => {
   test("escaped free text parses back to itself, as plain text nodes only", () => {

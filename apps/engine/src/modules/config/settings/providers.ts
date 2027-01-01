@@ -6,8 +6,10 @@ import { SESSION_PLACEHOLDER } from "@nouride/llm";
 import { createLogger } from "@nouride/shared";
 import type { ProviderKind } from "@nouride/shared";
 import { removeTomlKey, upsertTomlTable, removeTomlTable } from "@/modules/config/edit.ts";
+import { readConfigText } from "@/modules/config/global/index.ts";
 import { endpointKeys } from "@/modules/config/known-endpoints.ts";
 import { editConfigFile } from "./file.ts";
+import { secretInventory } from "./secrets.ts";
 import {
   NAME_PATTERN,
   PROVIDER_KINDS,
@@ -123,6 +125,8 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
   /** Its extra headers, all of them (`headersFrom`). Absent: the ones it has are left as they are. */
   headers?: Record<string, string | null>;
   actor: string;
+  /** A new one, as the Models page's form adds it: a name a profile has already is refused, so its key is never replaced. */
+  adding?: boolean;
 }): Promise<SaveResult<ProviderField>> {
   const name = input.name.trim().toLowerCase();
   if (!NAME_PATTERN.test(name)) {
@@ -132,7 +136,7 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
   if (!PROVIDER_KINDS.includes(kind)) {
     return { ok: false, field: "kind", error: `unknown provider kind "${input.kind}"` };
   }
-  const baseUrl = input.baseUrl.trim().replace(/\/+$/, "");
+  const baseUrl = input.baseUrl.trim().replace(/(?<!\/)\/+$/, "");
   if (!baseUrl) return { ok: false, field: "baseUrl", error: "a base URL is required" };
 
   const existing = deps.config.providers[name];
@@ -143,7 +147,11 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
   if (read && !read.ok) return { ok: false, field: "headers", error: read.error };
   const headers = read?.headers;
 
+  let taken = false;
   const saved = await editConfigFile(deps, (source) => {
+    // Asked of the file under its lock: two saves at once each found the name free in the running config.
+    taken = input.adding === true && readConfigText(source, deps.configPath).providers[name] !== undefined;
+    if (taken) return { refused: `there is a provider ${name} already` };
     // What its endpoint needs beyond the wire format, from the one table (`known-endpoints.ts`): OpenAI's own API
     // takes the output ceiling only as `max_completion_tokens` for its newer models. Read under the file lock, so a
     // key the operator wrote by hand is seen and kept.
@@ -151,7 +159,9 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
     const cleared = keys.remove.reduce((text, key) => removeTomlKey(text, `providers.${name}`, key), source);
     // The set as the form sent it replaces what is there, in whichever of TOML's forms it was written: a
     // `[providers.<name>.headers]` table of an operator's own, left in place, would meet a second `headers`.
-    const bare = headers === undefined ? cleared : removeTomlTable(cleared, `providers.${name}.headers`);
+    // So would a key of a provider that is itself one line, `go = { headers = { … } }`, stay once every header is gone.
+    const at = `providers.${name}`;
+    const bare = headers === undefined ? cleared : removeTomlKey(removeTomlTable(cleared, `${at}.headers`), at, "headers");
     return upsertTomlTable(bare, `providers.${name}`, {
       kind,
       base_url: baseUrl,
@@ -161,6 +171,7 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
       ...keys.set,
     });
   });
+  if (taken) return { ok: false, field: "name", taken: true, error: `there is a provider ${name} already` };
   if (!saved.ok) return saved;
   // Once the save is through, so a refused one leaves the key that works in place.
   if (apiKey) await deps.secrets.set(apiKeySecret, apiKey);
@@ -179,32 +190,63 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
   return { ok: true, restartRequired: false };
 }
 
+/** What became of a removed provider's saved key, where it had one: deleted, or left and why. */
+type KeyOutcome = { credentialRemoved?: boolean; keyStays?: "used" | "failed"; secret?: string };
+
+/**
+ * Its saved key, deleted when nothing else names it: asked of the list the Secrets page draws, once the profile is out of
+ * the file. A key set on the server is not in the store, and stays.
+ */
+async function dropKey(deps: SettingsDeps, secret: string): Promise<KeyOutcome> {
+  if (!deps.secrets.inventory().some((entry) => entry.name === secret)) return {};
+  if (secretInventory(deps).find((entry) => entry.name === secret)?.usedBy.length) return { secret, credentialRemoved: false, keyStays: "used" };
+  try {
+    return { secret, credentialRemoved: await deps.secrets.delete(secret) };
+  } catch (err) {
+    log.warn("a removed provider's key could not be deleted", { secret_name: secret, error: String(err) });
+    return { secret, credentialRemoved: false, keyStays: "failed" };
+  }
+}
+
+/** An agent as far as a profile's removal asks about it. */
+interface ProfileUser {
+  id: string;
+  llm: { provider: string; fallbacks?: readonly { provider: string }[] };
+}
+
+/** How the packs name a profile, in the words of a refusal. A pack's load refuses either once the profile is gone. */
+function namedBy(name: string, agents: readonly ProfileUser[]): string[] {
+  const main = agents.filter((agent) => agent.llm.provider === name).map((agent) => agent.id);
+  const spare = agents.filter((agent) => agent.llm.provider !== name && agent.llm.fallbacks?.some((pair) => pair.provider === name)).map((agent) => agent.id);
+  return [...(main.length > 0 ? [`still used by ${main.join(", ")}`] : []), ...(spare.length > 0 ? [`still a fallback of ${spare.join(", ")}`] : [])];
+}
+
 /**
  * Remove a provider profile.
  *
- * Refused while an agent still names it. The agent would keep loading and fail on its first message
- * with a profile-not-found error, hours later, to whoever happened to message it.
+ * Refused while an agent still names it, as its own provider or in a fallback: its pack would not load at the next
+ * start, and the agent would be gone with it.
  */
 export async function removeProvider(
   deps: SettingsDeps,
   name: string,
   actor: string,
-  usedBy: () => string[],
-): Promise<SaveResult> {
-  if (!deps.config.providers[name]) return { ok: false, error: `no profile "${name}"` };
+  agents: () => ProfileUser[],
+): Promise<SaveResult & KeyOutcome> {
+  const profile = deps.config.providers[name];
+  if (!profile) return { ok: false, error: `no profile "${name}"` };
 
-  const users = usedBy();
-  if (users.length > 0) {
-    return { ok: false, error: `still used by ${users.join(", ")}` };
-  }
+  const held = namedBy(name, agents());
+  if (held.length > 0) return { ok: false, error: held.join("; ") };
 
   const saved = await editConfigFile(deps, (source) => removeTomlTable(source, `providers.${name}`));
   if (!saved.ok) return saved;
   // Gone from the running config with the file; the client built for it goes too, or a name nobody defines would
   // still answer from the cache.
   deps.providers.forget(name);
+  const key = await dropKey(deps, profile.apiKeySecret);
 
-  log.info("provider profile removed", { name, actor });
-  deps.audit?.record({ action: "provider_removed", actor, details: { profile: name } });
-  return { ok: true, restartRequired: false };
+  log.info("provider profile removed", { name, actor, credentialRemoved: key.credentialRemoved === true });
+  deps.audit?.record({ action: "provider_removed", actor, details: { profile: name, credentialRemoved: key.credentialRemoved === true } });
+  return { ok: true, restartRequired: false, ...key };
 }

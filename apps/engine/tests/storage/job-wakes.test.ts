@@ -53,7 +53,6 @@ describe("the store", () => {
   test("leaves out what is reported elsewhere, still running, or too old to matter", async () => {
     const db = await migrated();
     const wakes = new JobWakeStore(db);
-    insertJob(db, "killed-by-restart", "interrupted", NOW - HOUR); // reportInterrupted says this one
     insertJob(db, "running", "running", null);
     insertJob(db, "yesterday", "failed", NOW - 30 * HOUR);
     insertJob(db, "taken", "failed", NOW - HOUR, NOW - HOUR + 5);
@@ -82,6 +81,7 @@ test("boot wakes the agent for those jobs, within the interrupted jobs' bounds",
     orphanedJobs: [],
     pipeline: { wakeForJob: (completion) => void woken.push(completion as { job: JobRecord; tail: string }), startAgain: () => false },
     wakes: {
+      markWoken: () => {},
       unwoken: (since, limit) => {
         asked.push({ since, limit });
         return ["owed"];
@@ -106,7 +106,7 @@ test("a job the deadline stopped keeps that reason — the row says only `killed
     jobs: { reportInterrupted: () => 0, get: (id: string) => records[id], tail: async () => "" } as unknown as JobStore,
     orphanedJobs: [],
     pipeline: { wakeForJob: (completion) => void woken.push(completion), startAgain: () => false },
-    wakes: { unwoken: () => ["timed", "chosen"] },
+    wakes: { unwoken: () => ["timed", "chosen"], markWoken: () => {} },
     audit: { ofActions: <A extends string>() => [{ id: "audit_1", action: "job_deadline" as A, details: { job: "timed", command: "make", max_ms: 7_200_000 }, timestamp: NOW }] },
     now: NOW,
   });

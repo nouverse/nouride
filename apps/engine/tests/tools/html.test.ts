@@ -225,6 +225,11 @@ describe("the markup real pages actually ship", () => {
     expect(md).toContain("- Three");
   });
 
+  test("a tag or an entity with a name every object has by itself is read as one it does not know", () => {
+    expect(htmlToMarkdown("<body><div><constructor><p>Inside</p></constructor><p>After &constructor; it</p></div></body>")).toContain("Inside");
+    expect(decodeEntities("&constructor; &valueOf; &amp;")).toBe("&constructor; &valueOf; &");
+  });
+
   test("a stray close tag does not reparent the page", () => {
     // Extremely common, and the reason an unmatched `</div>` pops to a matching open or not at all.
     const md = htmlToMarkdown("<body><div><p>Before</p></div></div></section><p>After</p></body>");
@@ -267,6 +272,11 @@ describe("entities", () => {
   test("something that is not an entity is left alone", () => {
     // A query string full of `&` is not markup, and mangling it would corrupt a URL the agent needs.
     expect(decodeEntities("?a=1&b=2&notanentity;")).toBe("?a=1&b=2&notanentity;");
+  });
+
+  test("a link's parameter that is called as a sign is stays one, written with a bare `&` as most pages do", () => {
+    expect(htmlToMarkdown('<p><a href="https://example.com/p?id=1&copy=2&reg=eu&lt=3&times=4">the page</a></p>')).toContain("https://example.com/p?id=1&copy=2&reg=eu&lt=3&times=4");
+    expect(decodeEntities("&copy 2024, 3 &times 4, &copy;=&#169=")).toBe("© 2024, 3 × 4, ©=©=");
   });
 
   test("an out-of-range code point is left as written rather than replaced", () => {

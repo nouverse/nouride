@@ -99,6 +99,15 @@ describe("what a message becomes", () => {
     });
   });
 
+  test("a reply in a group without topics stays in the group's chat; a message in a topic is the topic's", async () => {
+    const { inner, envelopes } = await started();
+    const chat = { id: -1005, type: "supergroup", title: "Home" };
+    await deliver(inner.bot!, { text: "yes", chat, message_thread_id: 10, reply_to_message: { message_id: 10, date: 0, chat, text: "dinner?" } });
+    await deliver(inner.bot!, { text: "lamp", chat, message_thread_id: 45, is_topic_message: true });
+
+    expect(envelopes.map((envelope) => envelope.chatId)).toEqual(["-1005", "-1005:45"]);
+  });
+
   test("a channel post with no sender is the chat's, said as unknown", async () => {
     const { inner, envelopes } = await started();
     await deliver(inner.bot!, { text: "news", chat: { id: -1009, type: "channel" }, from: undefined });
@@ -247,6 +256,61 @@ describe("connecting", () => {
     await gateway.start();
     await inner.alive();
     expect(getMe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a start given up before Telegram answered", () => {
+  /** Each `init` waits to be answered; `polls` holds the bots that went on to poll. */
+  function slowStarts() {
+    const answers: (() => void)[] = [];
+    const polls: Bot[] = [];
+    const init = spyOn(Bot.prototype, "init").mockImplementation(function (this: Bot) {
+      return new Promise<void>((done) =>
+        answers.push(() => {
+          this.botInfo = ME;
+          done();
+        }),
+      );
+    });
+    const start = spyOn(Bot.prototype, "start").mockImplementation(function (this: Bot) {
+      polls.push(this);
+      return new Promise<void>(() => {});
+    });
+    const stop = spyOn(Bot.prototype, "stop").mockImplementation(async () => {});
+    restores.push(() => (init.mockRestore(), start.mockRestore(), stop.mockRestore()));
+    const gateway = new TelegramGateway({ id: "telegram:main", platform: "telegram", token: "1:a", mode: "polling" });
+    restores.push(() => void gateway.stop());
+    return { gateway, answers, polls };
+  }
+
+  test("a connection stopped while Telegram had not answered polls nothing when it does", async () => {
+    const { gateway, answers, polls } = slowStarts();
+    const starting = gateway.start();
+    await eventually(() => answers.length === 1, 4_000, "getMe to be asked");
+    await gateway.stop();
+
+    answers[0]!();
+    await starting;
+
+    expect(polls).toHaveLength(0);
+    expect(gateway.status).toBe("disconnected");
+  });
+
+  test("a restarted one polls with its own bot only, however late the old start is answered", async () => {
+    const { gateway, answers, polls } = slowStarts();
+    const first = gateway.start();
+    await eventually(() => answers.length === 1, 4_000, "getMe to be asked");
+    await gateway.stop();
+    const second = gateway.start();
+    await eventually(() => answers.length === 2, 4_000, "getMe to be asked again");
+
+    answers[1]!();
+    await second;
+    answers[0]!();
+    await first;
+
+    expect(polls).toHaveLength(1);
+    expect((gateway as unknown as Inner).bot).toBe(polls[0]);
   });
 });
 

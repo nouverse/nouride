@@ -9,10 +9,11 @@
 import { createLogger } from "@nouride/shared";
 import { VALID_SKILL_NAME, archivePoolSkill, updateExistingSkill, writeNewSkill, type AgentRegistry } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
+import { changedSince, skillTexts } from "./basis.ts";
 import { applyEdits } from "./draft-fields.ts";
 import type { DraftsPort } from "./drafts.store.ts";
 import { installedFields } from "./install.ts";
-import { writeRefusal } from "./pool.ts";
+import { readPool, writeRefusal } from "./pool.ts";
 import type { DraftEdits, SkillDraft } from "./types.ts";
 
 const log = createLogger("reflection");
@@ -32,7 +33,33 @@ export interface DecisionDeps {
 
 export type ApprovalOutcome =
   | { ok: true; draft: SkillDraft; path: string; /** Why the agents could not be loaded again after it, where they could not: nobody has the skill yet. */ notLoaded?: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; /** Set where a page has more to say than that nothing was kept. */ why?: "changed-since" | "being-decided" };
+
+/**
+ * The drafts whose approval is under way. It reads the status, then waits for the disk and a reload before it marks the
+ * row, and a discard or a newer draft in between answered that the draft was gone while the skill was written all the same.
+ */
+const deciding = new Set<string>();
+
+export const beingDecided = (id: string): boolean => deciding.has(id);
+
+/** A waiting draft a newer one may take the place of: none while it is being approved. */
+export const undecided = (draft: SkillDraft | null): SkillDraft | null => (draft && !deciding.has(draft.id) ? draft : null);
+
+export type DiscardOutcome = { ok: true } | { ok: false; error: string; why?: "being-decided" };
+
+const BEING_DECIDED = { ok: false, error: "is being decided right now", why: "being-decided" } as const;
+
+/** One approval or discard of a draft at a time: the second is told so. */
+export async function approveDraft(deps: DecisionDeps, id: string, by: string, edits?: DraftEdits): Promise<ApprovalOutcome> {
+  if (deciding.has(id)) return { ...BEING_DECIDED, error: `the draft ${BEING_DECIDED.error}` };
+  deciding.add(id);
+  try {
+    return await writeDraft(deps, id, by, edits);
+  } finally {
+    deciding.delete(id);
+  }
+}
 
 /**
  * Approve: write the skill into the pool and reload every pack.
@@ -48,7 +75,7 @@ export type ApprovalOutcome =
  * for the skill being there. Only a deny cleared it, and the skill stayed. That the agents were not loaded again is
  * said with the approval (`notLoaded`): the prompts are stale, and somebody has to know to put it right.
  */
-export async function approveDraft(deps: DecisionDeps, id: string, by: string, edits?: DraftEdits): Promise<ApprovalOutcome> {
+async function writeDraft(deps: DecisionDeps, id: string, by: string, edits?: DraftEdits): Promise<ApprovalOutcome> {
   const draft = deps.drafts.get(id);
   if (!draft) return { ok: false, error: `no draft "${id}"` };
   if (draft.status !== "pending") {
@@ -71,6 +98,18 @@ export async function approveDraft(deps: DecisionDeps, id: string, by: string, e
   // A create is checked too: a new skill under a built-in's name would shadow it. See `writeRefusal`.
   const refusal = await writeRefusal(deps.agentsDir, deps.builtinSkillsDir, draft.target ?? fields.name, !draft.target);
   if (refusal) return { ok: false, error: refusal };
+
+  // A body the person sends is one they wrote over the skill as the Skills page shows it now; the draft's own is not.
+  if (draft.basedOn && edits?.body === undefined) {
+    const changed = changedSince(draft.basedOn, await skillTexts(await readPool(deps.agentsDir, deps.builtinSkillsDir)));
+    if (changed) {
+      return {
+        ok: false,
+        error: `"${changed}" was changed after this draft was made, and approving it would take those changes out. Open the draft on the Skills page, which shows them: edit it there and approve, or discard it.`,
+        why: "changed-since",
+      };
+    }
+  }
 
   const today = new Date(deps.now()).toISOString().slice(0, 10);
   const document = {
@@ -156,9 +195,10 @@ export async function approveDraft(deps: DecisionDeps, id: string, by: string, e
 }
 
 /** Discard: the row goes, transcript and all. */
-export function denyDraft(deps: Pick<DecisionDeps, "drafts" | "audit" | "cards">, id: string, by: string): boolean {
+export function denyDraft(deps: Pick<DecisionDeps, "drafts" | "audit" | "cards">, id: string, by: string): DiscardOutcome {
+  if (deciding.has(id)) return BEING_DECIDED;
   const draft = deps.drafts.get(id);
-  if (!draft || draft.status !== "pending") return false;
+  if (!draft || draft.status !== "pending") return { ok: false, error: "was already decided" };
 
   deps.drafts.deny(id);
   deps.cards?.decided(draft, "denied");
@@ -169,5 +209,5 @@ export function denyDraft(deps: Pick<DecisionDeps, "drafts" | "audit" | "cards">
     details: { draft: id, skill: draft.name },
   });
   log.info("skill draft discarded", { draft: id, skill: draft.name, actor: by });
-  return true;
+  return { ok: true };
 }

@@ -30,6 +30,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { applianceApi as api } from "@/commons/lib/api.appliance";
+import { ApiError } from "@/commons/lib/api.client";
 import type { BoxState } from "@nouride/wire";
 import { editionLabel } from "@/commons/hooks/use-update";
 import { ago } from "@/commons/lib/format";
@@ -120,6 +121,8 @@ export default function BoxPage() {
   }, [linkOut, refreshNow]);
 
   const state = box.data && typeof box.data.deviceId === "string" ? box.data : null;
+  // A load that failed says nothing about what this machine is: only the 404 of a daemon without the Box's routes does.
+  const notABox = !box.isPending && !state && (!box.error || (box.error instanceof ApiError && box.error.status === 404));
 
   return (
     <div className="space-y-6">
@@ -149,7 +152,10 @@ export default function BoxPage() {
         </div>
       )}
 
-      {!box.isPending && !state && (
+      {!state && !notABox ? <ErrorNote error={box.error} /> : null}
+      <ErrorNote error={refresh.error} />
+
+      {notABox && (
         <Card title="Not a Nouride Box">
           <p className="text-sm text-base-content/65 leading-relaxed">
             This page is for Nouride Boxes (the Pro edition). This Nouride is not a Box, so there is nothing to show.

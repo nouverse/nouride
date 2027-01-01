@@ -311,30 +311,8 @@ describe("Web Search", () => {
   });
 });
 
-/**
- * Integrations: Nouride used from other tools. Its own page, so what the MCP server offers is not
- * read as part of memory, and a name that says the direction, so it is not read as an agent's own
- * MCP servers either.
- */
-describe("Integrations", () => {
-  test("the server's switch and address, tokens with their scopes, a token form with scopes, and the client snippets", async () => {
-    const html = await renderPage("/integrations");
-    expect(errors.filter((line) => /Error|error boundary|Cannot read/.test(line))).toEqual([]);
-    expect(html).toContain("Let other apps connect");
-    expect(html).toContain("/mcp");
-    expect(html).toContain("zed");
-    expect(html).toContain(">memory<");
-    expect(html).toContain(">personas<");
-    expect(html).toContain("Read who the agents are");
-    expect(html).toContain("Save conversations");
-    expect(html).toContain("memory_save_conversation");
-    // The first client's snippet, with this origin's endpoint and a placeholder until a token is made.
-    expect(html).toContain("claude mcp add --transport http nouride");
-    expect(html).toContain("Bearer &lt;token&gt;");
-    expect(html).toContain("search my Nouride memory (the memory tool)");
-    expect(html).toContain("Add to AGENTS.md");
-  });
-
+/** An outside service an agent here uses, and an outside app that uses the agents here, are two pages that name each other's way. */
+describe("an agent's connectors and connected apps", () => {
   test("an agent's own connectors are its Connectors tab, and point the other way", async () => {
     answer({
       "/status": {
@@ -347,12 +325,12 @@ describe("Integrations", () => {
     });
     const html = await renderPage("/agents/nouva/mcp");
     expect(html).toContain("Manage connectors");
-    expect(html).toContain("For other apps using Nouride, see Integrations.");
+    expect(html).toContain("For other apps using Nouride, see Connected apps.");
   });
 });
 
 describe("the MCP library (0.7.19)", () => {
-  test("Configure → MCP lists each server once, with a chip per agent saying whether it is on", async () => {
+  test("Connectors lists each server once, with a chip per agent saying whether it is on", async () => {
     const html = await renderPage("/mcp");
     expect(html).toContain("notion");
     expect(html).toContain("github");
@@ -363,7 +341,7 @@ describe("the MCP library (0.7.19)", () => {
     expect(html).not.toContain("mcp-lib-github");
   });
 
-  test("an agent's page has every library server, switched as the agent has it, and sends changes to Configure → MCP", async () => {
+  test("an agent's page has every library server, switched as the agent has it, and sends changes to Connectors", async () => {
     const html = await renderPage("/agents/nouva/mcp");
     expect(html).toContain("1 of 2 on");
     expect(html).toContain("Manage connectors");
@@ -731,7 +709,7 @@ describe("access: kept out, and the way back", () => {
     senderId,
     senderName: `Sender ${senderId}`,
     status,
-    code: null,
+    code: null, told: true,
     chatId: "1",
     requestedAt: 0,
     expiresAt: null,
@@ -1250,7 +1228,7 @@ describe("answering an approval", () => {
   const settle = async () => {
     for (let i = 0; i < 8; i += 1) await sleep(10);
   };
-  const pending = { id: "ap1", agentId: "nouva", chatId: "web:usr_1", tool: "exec", params: { command: "ls" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
+  const pending = { id: "ap1", agentId: "nouva", chatId: "web:usr_1", gateway: "web:dashboard", tool: "exec", params: { command: "ls" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
   const allowOnce = async (host: HTMLElement) => {
     const button = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Allow once")) as HTMLElement | undefined;
     if (!button) throw new Error("no Allow once button");
@@ -1615,10 +1593,6 @@ describe("the chat's work notes", () => {
 
   test("a plan rewritten mid-turn is read again then, not when the turn ends", async () => {
     const live = WIRE["/sessions/ses_1/live"] as { turn: { steps: Record<string, unknown>[] } };
-    overrides["/sessions/ses_1/live"] = {
-      status: 200,
-      body: { ...live, turn: { ...live.turn, steps: [...live.turn.steps, { seq: 5, at: 0, kind: "tool_done", text: "plan step 3 of 4", callId: "c5", name: "notes", ms: 0 }], cursor: 5 } },
-    };
     let reads = 0;
     const spy = globalThis.fetch;
     globalThis.fetch = ((input: unknown, init?: RequestInit) => {
@@ -1627,12 +1601,17 @@ describe("the chat's work notes", () => {
     }) as typeof fetch;
     try {
       await renderPage("/chat/ses_1", async () => {
-        await eventually(() => reads >= 2, 3_000, "the notes read again");
+        await eventually(() => reads === 1, 3_000, "the notes read with the page");
+        // A later poll brings the step that rewrote them, and the turn goes on.
+        const wrote = { seq: 5, at: 0, kind: "tool_done", text: "plan step 3 of 4", callId: "c5", name: "notes", ms: 0 };
+        overrides["/sessions/ses_1/live"] = { status: 200, body: { ...live, turn: { ...live.turn, steps: [...live.turn.steps, wrote], cursor: 5 } } };
+        await eventually(() => reads === 2, 3_000, "the notes read again");
       });
     } finally {
       globalThis.fetch = spy;
     }
-    expect(reads).toBeGreaterThanOrEqual(2);
+    // Once for that step: the polls after it bring nothing new of the notes.
+    expect(reads).toBe(2);
   });
 });
 

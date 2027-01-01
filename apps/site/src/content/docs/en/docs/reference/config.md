@@ -412,8 +412,9 @@ provider = ""
 model = ""
 dimensions = 512
 
-[mcp_server]                        # Nouride as an MCP server at /mcp
-enabled = false
+[mcp_server]                        # Nouride for other AI apps, at /mcp: the Connected apps page
+enabled = false                     # "Let connected apps in"
+max_wait_seconds = 90               # the longest one call waits for an agent's answer; the work goes on after it
 
 [rollover]
 mode = "none"                       # none | daily | idle
@@ -444,7 +445,8 @@ morning_to = "telegram:5550001111"         # where it goes, one of their ids; ab
 
 None by default. A key is lowercase letters and digits, words joined by `-`. An account is `platform:account`
 whichever bot it writes to, and one written with the connection it came in on (`telegram:nouva:814` is
-`telegram:814`) is refused. `morning` is a time of day, `HH:MM`, and `morning_to` one of their telegram, discord
+`telegram:814`) is refused. A WhatsApp account can be the phone number with its country code,
+`whatsapp:+62 812 3456 7890`. `morning` is a time of day, `HH:MM`, and `morning_to` one of their telegram, discord
 or whatsapp `ids`. A file that does not load (not TOML, an account another person's file already holds, a bad
 time) is named in the log and that person left out; the daemon starts. The People page, the CLI and the agents
 write these files, each keeping its last versions as `<key>.toml.bak.N`, and a file edited by hand is what the
@@ -648,7 +650,7 @@ has a control for behind **Advanced**. Each works exactly as it always did when 
 | `[daemon] log_pretty` | `false` | Human-readable log lines instead of one JSON object per line. For development. |
 | `[agents] mention_max_hops` | `5` | Agent-to-agent handovers by @mention before the chain stops; a person speaking resets it. Also on the dashboard's Agent Settings, under Advanced. |
 | `[agents] job_wake_max_chain` | `100` | Times a finished background job may wake its agent with nobody having spoken. `0` lifts the ceiling. |
-| `[security] tool_max_output_bytes` | `104857600` | Most of one command's output kept on disk (100 MB). The model sees an excerpt either way. |
+| `[security] tool_max_output_bytes` | `104857600` | Most of one command's output kept on disk (100 MB). The model sees an excerpt either way. From 0.8.74 a background job's log keeps this much from the start, and then only its last lines. |
 | `[security] credentials_dir` | `""` | Where file-shaped credentials live; empty is `<data_dir>/credentials`, created `0700`. No file tool reaches it, only a command through `$NOURIDE_CREDENTIALS_DIR`, and the daemon refuses to start if it lands inside a readable root. |
 | `[security.access] code_ttl_ms` | `900000` | How long a pairing code stays usable. |
 | `[security.access] notify_cooldown_ms` | `300000` | Gap between "I don't know you" replies to the same sender. |
@@ -660,7 +662,7 @@ has a control for behind **Advanced**. Each works exactly as it always did when 
 | `[media] max_audio_bytes` | `20971520` | Clips larger than this, after any transcode, are reported rather than sent. |
 | `[control] enabled` | `true` | Serve the token-guarded control API the CLI talks to. |
 | `[control] chat` | `true` | Register the in-process gateway `nouride chat` delivers through. |
-| `[llm.streaming] enabled` | `true` | Stream replies from the provider rather than waiting for the whole message. |
+| `[llm.streaming] enabled` | `true` | Stream replies from the provider rather than waiting for the whole message. Off, one answer may take 10 minutes, and an answer that takes longer is not asked for again. |
 | `[llm.streaming] typing_indicator` | `true` | Show the platform's typing indicator while a turn runs. |
 | `[llm.streaming] progress_in_chat` | `true` | One live line in the chat naming the tool running now, and the agent's opening line sent at once. |
 | `[llm.context] max_context_ratio` | `0.8` | Share of the model's window the conversation may fill. |

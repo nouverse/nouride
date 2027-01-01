@@ -19,6 +19,7 @@ import { MIGRATIONS } from "@/db/migrations.ts";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
+import { carryingOnOwed, providerResumesOwed } from "@/modules/pipeline/provider-resume.ts";
 import { ASK_WITHIN_MS, continuePresses } from "@/modules/pipeline/resume-ask.ts";
 import { carryingOnSentence, closeTurn, interruptionReport, resumeQuestion, retrySentence, sayContinueSentence } from "@/modules/turns/close.ts";
 import { cutAsksSentence } from "@/modules/turns/cut-calls.ts";
@@ -94,7 +95,7 @@ function aged(bench: Bench, turnId: string, ms: number): void {
 let timeline: { chatId: string; text: string }[] = [];
 
 /** The next process over the same install, booted as `index.ts` boots one. Its gateway carries buttons unless told not to. */
-async function restart(previous: Bench, options: { answers?: string[]; buttons?: boolean; gateways?: FakeGateway[]; turns?: Parameters<typeof scriptedOpenAI>[0]; duringTool?: (bench: Bench) => void } = {}): Promise<Bench> {
+async function restart(previous: Bench, options: { answers?: string[]; buttons?: boolean; workFrom?: number; gateways?: FakeGateway[]; turns?: Parameters<typeof scriptedOpenAI>[0]; duringTool?: (bench: Bench) => void } = {}): Promise<Bench> {
   previous.pipeline.pause();
   timeline = [];
   const gateway = new FakeGateway(BOT);
@@ -107,13 +108,14 @@ async function restart(previous: Bench, options: { answers?: string[]; buttons?:
   });
   // Before anything listens: what the last process left unfinished is closed (`boot/stores.ts`).
   const log = new RoomMessageStore(next.db);
-  const recovered = recoverTurns({ ...next.durable, sessions: next.sessions, turns: next.turns, isRoom: (gatewayId, chatId) => log.isRoom(gatewayId, chatId), maxTurns: 200 });
+  const recovered = recoverTurns({ ...next.durable, sessions: next.sessions, turns: next.turns, isRoom: (gatewayId, chatId) => log.isRoom(gatewayId, chatId), maxTurns: 200, ...(options.workFrom ? { workFrom: options.workFrom } : {}) });
   next.pipeline.setTools(options.duringTool ? probing(() => options.duringTool!(next)) : new Map());
   next.pipeline.attach();
   routePresses(next.gateways.values(), [continuePresses({ turns: next.turns, resume: (turn, why) => next.pipeline.resumeTurn(turn, why), isAdmin: () => false })]);
   await resumeAfterBoot({
     recovered, orphaned: [], stores: next.durable, startedAt: Date.now(), pipeline: next.pipeline, turns: next.turns,
     notifier: new Notifier({ gateways: next.gateways }), chatEvents: { record: (event) => (timeline.push({ chatId: event.chatId, text: event.text }), null) },
+    ...(options.workFrom ? { workFrom: options.workFrom } : {}),
   });
   await next.pipeline.idle();
   // The gateway the bench made is the one the test reads, whichever list it went in by.
@@ -258,6 +260,44 @@ describe("a turn the shutdown stopped, at the next boot", () => {
 
     const third = await restart(second);
     expect(said(third)).toEqual([`I was cut off 1 hour ago while working on "deploy the site". ${QUESTION}`]);
+  });
+});
+
+describe("brought to another machine by an import, moments after it was cut off", () => {
+  test("a turn stopped there and one lost there are asked about, and neither is taken up", async () => {
+    const stopped = await stoppedMidWork();
+    const first = await restart(stopped.bench, { workFrom: Date.now() + 1 });
+    expect(said(first)).toEqual([`I was cut off 1 minute ago while working on "deploy the site". ${QUESTION}`]);
+    expect([first.requests, resumptions(first)]).toEqual([[], []]);
+
+    const bench = await install();
+    const turnId = lostInCrash(bench, 2 * MINUTE);
+    const next = await restart(bench, { workFrom: Date.now() - MINUTE });
+    expect(said(next)).toHaveLength(1);
+    expect(said(next)[0]).toStartWith('⚠️ I was cut off 2 minutes ago while working on "deploy the site".');
+    expect(said(next)[0]).toEndWith(QUESTION);
+    expect([next.requests, resumptions(next)]).toEqual([[], []]);
+    expect(askedAt(next, turnId)).toBeGreaterThan(0);
+    // Not at a later start either, once this install is on its own.
+    expect(said(await restart(next))).toEqual([]);
+  });
+
+  test("a message nobody had answered yet is not answered here as well, and a turn that was to go on there does not go on", async () => {
+    const bench = await install();
+    const sent = envelope({ id: "m9", gatewayId: BOT, chatId: CHAT, senderId: CHAT, text: "transfer the rent", timestamp: Date.now() - MINUTE });
+    bench.durable.inbox.receive(sent, Date.now() - MINUTE);
+    const ended = (prompt: string, end: Partial<Parameters<Bench["turns"]["finish"]>[1]>) =>
+      bench.turns.finish(bench.turns.begin({ sessionId: `ses_nouva:${BOT}:${CHAT}`, agentId: "nouva", gatewayId: BOT, chatId: CHAT, prompt, senderId: CHAT }), { status: "failed", reply: "I will get back to this.", error: "503", ...end });
+    ended("book the room", { retryPromised: true });
+    ended("pay the bill", { retryPromised: true, retryAt: Date.now() + HOUR });
+    ended("call the shop", { retryPromised: "now" });
+    const owed = (workFrom?: number) => [providerResumesOwed(bench.turns, Date.now(), workFrom).length, carryingOnOwed(bench.turns, Date.now(), workFrom).length];
+    expect([owed(), owed(Date.now() + 1)]).toEqual([[2, 1], [0, 0]]);
+
+    const next = await restart(bench, { workFrom: Date.now() + 1 });
+    expect(next.requests).toEqual([]);
+    // Closed as one that came too late, which its chat is told (`inbox-desk.ts`): not left for the next start either.
+    expect(next.db.prepare("SELECT status, reason FROM inbox WHERE id LIKE '%:m9'").get()).toEqual({ status: "unanswered", reason: "stale" });
   });
 });
 

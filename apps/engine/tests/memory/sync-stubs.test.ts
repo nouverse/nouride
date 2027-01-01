@@ -5,10 +5,12 @@
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { utimesSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { relative } from "node:path";
 import { readTextFileIfExists, writeTextFile } from "@nouride/runtime";
 import { ensureStubs } from "@/modules/memory/graph.ts";
-import { household, type Household } from "./fixture.ts";
+import { at, GADING_DM, household, type Household } from "./fixture.ts";
 
 let h: Household;
 
@@ -61,4 +63,29 @@ test("a stub a person edited is never written over by the next conversation that
 
   expect(await readTextFileIfExists(h.vault.tag("laptop"))).toBe(stub("notebook"));
   expect(await readTextFileIfExists(h.vault.group("family"))).toContain("The Nasution family.");
+});
+
+test("a file of the vault nobody can read is a problem the sync names, and every other is read: a pipe, or somebody else's", async () => {
+  h.dm(GADING_DM, "nouva", "Nouride bisa di android lawas?", "Bisa, pakai Termux.", at(9, 0, 25));
+  h.dm(GADING_DM, "nouva", "Kalau RAM 2GB?", "Masih bisa.", at(9, 0, 26));
+  h.clock.now = at(23, 0, 26);
+  await h.memory.cutAll();
+  await writeTextFile(h.vault.person("sam"), "# Sam\n\n## Facts\n- Sam likes tea.\n");
+  await writeTextFile(h.vault.tag("phone"), stub("handphone"));
+  const [episode, person, tag] = [h.vault.episode("2026-09-25-0900-nouva"), h.vault.person("gading"), h.vault.tag("laptop")];
+  for (const path of [episode, person, tag]) rmSync(path, { force: true });
+  spawnSync("mkfifo", [episode, person, tag]);
+  const read = async () => (await h.memory.reindex()).problems;
+  const inVault = (path: string) => relative(h.vault.root, path);
+  expect(await read()).toEqual([episode, person].map((path) => ({ file: inVault(path), problem: `it cannot be read: ${path} is a pipe and no file, so it is not read` })));
+  expect(aliases()).toEqual([{ alias: "handphone", tag: "phone" }]);
+  expect(h.db.prepare<{ id: string }>("SELECT id FROM memory_episodes").all().map((row) => row.id)).toEqual(["2026-09-26-0900-nouva"]);
+  expect(h.db.prepare<{ subject: string }>("SELECT DISTINCT subject FROM memory_facts").all().map((row) => row.subject)).toEqual(["sam"]);
+  if (process.getuid?.() === 0) return;
+  for (const path of [episode, person]) {
+    rmSync(path);
+    writeFileSync(path, "---\n");
+    chmodSync(path, 0);
+  }
+  expect((await read()).map((one) => [one.file, one.problem.includes("permission denied")])).toEqual([episode, person].map((path) => [inVault(path), true]));
 });

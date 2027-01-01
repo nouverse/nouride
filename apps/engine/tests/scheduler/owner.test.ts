@@ -96,7 +96,7 @@ describe("a job's owner", () => {
   test("a change another person turns on leaves the job its owner's; it runs as whoever said yes", () => {
     const rinas = store.create(input({ owner: "web:u2", createdBy: "rina" }));
     const change = store.create(
-      input({ name: "morning, later", createdBy: "agent:nouva", proposal: proposalFor("nouva", { gatewayId: "telegram:nouva", chatId: "814", senderId: "814" }, 1, rinas.id) }),
+      input({ name: "morning, later", createdBy: "agent:nouva", proposal: proposalFor("nouva", { gatewayId: "telegram:nouva", chatId: "814", senderId: "814" }, 1, { replaces: rinas.id }) }),
     );
     const turned = turnOnProposal(store, change.id, { actor: "Gading", as: "814", owner: "telegram:814" });
     expect("job" in turned && turned.job.id).toBe(rinas.id);

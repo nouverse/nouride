@@ -146,11 +146,11 @@ describe("nouride mcp", () => {
   test("a server that failed for another reason says the server's answer under its agent, and no login (issue #43)", async () => {
     const { client } = recording(
       [{ name: "crm", transport: "streamable-http", url: "https://crm.example/mcp", needsLogin: false, envSecrets: [], agents: [{ id: "nouva", on: true, own: false }] }],
-      [{ agentId: "nouva", server: "crm", connected: false, tools: 0, schemaBytes: 0, error: 'HTTP 401 (the server rejected the credential): {"error":"sender_required"}' }],
+      [{ agentId: "nouva", server: "crm", connected: false, tools: 0, schemaBytes: 0, error: "HTTP 401 (the server rejected the credential): sender_required" }],
     );
     await mcp(client, []);
     const lines = printed.join("\n");
-    expect(lines).toContain('HTTP 401 (the server rejected the credential): {"error":"sender_required"}');
+    expect(lines).toContain("HTTP 401 (the server rejected the credential): sender_required");
     expect(lines).not.toContain("needs login");
     expect(lines).not.toContain("mcp login");
   });

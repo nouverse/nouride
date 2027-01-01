@@ -16,9 +16,10 @@
  * Unbounded output here does not error — it silently fills the context window, which is worse.
  */
 
-import { basename, closeBeneath, dirname, globFiles, join, openBeneath, readBeneath, relative, resolveWithin, statFile } from "@nouride/runtime";
+import { basename, closeBeneath, dirname, globFiles, join, leavesFolder, openBeneath, readBeneath, relative, resolveWithin, statFile, turnsFor, type GlobFound } from "@nouride/runtime";
 import { createLogger, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { expandAgentHome, rootsFor } from "@/modules/tools/builtins/files.ts";
+import { linePattern } from "@/modules/tools/builtins/line-pattern.ts";
 import { credentialKind, maskCredentials } from "@/modules/tools/credential-files.ts";
 import { hostReadRoots } from "@/modules/toolchain/facts.ts";
 
@@ -49,6 +50,39 @@ const MAX_GREP_FILE_BYTES = 512 * 1024;
 const MAX_NAMED_FILE_BYTES = 32 * 1024 * 1024;
 /** Cap on files opened in one `grep`, so a broad pattern cannot turn into a filesystem scan. */
 const MAX_GREP_FILES = 2000;
+/** Lines looked at before it is asked whether anything else is waiting, which costs more than looking at one. */
+const LINES_A_TURN = 500;
+/** Shown of one line: the file and the line's number are the useful part, and a long one would crowd out the others. */
+const LINE_SHOWN = 200;
+/** Of that, what stands before the match: enough to read what it is part of. */
+const BEFORE_MATCH = 60;
+/** Folders named of those a search could not look into. */
+const CLOSED_NAMED = 3;
+
+/** A line as it is shown. Of a long one, the part around `at`: a page of data in one line has its match far from its start. */
+function shown(line: string, at = 0): string {
+  if (line.length <= LINE_SHOWN) return line;
+  const from = Math.max(0, Math.min(at - BEFORE_MATCH, line.length - LINE_SHOWN));
+  const to = from + LINE_SHOWN;
+  return `${from > 0 ? "…" : ""}${line.slice(from, to)}${to < line.length ? "…" : ""}`;
+}
+
+/** The folders a walk could not look into, by name, as both tools say it: a few, and how many more. */
+function closedTo(folders: readonly string[]): string[] {
+  if (folders.length === 0) return [];
+  const named = folders.slice(0, CLOSED_NAMED).map((folder) => `\`${folder}\``).join(", ");
+  const more = folders.length > CLOSED_NAMED ? ` and ${folders.length - CLOSED_NAMED} more` : "";
+  return [`[${named}${more} may not be read: what is in ${folders.length === 1 ? "it" : "them"} is missing here]`];
+}
+
+/** What `grep` did not look at, one line each. Without them "No matches" reads as "it is not there". */
+function notSearched(walkCut: boolean, unread: readonly string[], large: number): string[] {
+  return [
+    ...(walkCut ? [`[looked at the first ${MAX_GREP_FILES} files only: narrow with \`path\` or \`glob\` to search the rest]`] : []),
+    ...(large > 0 ? [`[passed over ${large} file(s) larger than ${MAX_GREP_FILE_BYTES / 1024}KB: name one as \`path\` to search it]`] : []),
+    ...closedTo(unread),
+  ];
+}
 
 function fail(message: string): ToolResult {
   return { content: message, isError: true };
@@ -99,13 +133,22 @@ export const globTool: Tool = {
       return fail("`pattern` must be a non-empty glob, e.g. '**/*.ts'.");
     }
 
-    // A pattern is not a path, so it never goes through `resolveWithin` — but `path` does, and that is
-    // the one an agent could aim outside the workspace.
-    const roots = searchRoots(args.path, ctx);
+    // A pattern is not a path, so it never goes through `resolveWithin` — but `path` does, and so does the folder a
+    // pattern from the disk's root begins with.
+    const place = placeOf("pattern", args.pattern, args.path, ctx);
+    if ("error" in place) return fail(place.error);
+    const { pattern } = place;
+    const roots = searchRoots(place.path, ctx);
     if ("error" in roots) return fail(roots.error);
+    if (place.path !== undefined && statFile(roots.paths[0]!)?.isDirectory === false) return fail(`\`${String(place.path)}\` is a file: \`path\` is the folder to search.`);
 
     const found: string[] = [];
     let truncated = false;
+    const unread: string[] = [];
+    // A link named in the pattern is followed by the matcher, to anywhere: what stands behind one is listed only where
+    // it is a folder the agent may use too.
+    const may = rootsOf(ctx);
+    const usable = (root: string, matches: readonly string[]) => matches.map((match) => displayPath(root, match)).filter((at) => may.some((folder) => within(folder, at)));
 
     for (const root of roots.paths) {
       const remaining = MAX_GLOB_RESULTS - found.length;
@@ -113,16 +156,18 @@ export const globTool: Tool = {
         truncated = true;
         break;
       }
-      const result = await globFiles(args.pattern, root, remaining);
-      found.push(...result.paths.map((match) => displayPath(root, match)));
+      const result = await globFiles(pattern, root, remaining);
+      found.push(...usable(root, result.paths));
       if (result.truncated) truncated = true;
+      unread.push(...usable(root, result.unread ?? []));
     }
+    const missed = closedTo(unread);
 
     if (found.length === 0) {
       // Naming where it looked turns a dead end into a next step: the usual cause is a pattern
       // anchored at the wrong level, and the agent can see that from the roots.
       return {
-        content: `No files matched \`${args.pattern}\`. Searched: ${roots.paths.join(", ")}.`,
+        content: [`No files matched \`${args.pattern}\`. Searched: ${roots.paths.join(", ")}.`, ...missed].join("\n"),
         isError: false,
       };
     }
@@ -133,6 +178,7 @@ export const globTool: Tool = {
         `${found.length}${truncated ? "+" : ""} file(s) matching \`${args.pattern}\`:`,
         ...found,
         ...(truncated ? [`[stopped at ${MAX_GLOB_RESULTS}: narrow the pattern to see the rest]`] : []),
+        ...missed,
       ].join("\n"),
       isError: false,
       metadata: { count: found.length, truncated },
@@ -196,23 +242,23 @@ export const grepTool: Tool = {
       return fail(`${wanted.length} patterns, and the limit is ${MAX_GREP_PATTERNS} per call.`);
     }
 
-    const flags = args.case_sensitive === true ? "" : "i";
-    const regexes: { source: string; regex: RegExp }[] = [];
+    const patterns: { source: string; find: ReturnType<typeof linePattern> }[] = [];
     for (const source of wanted) {
       try {
-        regexes.push({ source, regex: new RegExp(source, flags) });
+        patterns.push({ source, find: linePattern(source, args.case_sensitive !== true) });
       } catch (err) {
         // Returned as a result, not thrown: the model wrote the pattern and can fix it, and the error
         // from the engine says exactly what is wrong with it. Named, because with several patterns
         // "one of them is invalid" is not enough to fix it.
-        return fail(`\`${source}\` is not a valid regular expression: ${String(err)}`);
+        return fail(err instanceof SyntaxError ? `\`${source}\` is not a valid regular expression: ${String(err)}` : `\`${source}\` cannot be searched for: ${(err as Error).message}.`);
       }
     }
 
-    const roots = searchRoots(args.path, ctx);
+    const place = placeOf("glob", typeof args.glob === "string" && args.glob.trim() ? args.glob : "**/*", args.path, ctx);
+    if ("error" in place) return fail(place.error);
+    const { pattern: filePattern, path } = place;
+    const roots = searchRoots(path, ctx);
     if ("error" in roots) return fail(roots.error);
-
-    const filePattern = typeof args.glob === "string" && args.glob.trim() ? args.glob : "**/*";
     // Capped rather than refused: a model that asks for 500 lines of context wants the file, and
     // handing it back through a match list is the expensive way to read one.
     const context =
@@ -224,17 +270,25 @@ export const grepTool: Tool = {
     const found = new Set<string>();
     let filesScanned = 0;
     let truncated = false;
+    let walkCut = false;
+    const unread: string[] = [];
+    let large = 0;
+    /** Everything else's turn, between files and within a long one: a search is work without a pause otherwise. */
+    const turn = turnsFor();
 
     /**
      * A file named by its path is searched itself. `path` was a directory to search under and nothing else: given a
      * file, the listing under it was empty and the answer was "No matches in 0 file(s)", a search that reads as
      * having found nothing. And one that is not there is said as that, for the same reason.
      */
-    const named = args.path === undefined ? undefined : namedFile(roots.paths[0]!, String(args.path), ctx);
+    const named = path === undefined ? undefined : namedFile(roots.paths[0]!, String(path), ctx);
     if (named && "error" in named) return fail(named.error);
 
     for (const root of named ? [named.dir] : roots.paths) {
-      const { paths } = named ? { paths: [named.name] } : await globFiles(filePattern, root, MAX_GREP_FILES);
+      const walk: GlobFound = named ? { paths: [named.name], truncated: false } : await globFiles(filePattern, root, MAX_GREP_FILES);
+      const { paths } = walk;
+      if (walk.truncated) walkCut = true;
+      unread.push(...(walk.unread ?? []).map((folder) => displayPath(root, folder)));
 
       for (const relativePath of paths) {
         if (matches.length >= MAX_GREP_MATCHES) {
@@ -255,7 +309,11 @@ export const grepTool: Tool = {
           try {
             // Skipped rather than truncated: a match at byte 900,000 of a minified bundle is not something anyone asked
             // for, and reading it costs the whole file. Not the file `path` names: that one was asked for.
-            if (opened.isDirectory || opened.size > (named ? MAX_NAMED_FILE_BYTES : MAX_GREP_FILE_BYTES)) continue;
+            if (opened.isDirectory) continue;
+            if (opened.size > (named ? MAX_NAMED_FILE_BYTES : MAX_GREP_FILE_BYTES)) {
+              large += 1;
+              continue;
+            }
             // Searched as `read` would show them, decided on the file as opened: Nouride's own secrets not at all,
             // other credential files with their values hidden, so a pattern cannot find a secret guessed a
             // character at a time.
@@ -273,6 +331,8 @@ export const grepTool: Tool = {
 
         const lines = text.split("\n");
         for (let i = 0; i < lines.length; i++) {
+          if (i % LINES_A_TURN === 0) await turn();
+          if (ctx.signal.aborted) return fail("Stopped before the search was over.");
           if (matches.length >= MAX_GREP_MATCHES) {
             truncated = true;
             break;
@@ -280,16 +340,23 @@ export const grepTool: Tool = {
           const line = lines[i] ?? "";
           // The first pattern that matches labels the line. A line matching two of them is one line,
           // and reporting it twice would spend the shared match budget on a duplicate.
-          const hit = regexes.find((candidate) => candidate.regex.test(line));
+          let hit: { source: string; at: number } | undefined;
+          for (const { source, find } of patterns) {
+            const place = find(line, turn);
+            const at = typeof place === "number" ? place : await place;
+            if (at >= 0) {
+              hit = { source, at };
+              break;
+            }
+          }
           if (!hit) continue;
           found.add(hit.source);
 
           const where = relative(root, absolute);
-          const label = regexes.length > 1 ? `[${hit.source}] ` : "";
+          const label = patterns.length > 1 ? `[${hit.source}] ` : "";
           if (context === 0) {
-            // Long lines are clipped per line rather than dropped: the file and line number are the
-            // useful part, and a 4,000-character match would crowd out every other result.
-            matches.push(`${label}${where}:${i + 1}: ${line.trim().slice(0, 200)}`);
+            const indent = line.length - line.trimStart().length;
+            matches.push(`${label}${where}:${i + 1}: ${shown(line.trim(), hit.at - indent)}`);
             continue;
           }
 
@@ -301,7 +368,7 @@ export const grepTool: Tool = {
           const block: string[] = [`${label}${where}:${i + 1}:`];
           for (let n = from; n <= to; n += 1) {
             const mark = n === i ? ">" : " ";
-            block.push(`  ${mark} ${n + 1} | ${(lines[n] ?? "").slice(0, 200)}`);
+            block.push(`  ${mark} ${n + 1} | ${shown(lines[n] ?? "", n === i ? hit.at : 0)}`);
           }
           matches.push(block.join("\n"));
         }
@@ -310,9 +377,10 @@ export const grepTool: Tool = {
 
     const quoted = wanted.map((source) => `\`${source}\``).join(", ");
 
+    const skipped = notSearched(walkCut, unread, large);
     if (matches.length === 0) {
       return {
-        content: `No matches for ${quoted} in ${filesScanned} file(s) under ${roots.paths.join(", ")}.`,
+        content: [`No matches for ${quoted} in ${filesScanned} file(s) under ${roots.paths.join(", ")}.`, ...skipped].join("\n"),
         isError: false,
       };
     }
@@ -337,6 +405,7 @@ export const grepTool: Tool = {
         ...(truncated
           ? [`[stopped at ${MAX_GREP_MATCHES} matches: narrow the pattern or pass a glob]`]
           : []),
+        ...skipped,
       ].join("\n"),
       isError: false,
       metadata: {
@@ -362,6 +431,22 @@ function namedFile(resolved: string, requested: string, ctx: ToolContext): { dir
     return { error: `\`${requested}\` is ${Math.round(stat.size / (1024 * 1024))}MB, more than \`grep\` reads for a search. Search it with a command: \`grep -n '<pattern>' ${resolved}\`.` };
   }
   return { dir: dirname(resolved), name: basename(resolved) };
+}
+
+/**
+ * Where a pattern is searched, and what is left of it to match there. One from the disk's root, or the agent's home,
+ * begins with the folder to search, which is held to the folders `path` is. One that climbs out with `..` is refused:
+ * the matcher followed it, and an agent was given the names in folders it may not open, another agent's among them.
+ */
+function placeOf(param: string, given: string, folder: unknown, ctx: ToolContext): { pattern: string; path: unknown } | { error: string } {
+  const pattern = expandAgentHome(ctx, given);
+  // An empty `path` names no folder: read as one, it was the first folder alone.
+  const path = typeof folder === "string" && folder.trim() === "" ? undefined : folder;
+  if (!leavesFolder(pattern)) return { pattern, path };
+  const parts = pattern.split("/");
+  if (parts.some((part) => leavesFolder(part))) return { error: `\`${param}\` is matched below the folder it is searched in, and \`${given}\` climbs out of it: pass the folder as \`path\`.` };
+  const from = parts.findIndex((part, at) => at === parts.length - 1 || /[*?[\]{}!\\]/.test(part));
+  return { pattern: parts.slice(from).join("/"), path: parts.slice(0, from).join("/") || "/" };
 }
 
 /**

@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installStaged } from "../src/install.ts";
+import { installStaged, VerificationFailed } from "../src/install.ts";
 import { planUpdate, type InstallFacts } from "../src/plan.ts";
 import { RELEASE_PUBLIC_KEYS, requiresSignature, verifyChecksums } from "../src/signing.ts";
 
@@ -151,7 +151,9 @@ describe("installing a private edition", () => {
     const evil = tarball("EVIL");
     const genuineSums = `${genuine.sha256}  ./nouride-pro-linux-arm64.tar.gz\n`;
     const editedSums = `${evil.sha256}  ./nouride-pro-linux-arm64.tar.gz\n`;
-    await expect(installStaged(input(evil.path, editedSums, signed(genuineSums)))).rejects.toThrow(/not signed by Nouverse/);
+    const refused = installStaged(input(evil.path, editedSums, signed(genuineSums)));
+    await expect(refused).rejects.toThrow(/not signed by Nouverse/);
+    await expect(refused).rejects.toBeInstanceOf(VerificationFailed);
     expect(readFileSync(join(installDir, "nouride"), "utf8")).toContain("OLD");
   });
 

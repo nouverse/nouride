@@ -58,7 +58,7 @@ export const TOOLING: Readonly<Record<string, Readonly<Record<string, string>>>>
     "@types/node": "Node's globals for the compiler, not a module anything imports",
   },
   "apps/site": {
-    "@astrojs/check": "`astro check` loads it — lint:site runs it over the pages",
+    "@astrojs/check": "its `astro-check` is what lint:site runs over the pages",
     satteri:
       "Starlight's `<Steps>` and `<Tabs>` render through it when a page is built. Declared here, Vite resolves it from " +
       "the site and leaves it out of the prerender bundle; bundled, its loader looked for its native binding beside the " +

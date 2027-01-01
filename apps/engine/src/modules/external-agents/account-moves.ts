@@ -46,6 +46,8 @@ export interface Attempt {
   sends: ChatMessage;
   /** What came while its CLI worked and that one did not take: its next prompt's, or the next account's. */
   left: ChatMessage | null;
+  /** `left` in the pieces the turn was handed them in, for one nothing reads at all (`TurnRequest.unsteer`). */
+  untaken: ChatMessage[];
   /** Whether it did a step of that, or its CLI was going on by itself: the turn is then told to go on instead of being handed the message once more. */
   worked: boolean;
   /** Its account is spent, though nothing was refused, and the turn can go on elsewhere: what is said of that (`spent`). */
@@ -99,7 +101,7 @@ export class AccountMoves {
     };
     // Each move marks an account, so the moves end by themselves; counted all the same, so nothing can move for ever.
     for (this.moves = this.accounts.length; ; this.moves -= 1) {
-      const ran: Attempt = { worked: false, sends, left: null };
+      const ran: Attempt = { worked: false, sends, left: null, untaken: [] };
       let words: string | null;
       try {
         const answered = await attempt(ran);
@@ -122,15 +124,28 @@ export class AccountMoves {
           again(ran);
           continue;
         }
-        words = req.signal?.aborted || this.moves <= 0 ? null : await this.movedBy(ran, err);
+        words = req.signal?.aborted || this.moves <= 0 ? null : await this.movedBy(ran, err).catch((spent: unknown) => {
+          this.ends(req, ran);
+          throw spent;
+        });
         if (!words) {
           if (!this.isLimit(err)) ran.letGo?.();
+          this.ends(req, ran);
           throw this.held(err);
         }
       }
       this.leaving = { account: ran.account!, words };
       again(ran);
     }
+  }
+
+  /**
+   * The turn fails here. What its CLI never took goes back to be the next turn's question; what went into it is written
+   * where the failed turn is kept from (`saidByCli`), which knows only the question and the words.
+   */
+  private ends(req: TurnRequest, ran: Attempt): void {
+    req.unsteer?.(ran.untaken);
+    for (const message of this.turn.messages.slice(1)) req.journal?.record(message);
   }
 
   /**
@@ -145,6 +160,7 @@ export class AccountMoves {
     const waiting = req.steer?.() ?? null;
     const { left } = ran;
     ran.left = null;
+    ran.untaken = [];
     return left && waiting ? merged(left, waiting) : (left ?? waiting);
   }
 

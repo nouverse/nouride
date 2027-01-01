@@ -9,6 +9,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { skipsApproval } from "@nouride/policy";
@@ -171,6 +172,14 @@ describe("a proposal", () => {
     expect(audits).toEqual([
       { action: "agent_file_edited", agentId: "nix", actor: "agent:nix", details: { file: "SOUL.md", bytes: soul().length, via: "persona", section: "Behavior", reason: "Asking before every change slowed the owner down." } } as never,
     ]);
+  });
+
+  test("a file of the pack that is not UTF-8 is not written over", async () => {
+    const bytes = Buffer.from("# SOUL\n\ncaf\xe9\n", "latin1");
+    writeFileSync(join(pack, "SOUL.md"), bytes);
+    const saved = await files().write({ agentId: "nix", name: "SOUL.md", content: "# SOUL\n", actor: "dashboard" });
+    expect(saved).toMatchObject({ ok: false, error: expect.stringContaining("not UTF-8 text") });
+    expect(readFileSync(join(pack, "SOUL.md"))).toEqual(bytes);
   });
 
   test("approved, a file that no longer loads is put back", async () => {
@@ -355,6 +364,14 @@ describe("what is refused before anybody is asked", () => {
       expect(result.content).toContain(said);
     }
     expect(soul()).toBe(SOUL);
+  });
+
+  test("a file that cannot be read as it stands, which nobody could be shown a change of: said, and the turn goes on", async () => {
+    rmSync(join(pack, "SOUL.md"));
+    expect(spawnSync("mkfifo", [join(pack, "SOUL.md")]).status).toBe(0);
+    const { result, asks } = await propose({ file: "SOUL.md", content: "# SOUL\n", reason: "Start over." });
+    expect(asks).toEqual([]);
+    expect(result).toMatchObject({ isError: true, content: expect.stringContaining("SOUL.md cannot be read as it stands") });
   });
 });
 

@@ -13,7 +13,7 @@ export const MISSION_TITLE_MAX = 60;
  */
 export function titleFromGoal(goal: string): string {
   const flat = oneLine(goal);
-  const first = (/^.+?[.!?](?=\s|$)/.exec(flat)?.[0] ?? flat).replace(/\.+$/, "");
+  const first = (/^.+?[.!?](?=\s|$)/.exec(flat)?.[0] ?? flat).replace(/(?<!\.)\.+$/, "");
   return cutAtWord(first, MISSION_TITLE_MAX, Math.ceil(MISSION_TITLE_MAX * 0.6));
 }
 

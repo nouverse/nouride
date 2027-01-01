@@ -25,6 +25,18 @@ export const GREEN = "\x1b[32m";
 export const YELLOW = "\x1b[33m";
 export const RED = "\x1b[31m";
 export const CYAN = "\x1b[36m";
+const COLOURS: readonly string[] = [RESET, DIM, BOLD, GREEN, YELLOW, RED, CYAN];
+
+/**
+ * A line as it goes to the terminal, which does as a code in it says. Only the colours above are let through: much of
+ * what a command prints is others' words, a message in a room or a name, and one could rub out its own line, or put
+ * something on the clipboard of whoever read it. Any other control character stands written out.
+ */
+export function drawn(line: string): string {
+  return line.replace(/\x1b\[\d{1,2}m|\r(?!\n)|[\0-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, (code) =>
+    COLOURS.includes(code) ? code : `\\u{${code.codePointAt(0)!.toString(16)}}${code.slice(1)}`,
+  );
+}
 
 let json = false;
 /** What the command said it answered with, if it said; otherwise the daemon's last answer is the data. */
@@ -40,7 +52,7 @@ export function jsonOutput(): boolean {
 }
 
 export function say(line = ""): void {
-  if (!json) console.log(line);
+  if (!json) console.log(drawn(line));
 }
 
 /**
@@ -48,7 +60,7 @@ export function say(line = ""): void {
  * command's answer: its lines, or under `--json` its one object.
  */
 export function aside(line: string): void {
-  console.error(`${DIM}${line}${RESET}`);
+  console.error(drawn(`${DIM}${line}${RESET}`));
 }
 
 /** The command's answer under `--json`. Says nothing otherwise — the lines are the answer there. */
@@ -82,8 +94,8 @@ function end(code: 1 | 2, message: string, hint?: string): never {
   if (json) {
     console.log(JSON.stringify({ ok: false, data: null, error: plain(message), hint: hint ? plain(hint) : null }));
   } else {
-    console.error(`${RED}✗${RESET} ${message}`);
-    if (hint) console.error(`${DIM}  ${hint}${RESET}`);
+    console.error(drawn(`${RED}✗${RESET} ${message}`));
+    if (hint) console.error(drawn(`${DIM}  ${hint}${RESET}`));
   }
   process.exit(code);
 }
@@ -100,7 +112,7 @@ export function fail(message: string, hint?: string): never {
  */
 export function crashed(err: unknown): never {
   const { message, stack } = crashReport(err);
-  if (stack) console.error(stack);
+  if (stack) console.error(drawn(stack));
   return fail(message);
 }
 

@@ -18,10 +18,12 @@ import { useOpenConnections } from "@/commons/hooks/use-open-connections";
 import { Link } from "@tanstack/react-router";
 import { Lock, Shield } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { AdminsOnlyNote } from "@/commons/components/ui/AdminsOnlyNote";
+import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { showsError } from "@/commons/lib/held-read";
 
 export function AccessModeSwitch() {
   const me = useMe();
@@ -46,12 +48,12 @@ export function AccessModeSwitch() {
 
   // A daemon with no access store, or one we cannot reach, gets no switch at all rather than a dead
   // one: the per-agent Access page is where that condition is explained.
-  if (access.error || !access.data) return null;
+  if (showsError(access) || !access.data) return null;
 
   const pairingOn = access.data.mode !== "allowlist";
   // Older daemons do not report this field; assume they can edit rather than showing a dead switch.
   const editable = access.data.editable !== false;
-  const writable = canWrite(me.data ?? null);
+  const writable = isAdmin(me.data ?? null);
   // As the Access page counts them: an open agent's requests are not there to approve. Counted once it is known whose
   // they are, as Home's count is: before that, an open agent's would be counted for a moment.
   const pending =
@@ -69,7 +71,7 @@ export function AccessModeSwitch() {
           <p className="text-base-content/65 text-sm mt-1 max-w-prose">
             {pairingOn
               ? "A stranger who messages any bot gets a pairing code and waits for approval on the Access page."
-              : "Locked. Only senders you already approved are answered; anyone else is dropped before it reaches an agent."}
+              : "Locked. Only senders you already approved are answered; anyone else gets no answer and is listed on the Access page."}
           </p>
           <p className="text-base-content/65 text-xs mt-1">Each agent follows this unless its Access page says otherwise. To let anyone write to one agent with no code, open that agent to everyone there.</p>
           {pending > 0 && (
@@ -82,6 +84,7 @@ export function AccessModeSwitch() {
             </p>
           )}
           {!editable && <NoSettingsFile keys={["[security.access] mode"]} />}
+          <AdminsOnlyNote />
         </div>
 
         {/* The label is what a finger presses: the switch alone is shorter than one. */}

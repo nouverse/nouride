@@ -1001,6 +1001,7 @@
         "agentId": "nouva",
         "startedBy": "usr_1",
         "byAgent": null,
+        "byApp": null,
         "gatewayId": "web:dashboard",
         "chatId": "missions",
         "title": "Write a report on the disk usage of the build box",
@@ -1071,6 +1072,7 @@
         "agentId": "nouva",
         "startedBy": "usr_1",
         "byAgent": null,
+        "byApp": null,
         "gatewayId": "web:dashboard",
         "chatId": "missions",
         "title": "Tidy the old logs",
@@ -1140,6 +1142,7 @@
       "agentId": "nouva",
       "startedBy": "usr_1",
       "byAgent": null,
+      "byApp": null,
       "gatewayId": "web:dashboard",
       "chatId": "missions",
       "title": "Write a report on the disk usage of the build box",
@@ -1328,6 +1331,7 @@
     },
     "configSource": "/srv/nouride/data/config.toml",
     "dataDir": "/srv/nouride/data",
+    "publicUrl": null,
     "orchestrator": null,
     "pins": {
       "ids": [],
@@ -1426,6 +1430,10 @@
           "install": ""
         },
         "skills": [],
+        "ownFolders": [
+          "/srv/nouride/data/workspace/shared",
+          "/srv/nouride/data/workspace/private/nouva"
+        ],
         "workspaceRoots": []
       }
     ],
@@ -1918,13 +1926,48 @@
           "nouva"
         ],
         "scopes": [
-          "memory",
-          "personas"
+          "agents",
+          "memory"
         ],
         "label": "zed",
+        "app": "zed",
+        "name": "Zed",
         "createdAt": 1760000000000,
         "lastUsedAt": null,
-        "expiresAt": null
+        "expiresAt": null,
+        "lastsDays": null,
+        "renewing": false,
+        "signsIn": false,
+        "standing": "acts",
+        "sessions": null
+      }
+    ],
+    "admins": [
+      "gading"
+    ],
+    "adminScopes": [
+      "exec",
+      "admin",
+      "secrets"
+    ],
+    "stands": {},
+    "outside": null,
+    "sessionApps": [
+      {
+        "id": "claude-code",
+        "name": "Claude Code",
+        "folder": ".claude",
+        "variable": "CLAUDE_CONFIG_DIR",
+        "then": []
+      },
+      {
+        "id": "codex",
+        "name": "Codex",
+        "folder": ".codex",
+        "variable": "CODEX_HOME",
+        "then": [
+          "Codex runs a new hook only once you trust it. Open Codex and trust the four that Nouride added. If it does not ask, enter /hooks."
+        ]
       }
     ]
   },
@@ -2346,7 +2389,8 @@
         ],
         "related": []
       }
-    ]
+    ],
+    "cut": false
   },
   "/memory/changes": {
     "changes": [
@@ -2396,6 +2440,25 @@
   "/memory/proposals": {
     "proposals": [
       {
+        "id": "prp_1",
+        "subject": "sam",
+        "why": "doubt",
+        "facts": [
+          {
+            "text": "Was born on 3 March.",
+            "section": "Life",
+            "day": "2026-09-01",
+            "episode": "2026-09-01-0900-nix"
+          },
+          {
+            "text": "Was born on 13 March.",
+            "section": "Life",
+            "day": "2026-09-05",
+            "episode": "2026-09-05-0900-nix"
+          }
+        ]
+      },
+      {
         "episode": "2026-09-25-2000-nix",
         "subject": "shared",
         "operation": {
@@ -2412,8 +2475,19 @@
           }
         },
         "why": "shared",
-        "id": "prp_1",
+        "id": "prp_2",
         "createdAt": 1760000000000
+      },
+      {
+        "id": "prp_3",
+        "subject": "sam",
+        "why": "plan",
+        "fact": {
+          "text": "Wants to learn the piano.",
+          "section": "Plans",
+          "day": "2026-09-05",
+          "episode": "2026-09-05-0900-nix"
+        }
       }
     ]
   },
@@ -3294,6 +3368,10 @@
           "months": 3
         }
       }
+    },
+    "rate": {
+      "USD": "10",
+      "IDR": "1000"
     },
     "libraryUrl": "https://app.nouverse.tech/vault/library"
   }

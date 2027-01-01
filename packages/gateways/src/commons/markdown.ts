@@ -26,6 +26,8 @@
  * is in the message is not.
  */
 
+import { parseInline } from "./markdown-inline.ts";
+
 export type Node =
   | { type: "text"; value: string }
   | { type: "bold"; children: Node[] }
@@ -43,7 +45,12 @@ export type TableRow = Node[][];
 
 export type TableNode = Extract<Node, { type: "table" }>;
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\n`]*)$/;
+/**
+ * The line a fenced block opens with: its marks, and what it says after them. Forty marks at the most, a longer row of
+ * them being a line somebody drew; and all of a row, never part of it, which is what keeps a long one from being tried at
+ * every length.
+ */
+export const FENCE = /^ {0,3}(`{3,40}(?!`)|~{3,40}(?!~))([^\n`]*)$/;
 
 /**
  * Split into fenced blocks and everything else, by line.
@@ -53,13 +60,13 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\n`]*)$/;
  * rest of the parse or failing to match at all.
  */
 function splitFences(source: string): Node[] {
-  const lines = source.split("\n");
+  const lines = source.split(/\r?\n/);
   const out: Node[] = [];
   let plain: string[] = [];
 
   const flushPlain = (): void => {
     if (plain.length === 0) return;
-    out.push(...parseBlocks(plain));
+    out.push(...parseBlocks(plain, 0));
     plain = [];
   };
 
@@ -98,7 +105,7 @@ function splitFences(source: string): Node[] {
  * heading out and dropped the line breaks around it, so a heading welded itself to the sentence
  * before and the sentence after.
  */
-function parseBlocks(lines: string[]): Node[] {
+function parseBlocks(lines: string[], deep: number): Node[] {
   const groups: Node[][] = [];
   let paragraph: string[] = [];
 
@@ -116,9 +123,7 @@ function parseBlocks(lines: string[]): Node[] {
     const heading = HEADING.exec(line);
     if (heading) {
       flushParagraph();
-      groups.push([
-        { type: "heading", level: (heading[1] as string).length, children: parseInline(heading[2] as string) },
-      ]);
+      groups.push([{ type: "heading", level: (heading[1] as string).length, children: parseInline(titleOf(heading[2] as string)) }]);
       continue;
     }
 
@@ -126,12 +131,12 @@ function parseBlocks(lines: string[]): Node[] {
       flushParagraph();
       const body: string[] = [];
       while (i < lines.length && QUOTE.test(lines[i] as string)) {
-        body.push((lines[i] as string).replace(QUOTE, ""));
+        body.push((lines[i] as string).replace(deep < DEEPEST_QUOTE ? QUOTE : QUOTES, ""));
         i += 1;
       }
       i -= 1;
       // Recursive, so a quoted table or a quoted heading is still one — and so a `>>` nests.
-      groups.push([{ type: "quote", children: parseBlocks(body) }]);
+      groups.push([{ type: "quote", children: parseBlocks(body, deep + 1) }]);
       continue;
     }
 
@@ -153,11 +158,22 @@ function parseBlocks(lines: string[]): Node[] {
   );
 }
 
-/** Trailing hashes are a closing marker, not content: `## Title ##` is titled "Title". */
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
+const HEADING = /^ {0,3}(#{1,6})[ \t]+([^ \t].*)$/;
+
+/** Trailing hashes that stand apart are a closing marker, not content: `## Title ##` is titled "Title", `# C#` keeps its own. */
+function titleOf(rest: string): string {
+  const line = rest.trimEnd();
+  let end = line.length;
+  while (end > 1 && line[end - 1] === "#") end -= 1;
+  return /[ \t]/.test(line[end - 1] ?? "") ? line.slice(0, end).trimEnd() : line;
+}
 
 /** The space after `>` is optional in CommonMark, and models write it both ways. */
 const QUOTE = /^ {0,3}> ?/;
+
+/** How deep a quote stands in others. What a line says is kept past that, and its further marks are let go. */
+const DEEPEST_QUOTE = 8;
+const QUOTES = /^(?: {0,3}> ?)+/;
 
 /**
  * A table starting at `start`, or null.
@@ -169,24 +185,29 @@ const QUOTE = /^ {0,3}> ?/;
  */
 function readTable(lines: string[], start: number): { node: TableNode; end: number } | null {
   const header = lines[start] as string;
-  const delimiter = lines[start + 1];
-  if (delimiter === undefined || !header.includes("|") || !isDelimiterRow(delimiter)) return null;
-
-  const headerCells = splitRow(header);
-  // A one-column table is legal markdown and never intentional; requiring two is what stops
-  // `note | see below` over a `| --- |` from being read as tabular data.
-  if (headerCells.length < 2) return null;
+  if (!startsTable(header, lines[start + 1])) return null;
 
   const rows: TableRow[] = [];
   let end = start + 1;
   for (let i = start + 2; i < lines.length; i += 1) {
     const line = lines[i] as string;
     if (!line.includes("|")) break;
-    rows.push(splitRow(line).map(parseInline));
     end = i;
+    const cells = splitRow(line);
+    // Dashes under a sum or between two groups are a line somebody drew, and no row of the table.
+    if (cells.length >= 2 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))) continue;
+    rows.push(cells.map(parseInline));
   }
 
-  return { node: { type: "table", header: headerCells.map(parseInline), rows }, end };
+  return { node: { type: "table", header: splitRow(header).map(parseInline), rows }, end };
+}
+
+/**
+ * Whether a table begins with this line and the next. A one-column table is legal markdown and never intentional;
+ * requiring two is what stops `note | see below` over a `| --- |` from being read as tabular data.
+ */
+export function startsTable(header: string, delimiter: string | undefined): boolean {
+  return delimiter !== undefined && header.includes("|") && isDelimiterRow(delimiter) && splitRow(header).length >= 2;
 }
 
 function isDelimiterRow(line: string): boolean {
@@ -205,74 +226,6 @@ function isDelimiterRow(line: string): boolean {
 function splitRow(line: string): string[] {
   const body = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
   return body.split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, "|").trim());
-}
-
-/**
- * The characters a backslash makes literal (0.8.7) — what `escapeMarkdown` escapes. Without it, free text from outside
- * the daemon put into a prompt — a CLI's title, an approval's reason — was read as markup: an underscore in a path
- * opened an italic that swallowed the rest of the line, a backtick opened code.
- */
-const ESCAPABLE = /[\\`*_~[\]()|#>]/g;
-
-/** Free text made literal for this parser — and for Discord's, which reads the same backslashes. */
-export function escapeMarkdown(text: string): string {
-  return text.replace(ESCAPABLE, "\\$&");
-}
-
-/**
- * An escaped character first, so `\*` is a star and not the start of an italic; then inline code — nothing inside
- * backticks is markup, so it has to win before anything else runs (a backslash inside code is leftmost-beaten by it).
- */
-const INLINE = [
-  { type: "escape" as const, re: /\\([\\`*_~[\]()|#>])/ },
-  { type: "code" as const, re: /`([^`\n]+)`/ },
-  { type: "bold" as const, re: /\*\*([^\n]+?)\*\*/ },
-  { type: "bold" as const, re: /__([^\n]+?)__/ },
-  { type: "strike" as const, re: /~~([^\n]+?)~~/ },
-  // One level of balanced parentheses in the target, because real URLs contain them —
-  // `…/Foo_(disambiguation)` and `javascript:alert(1)` alike, and getting the second one wrong left a
-  // stray `)` in the output next to a link that had been correctly refused.
-  { type: "link" as const, re: /\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/ },
-  // Single-character emphasis last, and requiring a non-space after the marker, so `a * b * c` and a
-  // stray asterisk in prose stay literal.
-  { type: "italic" as const, re: /\*([^\s*][^\n*]*?)\*/ },
-  // Underscores additionally may not sit inside a word: `my_file_name.txt` is a filename, not two
-  // emphasis markers, and it is far more common in this traffic than `_emphasis_` is.
-  { type: "italic" as const, re: /(?<![A-Za-z0-9_])_([^\s_][^\n_]*?)_(?![A-Za-z0-9_])/ },
-];
-
-function parseInline(source: string): Node[] {
-  if (source === "") return [];
-
-  let best: { at: number; length: number; node: Node } | null = null;
-
-  for (const rule of INLINE) {
-    const match = rule.re.exec(source);
-    if (!match || match.index === undefined) continue;
-    // Leftmost wins, so the constructs nest in the order they were written rather than in the order
-    // this list happens to be in.
-    if (best && match.index >= best.at) continue;
-
-    const inner = match[1] ?? "";
-    const node: Node =
-      rule.type === "escape"
-        ? { type: "text", value: inner }
-        : rule.type === "code"
-        ? { type: "code", value: inner }
-        : rule.type === "link"
-          ? { type: "link", href: match[2] ?? "", children: parseInline(inner) }
-          : { type: rule.type, children: parseInline(inner) };
-
-    best = { at: match.index, length: match[0].length, node };
-  }
-
-  if (!best) return [{ type: "text", value: source }];
-
-  return [
-    ...(best.at > 0 ? parseInline(source.slice(0, best.at)) : []),
-    best.node,
-    ...parseInline(source.slice(best.at + best.length)),
-  ];
 }
 
 export function parseMarkdown(source: string): Node[] {
@@ -302,6 +255,14 @@ export function toPlainText(nodes: Node[]): string {
       }
     })
     .join("");
+}
+
+/**
+ * A line's words, without the marks around them: for a list that draws none. Read as every chat app's messages are, so a
+ * path's stars and a name's underscores stay: marks taken out wherever they stood made `src/**\/*.ts` "src//*.ts".
+ */
+export function plainWords(line: string): string {
+  return toPlainText(parseInline(line.replace(/!(?=\[[^[\]]*\]\()/g, "")));
 }
 
 /**
@@ -347,7 +308,8 @@ export function flattenTable(table: TableNode): Node[] {
   if (table.rows.length === 0) return caption(labels);
 
   const twoColumn = labels.length <= 2;
-  const out = twoColumn ? caption(labels) : [];
+  const above = twoColumn || labelsOutweigh(labels, table.rows);
+  const out = above ? caption(labels) : [];
   if (out.length > 0) out.push(text("\n\n"));
 
   for (const [index, row] of table.rows.entries()) {
@@ -359,8 +321,9 @@ export function flattenTable(table: TableNode): Node[] {
     out.push(asHeading(first ?? []));
 
     if (twoColumn) {
-      const value = rest[0];
-      if (value && toPlainText(value).trim() !== "") out.push(text(": "), ...value);
+      // A row with more cells than the head has a pipe somebody forgot to escape (`cat x | sort`): all of it is said.
+      const values = rest.filter((cell) => toPlainText(cell).trim() !== "");
+      values.forEach((value, at) => out.push(text(at === 0 ? ": " : " | "), ...value));
       continue;
     }
 
@@ -368,12 +331,29 @@ export function flattenTable(table: TableNode): Node[] {
       // An empty cell is skipped rather than rendered as `Label:` with nothing after it. A model
       // filling a grid writes plenty of them, and each one is a line that says nothing.
       if (toPlainText(cell).trim() === "") continue;
-      const label = labels[column + 1] ?? "";
+      const label = above ? "" : (labels[column + 1] ?? "");
       out.push(text(`\n${label ? `${label}: ` : ""}`), ...cell);
     }
   }
 
   return out;
+}
+
+/**
+ * Whether a wide table's labels, written again at each value, would be nearly all of what is sent: a head of a thousand
+ * words over a thousand rows came to a million of them. They are said once above the table then.
+ */
+function labelsOutweigh(labels: readonly string[], rows: readonly TableRow[]): boolean {
+  let said = 0;
+  let values = 0;
+  for (const row of rows) {
+    row.forEach((cell, column) => {
+      const length = toPlainText(cell).trim().length;
+      values += length;
+      if (column > 0 && length > 0) said += labels[column]?.length ?? 0;
+    });
+  }
+  return said > 1_000 + 20 * values;
 }
 
 /**

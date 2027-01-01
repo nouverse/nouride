@@ -24,6 +24,8 @@ import { parseFrontmatter, type SkillState } from "@nouride/persona";
 import { readTextFileIfExists } from "@nouride/runtime";
 import type { SkillRead } from "@/commons/audit.store.ts";
 import { extractJson } from "@/modules/llm/json-answer.ts";
+import { withMoreRoom } from "@/modules/llm/more-room.ts";
+import { basisOf, skillTexts } from "./basis.ts";
 import { BODY_CHARS, notAProcedure } from "./draft-lint.ts";
 import type { DraftsPort } from "./drafts.store.ts";
 import { refusalOf } from "./gates.ts";
@@ -105,7 +107,7 @@ async function mergeGroups(deps: ReviewDeps, eligible: Entry[]): Promise<{ into:
   const list = eligible.map((entry) => `- ${entry.skill.name} (${entry.body.length.toLocaleString("en-US")} characters): ${entry.skill.description}`).join("\n");
   let text: string | null = null;
   try {
-    const answer = await asker.provider.chat({ model: asker.model, messages: [{ role: "system", content: MERGE_INSTRUCTION }, { role: "user", content: list }], maxTokens: 800, temperature: 0 });
+    const answer = await withMoreRoom(asker.provider).chat({ model: asker.model, messages: [{ role: "system", content: MERGE_INSTRUCTION }, { role: "user", content: list }], maxTokens: 800, temperature: 0 });
     text = answer.text;
   } catch (err) {
     log.warn("the weekly review could not ask which skills overlap", { error: String(err) });
@@ -157,24 +159,29 @@ async function rewrite(deps: ReviewDeps, pool: SkillState[], entry: Entry, reaso
 /** Read the library and leave what it should become as drafts. */
 export async function reviewLibrary(deps: ReviewDeps): Promise<ReviewReport> {
   const report: ReviewReport = { tighten: [], merge: [], archive: [], declined: [] };
-  const all = await entries(deps);
   const pool = await readPool(deps.agentsDir, deps.builtinSkillsDir);
+  const texts = await skillTexts(pool);
+  const all = await entries(deps);
   const now = deps.now();
-  const draft = (entry: Entry, fields: { body: string; description?: string; requires?: string; needsTools?: string; files?: SynthesisResult["files"]; retire: string[]; why: string; reason: string }) =>
-    deps.drafts.create({
+  const draft = (entry: Entry, fields: { body: string; description?: string; requires?: string; needsTools?: string; files?: SynthesisResult["files"]; retire: string[]; why: string; reason: string }) => {
+    // Kept as `requires` is: a rewrite that names none would take the line off the skill.
+    const needsTools = fields.needsTools || entry.skill.needsTools?.join(", ");
+    return deps.drafts.create({
       agentId: entry.skill.author ?? "",
       triggerKind: "curation",
       triggerReason: fields.why,
       name: entry.skill.name,
       description: fields.description || entry.skill.description,
       requires: fields.requires ?? (entry.skill.requires ?? []).join(", "),
-      ...(fields.needsTools ? { needsTools: fields.needsTools } : {}),
+      ...(needsTools ? { needsTools } : {}),
       body: fields.body,
       target: entry.skill.name,
       ...(fields.files?.length ? { files: fields.files } : {}),
       ...(fields.retire.length ? { retire: fields.retire } : {}),
       transcript: fields.reason,
+      basedOn: basisOf(texts, [entry.skill.name, ...fields.retire]),
     });
+  };
 
   const groups = await mergeGroups(deps, all);
   const merging = new Set(groups.flatMap((group) => [group.into, ...group.retire]));

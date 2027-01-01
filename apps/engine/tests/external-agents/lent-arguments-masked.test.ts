@@ -71,5 +71,8 @@ describe("a lent call's arguments", () => {
   test("the mask walks lists and objects, and leaves what is no text as it is", () => {
     expect(maskedArguments({ a: [VALUE, 3, null, { b: `x ${VALUE}` }], c: true }, KNOWN)).toEqual({ a: [MASK, 3, null, { b: `x ${MASK}` }], c: true });
     expect(maskedArguments({ a: "no credential here" }, KNOWN)).toEqual({ a: "no credential here" });
+    // How a saved sentence begins is an ordinary word of what an agent writes down.
+    const said = { DOOR_NOTE: "garden gate opens at nine for the driver" };
+    expect(maskedArguments({ a: "water the garden gate side", b: said.DOOR_NOTE }, said)).toEqual({ a: "water the garden gate side", b: "[REDACTED:DOOR_NOTE]" });
   });
 });

@@ -5,10 +5,11 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { extractTarGz } from "../src/tar.ts";
 import { writeTarGz, type TarEntry } from "../src/tar-write.ts";
 
@@ -89,12 +90,97 @@ describe("an archive written here", () => {
   });
 });
 
+// An agent's folder while an export of it is made: listed first, read minutes later.
+test("a file others go on writing is archived as it is at its turn, and left out once it is gone", async () => {
+  const { entries, files } = fixture();
+  const file = (name: string) => entries.find((entry) => entry.name === name) as Extract<TarEntry, { from: string }>;
+  for (const entry of entries) if ("from" in entry) entry.live = true;
+  rmSync(file("data/one.bin").from);
+  rmSync(file("data/block.bin").from);
+  mkdirSync(file("data/block.bin").from);
+  truncateSync(file("data/many.bin").from, 100);
+  writeFileSync(file("data/empty.bin").from, bytes(5_000, 9));
+  const out = join(dir, "out.tar.gz");
+  const said: string[] = [];
+  const wrote = await writeTarGz(out, entries, (entry) => said.push(entry.name));
+  expect([wrote.files, said.includes("data/one.bin"), said.includes("data/block.bin")]).toEqual([6, false, false]);
+  const into = join(dir, "back");
+  mkdirSync(into);
+  expect(await extractTarGz(out, into)).toEqual({ files: 6, directories: 2 });
+  expect(existsSync(join(into, "data/one.bin"))).toBe(false);
+  const back = (name: string) => Buffer.from(readFileSync(join(into, name)));
+  expect([back("data/many.bin").equals(Buffer.from(files["data/many.bin"]!.subarray(0, 100))), back("data/empty.bin").equals(Buffer.from(bytes(5_000, 9))), back(LONG).equals(Buffer.from(files[LONG]!))]).toEqual([true, true, true]);
+  expect(spawnSync("tar", ["tzf", out]).status).toBe(0);
+});
+
+// Linux alone names an open file: elsewhere the path is asked twice, and a swap between the two can pass.
+test.skipIf(!existsSync("/proc/self/fd"))("a folder swapped for a link and back, over and over, gives nothing of what the link leads to", async () => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "nr-tar-swap-")));
+  const [folder, aside, other] = ["folder", "aside", "other"].map((name) => join(dir, name)) as [string, string, string];
+  for (const [at, words] of [[folder, "inside"], [other, "outside"]] as const) {
+    mkdirSync(at);
+    writeFileSync(join(at, "a.txt"), words);
+  }
+  const swap = `const fs = require("node:fs"); const [folder, aside, other] = process.argv.slice(-3);
+    for (;;) { fs.renameSync(folder, aside); fs.symlinkSync(other, folder); fs.unlinkSync(folder); fs.renameSync(aside, folder); }`;
+  const child = spawn(process.execPath, ["-e", swap, folder, aside, other], { stdio: "ignore" });
+  const out = join(dir, "out.tar.gz");
+  const entries = Array.from({ length: 1_500 }, (_, n): TarEntry => ({ name: `${n}.txt`, from: join(folder, "a.txt"), size: 6, live: true }));
+  const wrote = await writeTarGz(out, entries).finally(() => child.kill("SIGKILL"));
+  const into = join(dir, "back");
+  mkdirSync(into);
+  await extractTarGz(out, into);
+  const words = new Set(readdirSync(into).map((name) => readFileSync(join(into, name), "utf8")));
+  expect([wrote.files > 0, wrote.files < entries.length, [...words]]).toEqual([true, true, ["inside"]]);
+}, 30_000);
+
+test("a listed file that is a socket by its turn is left out, not the end of the archive", async () => {
+  const { entries } = fixture();
+  const one = entries.find((entry) => entry.name === "data/one.bin") as Extract<TarEntry, { from: string }>;
+  one.live = true;
+  rmSync(one.from);
+  // Bound by a short name: a socket's path has a limit of about a hundred characters, which a temp folder can pass.
+  const cwd = process.cwd();
+  process.chdir(dirname(one.from));
+  const server = createServer();
+  try {
+    await new Promise<void>((done) => server.listen("s", done));
+    renameSync("s", one.from);
+  } finally {
+    process.chdir(cwd);
+  }
+  const said: string[] = [];
+  try {
+    await writeTarGz(join(dir, "out.tar.gz"), entries, (entry) => said.push(entry.name));
+  } finally {
+    server.close();
+  }
+  expect([said.includes("data/one.bin"), said.length]).toEqual([false, entries.length - 1]);
+});
+
 describe("what it refuses", () => {
   test("a file that is shorter than it was measured: the archive would hold a body its header does not describe", async () => {
     const { entries } = fixture();
     const many = entries.find((entry) => entry.name === "data/many.bin") as Extract<TarEntry, { from: string }>;
     truncateSync(many.from, 100);
     await expect(writeTarGz(join(dir, "out.tar.gz"), entries)).rejects.toThrow("changed while it was being archived: 100 of 70000 bytes");
+  });
+
+  // A file of Linux's `/sys` says 4096 bytes and holds a few: a log rotated in place between its measure and its end,
+  // with no timing to it.
+  const SHORT = "/sys/class/net/lo/address";
+  test.skipIf(!existsSync(SHORT))("a live file that holds less than it was measured at is filled to its header's size, and the next is read right", async () => {
+    fixture();
+    const held = readFileSync(SHORT);
+    const after = bytes(40, 8);
+    const out = join(dir, "out.tar.gz");
+    await writeTarGz(out, [{ name: "run.log", from: realpathSync(SHORT), size: held.length, live: true }, { name: "after.bin", bytes: after }]);
+    const into = join(dir, "into");
+    mkdirSync(into);
+    await extractTarGz(out, into);
+    const filled = readFileSync(join(into, "run.log"));
+    expect([filled.length, filled.subarray(0, held.length).equals(held), filled.subarray(held.length).every((byte) => byte === 0)]).toEqual([statSync(SHORT).size, true, true]);
+    expect(new Uint8Array(readFileSync(join(into, "after.bin")))).toEqual(after);
   });
 
   test("a file that grew is archived at the size it was measured, and the entries after it are read right", async () => {
@@ -119,6 +205,19 @@ describe("what it refuses", () => {
     await expect(extractTarGz(join(dir, "never-written.tar.gz"), into)).rejects.toThrow("ENOENT");
     await expect(extractTarGz(into, into)).rejects.toThrow("EISDIR");
     expect(readdirSync(into)).toEqual([]);
+  });
+
+  // More than the streams hold, so the writer is waiting for a drain when the file fails.
+  const large = () => Array.from({ length: 4 }, (_, n): TarEntry => ({ name: `data/${n}.bin`, bytes: Buffer.alloc(1 << 20, crypto.getRandomValues(new Uint8Array(65_536))) }));
+
+  test("a target that cannot be written is the caller's error, not a wait that never ends", async () => {
+    dir = mkdtempSync(join(tmpdir(), "nr-tar-write-"));
+    await expect(writeTarGz(dir, large())).rejects.toThrow("EISDIR");
+    await expect(writeTarGz(dir, [{ name: "a.txt", bytes: new Uint8Array(1) }])).rejects.toThrow("EISDIR");
+  });
+
+  test.skipIf(!existsSync("/dev/full"))("a disk that fills up while it writes is the caller's error too", async () => {
+    await expect(writeTarGz("/dev/full", large())).rejects.toThrow("ENOSPC");
   });
 
   test("a name that leaves the archive, and nothing is left looking whole", async () => {

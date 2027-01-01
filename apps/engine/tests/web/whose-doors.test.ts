@@ -112,9 +112,10 @@ async function house() {
     { id: "job_r", agentId: "nouva", gatewayId: LOCAL, chatId: "web-r", command: "curl resep", status: "running", kind: "exec", startedAt: 1 },
   ];
   // A request for a yes in each kind of place: each person's own chat here, the admin's chat on an app, the group, and
-  // each one's automation's own conversation. As the gate keeps them: `gateway` is the connection it was asked on.
+  // each one's automation's own conversation. As the gate keeps them: `gateway` is the connection it was asked on. And one
+  // of an agent that Rina's own agent asked for help in her chat, where nobody has written to that agent.
   const asked = (id: string, where: { gatewayId: string; chatId: string }, status = "pending") => ({ id, agentId: "nouva", gateway: where.gatewayId, chatId: where.chatId, tool: "exec", params: { command: `echo ${id}` }, status, requestedAt: 1, timeoutMs: 600_000 });
-  const requests = [asked("ap_g", GADING), asked("ap_r", RINA), asked("ap_dm", GADING_DM), asked("ap_group", GROUP), asked("ap_job", JOB), asked("ap_new_job", NEW_JOB), asked("ap_his_job", HIS_JOB), asked("ap_old_g", GADING, "approved"), asked("ap_old_r", RINA, "approved")];
+  const requests = [asked("ap_g", GADING), asked("ap_r", RINA), asked("ap_dm", GADING_DM), asked("ap_group", GROUP), asked("ap_job", JOB), asked("ap_new_job", NEW_JOB), asked("ap_his_job", HIS_JOB), asked("ap_old_g", GADING, "approved"), asked("ap_old_r", RINA, "approved"), { ...asked("ap_asked", RINA), agentId: "nix" }];
   const answered: { id: string; decision: string; by: string }[] = [];
   const approvals = {
     pending: () => requests.filter((one) => one.status === "pending"),
@@ -178,7 +179,7 @@ async function house() {
     const response = await app.request(path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
   };
-  return { ask, sessions, turns, rooms, dispatched, ended, killed, gadingTurn, answered, gate: approvals };
+  return { ask, sessions, turns, rooms, events, dispatched, ended, killed, gadingTurn, answered, gate: approvals };
 }
 
 const listed = (body: Record<string, unknown>) => (body.sessions as SessionSummary[]).map((one) => one.chatId).sort();
@@ -251,15 +252,32 @@ describe("an operator asking for another person's conversation", () => {
   });
 });
 
+test("the event rows, page by page: a page of nothing but other people's is stepped over", async () => {
+  const h = await house();
+  for (let n = 0; n < 6; n++) h.events.append({ kind: "note", turnId: null, agentId: GADING.agentId, gatewayId: GADING.gatewayId, chatId: GADING.chatId, data: { text: `gaji ${n}` } } as never);
+  h.events.append({ kind: "note", turnId: null, agentId: RINA.agentId, gatewayId: RINA.gatewayId, chatId: RINA.chatId, data: { text: "resep opor" } } as never);
+  const read: string[] = [];
+  let since = 0;
+  for (let page = 0; page < 20; page++) {
+    const { events, next, latest } = (await h.ask("GET", `/events?limit=2&since=${since}`)).body as { events: { data: { text?: string } }[]; next: number; latest: number };
+    read.push(...events.flatMap((row) => row.data.text ?? []));
+    since = next;
+    if (next === latest) break;
+  }
+  expect(since).toBe(h.events.latest());
+  expect(read).toContain("resep opor");
+  expect(read.join(" ")).not.toContain("gaji");
+});
+
 describe("a request for a yes belongs to the chat it was asked in", () => {
   const ids = (body: Record<string, unknown>, list: "pending" | "settled" = "pending") => ((body[list] ?? []) as { id: string }[]).map((one) => one.id).sort();
 
   test("an operator sees the ones asked in her own chat and her own automation, and no other, answered ones included", async () => {
     const h = await house();
     // Her automation that has not run yet asks in a conversation with no row: still hers, by the automation.
-    expect(ids((await h.ask("GET", "/approvals")).body)).toEqual(["ap_job", "ap_new_job", "ap_r"]);
+    expect(ids((await h.ask("GET", "/approvals")).body)).toEqual(["ap_asked", "ap_job", "ap_new_job", "ap_r"]);
     const all = (await h.ask("GET", "/approvals?all=1")).body;
-    expect(ids(all)).toEqual(["ap_job", "ap_new_job", "ap_r"]);
+    expect(ids(all)).toEqual(["ap_asked", "ap_job", "ap_new_job", "ap_r"]);
     expect(ids(all, "settled")).toEqual(["ap_old_r"]);
   });
 
@@ -292,9 +310,12 @@ describe("a request for a yes belongs to the chat it was asked in", () => {
     expect((await h.ask("GET", "/approvals/ap_r")).body.approval).toMatchObject({ id: "ap_r", chatId: "web-r" });
     expect((await h.ask("POST", "/approvals/ap_r/allow-once")).body).toEqual({ ok: true, id: "ap_r", decision: "allow-once" });
     expect((await h.ask("POST", "/approvals/ap_job/deny")).status).toBe(200);
+    // Asked by an agent hers asked for help: her chat, so her answer.
+    expect((await h.ask("POST", "/approvals/ap_asked/allow-once")).status).toBe(200);
     expect(h.answered).toEqual([
       { id: "ap_r", decision: "allow-once", by: "rina" },
       { id: "ap_job", decision: "deny", by: "rina" },
+      { id: "ap_asked", decision: "allow-once", by: "rina" },
     ]);
   });
 
@@ -303,7 +324,7 @@ describe("a request for a yes belongs to the chat it was asked in", () => {
     as = "tamu";
     expect(ids((await h.ask("GET", "/approvals")).body)).toEqual([]);
     as = "gading";
-    expect(ids((await h.ask("GET", "/approvals")).body)).toEqual(["ap_dm", "ap_g", "ap_group", "ap_his_job", "ap_job", "ap_new_job", "ap_r"]);
+    expect(ids((await h.ask("GET", "/approvals")).body)).toEqual(["ap_asked", "ap_dm", "ap_g", "ap_group", "ap_his_job", "ap_job", "ap_new_job", "ap_r"]);
     expect(ids((await h.ask("GET", "/approvals?all=1")).body, "settled")).toEqual(["ap_old_g", "ap_old_r"]);
     expect((await h.ask("POST", "/approvals/ap_r/deny")).status).toBe(200);
     expect(h.answered).toEqual([{ id: "ap_r", decision: "deny", by: "gading" }]);

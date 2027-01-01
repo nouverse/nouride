@@ -146,7 +146,13 @@ describe("a profile", () => {
   test("the frontmatter survives an edit, and deleting an episode takes the facts it sourced", () => {
     const text = writeProfile({ front: { type: "person", name: "Gading" }, body });
     expect(readProfile(text)).toEqual({ front: { type: "person", name: "Gading" }, body: `${body}\n` });
-    expect(withoutSources(body, new Set(["2026-09-26-1310-nix"]))).toEqual({ body: body.replace("- Porch light off at 22:00. ([[2026-09-26-1310-nix]]) {gading, sam, in telegram:nouva:-1001}\n", ""), removed: 1 });
+    expect(withoutSources(body, new Set(["2026-09-26-1310-nix"]))).toEqual({ body: body.replace("- Porch light off at 22:00. ([[2026-09-26-1310-nix]]) {gading, sam, in telegram:nouva:-1001}\n", ""), removed: ["Porch light off at 22:00."] });
+  });
+
+  test("a merged fact names every conversation it came from on its line, and goes with any of them", () => {
+    const line = "- Owns a laptop. ([[2026-09-25-0900-nix]], [[2026-09-20-1405-nix]]) {gading}";
+    expect(factsOf(line)[0]).toMatchObject({ text: "Owns a laptop.", source: "2026-09-25-0900-nix", older: ["2026-09-20-1405-nix"], readers: { people: ["gading"] } });
+    for (const id of ["2026-09-25-0900-nix", "2026-09-20-1405-nix"]) expect(withoutSources(line, new Set([id])).removed).toEqual(["Owns a laptop."]);
   });
 });
 
@@ -389,7 +395,7 @@ describe("golden files in the vault's hidden folders", () => {
   test("isProposal checks every field a decision reads", () => {
     expect(isProposal(READ)).toBe(true);
     const { current: _current, revisedAt: _revisedAt, ...fresh } = READ;
-    expect(isProposal({ ...fresh, subject: "shared", operation: { op: "add", section: "Home", text: "The router is in the hall." } })).toBe(true);
+    expect(isProposal({ ...fresh, subject: "shared", operation: { op: "add", section: "Home", text: "The router is in the hall." }, against: "The router is in the attic." })).toBe(true);
     for (const broken of [
       { ...READ, subject: undefined },
       { ...READ, subject: "../etc" },
@@ -401,6 +407,7 @@ describe("golden files in the vault's hidden folders", () => {
       { ...READ, operation: { op: "rename", n: 1 } },
       { ...READ, operation: { op: "remove", n: 0 } },
       { ...READ, current: 22 },
+      { ...READ, against: 7 },
       { ...READ, provenance: { source: "2026-09-27-2105-nouva" } },
       { ...READ, provenance: { readers: { people: "gading" } } },
       { ...READ, why: "because" },

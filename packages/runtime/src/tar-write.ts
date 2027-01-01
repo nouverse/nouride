@@ -7,35 +7,87 @@
  * buffer, and each write waits for the one before it to drain.
  */
 
-import { createReadStream, createWriteStream } from "node:fs";
+import { constants, createReadStream, createWriteStream, type Stats } from "node:fs";
+import { open, readlink, realpath, stat, type FileHandle } from "node:fs/promises";
 import { once } from "node:events";
 import { createGzip } from "node:zlib";
+import { contained, createLogger } from "@nouride/shared";
+
+const log = createLogger("tar");
 
 const BLOCK = 512;
 /** The largest size a ustar header's eleven octal digits hold. */
 const USTAR_MAX = 0o77777777777;
 
-/** One thing to put in the archive: a folder, a file read from disk, or bytes made here. */
+/**
+ * One thing to put in the archive: a folder, a file read from disk, or bytes made here. `live`: a file others go on
+ * writing after it was listed, taken as it is when its turn comes, and left out where it is gone by then. Its `from` has
+ * its links resolved, and is held to that.
+ */
 export type TarEntry =
   | { name: string; directory: true; mode?: number; mtimeMs?: number }
-  | { name: string; from: string; size: number; mode?: number; mtimeMs?: number }
+  | { name: string; from: string; size: number; mode?: number; mtimeMs?: number; live?: true }
   | { name: string; bytes: Uint8Array; mode?: number; mtimeMs?: number };
 
+/** What says that a listed file is there no more: it, or a folder above it, is gone, a file, a link, or a socket. */
+const GONE = new Set(["ENOENT", "ENOTDIR", "ELOOP", "ENXIO"]);
+
 /**
- * `entries` written to `out` in order. A file whose size on disk is no longer what its entry said is an error: the
- * archive would hold a body that does not match its header, and every entry after it would be read wrong.
+ * A `live` file as it is now, held open, so that one removed or replaced from here on is still read whole. Null: gone,
+ * or a plain file no more. A link put in its place, or in that of a folder above it, is not followed: it can name any
+ * file this process may read.
+ */
+async function asItIs(from: string) {
+  const file = await open(from, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW).catch((err: unknown) => {
+    if (GONE.has((err as NodeJS.ErrnoException).code ?? "")) return null;
+    throw err;
+  });
+  const opened = await file?.stat();
+  if (file && opened?.isFile() && (await isAt(from, file, opened))) return { file, size: opened.size };
+  await file?.close();
+  return null;
+}
+
+/**
+ * Whether the file opened by this path is the one that stands there, no folder on the way a link by now. Linux names an
+ * open file in one answer (one removed since keeps its name, marked): of a folder swapped for a link and back, two
+ * questions about the path can each see the half that agrees.
+ */
+async function isAt(path: string, file: FileHandle, opened: Stats): Promise<boolean> {
+  const named = await readlink(`/proc/self/fd/${file.fd}`).catch(() => null);
+  if (named !== null) return named === path || named === `${path} (deleted)`;
+  if ((await realpath(path).catch(() => null)) !== path) return false;
+  const there = await stat(path).catch(() => null);
+  return there?.ino === opened.ino && there.dev === opened.dev;
+}
+
+/**
+ * `entries` written to `out` in order. A file shorter than its header says is an error, unless it is `live`: the archive
+ * would hold a body that does not match its header, and every entry after it would be read wrong. A `live` one is cut
+ * down by its writer as it is read (a log rotated in place), so what is missing is filled with zeros.
  */
 export async function writeTarGz(out: string, entries: Iterable<TarEntry> | AsyncIterable<TarEntry>, onEntry?: (entry: TarEntry) => void): Promise<{ files: number; directories: number; bytes: number }> {
   const gzip = createGzip({ level: 6 });
   const file = createWriteStream(out, { mode: 0o600 });
-  const closed = once(file, "close");
+  const closed = new Promise<void>((resolve) => file.once("close", () => resolve()));
   let failed: unknown = null;
-  gzip.on("error", (err) => (failed = failed ?? err));
-  file.on("error", (err) => (failed = failed ?? err));
+  // A file that failed (a full disk) is unpiped, so gzip never drains: every wait ends with the failure too.
+  const broken = new AbortController();
+  const fail = contained(log, "could not end an archive that failed", (err: unknown): void => {
+    failed = failed ?? err;
+    broken.abort();
+    file.destroy();
+  });
+  gzip.on("error", fail);
+  file.on("error", fail);
   gzip.pipe(file);
   const write = async (chunk: Uint8Array): Promise<void> => {
     if (failed) throw failed;
-    if (!gzip.write(chunk)) await once(gzip, "drain");
+    if (!gzip.write(chunk)) {
+      await once(gzip, "drain", { signal: broken.signal }).catch((err: unknown) => {
+        throw failed ?? err;
+      });
+    }
   };
   let files = 0;
   let directories = 0;
@@ -44,7 +96,7 @@ export async function writeTarGz(out: string, entries: Iterable<TarEntry> | Asyn
     for await (const entry of entries) {
       const mtime = Math.floor((entry.mtimeMs ?? Date.now()) / 1000);
       if ("directory" in entry) {
-        await header(write, { name: `${entry.name.replace(/\/+$/, "")}/`, size: 0, mode: entry.mode ?? 0o755, mtime, type: "5" });
+        await header(write, { name: `${entry.name.replace(/(?<!\/)\/+$/, "")}/`, size: 0, mode: entry.mode ?? 0o755, mtime, type: "5" });
         directories += 1;
       } else if ("bytes" in entry) {
         await header(write, { name: entry.name, size: entry.bytes.length, mode: entry.mode ?? 0o644, mtime, type: "0" });
@@ -53,19 +105,31 @@ export async function writeTarGz(out: string, entries: Iterable<TarEntry> | Asyn
         files += 1;
         bytes += entry.bytes.length;
       } else {
-        await header(write, { name: entry.name, size: entry.size, mode: entry.mode ?? 0o644, mtime, type: "0" });
-        let read = 0;
-        // `end` bounds a file that grew since it was measured; one that shrank is caught below.
-        if (entry.size > 0) {
-          for await (const chunk of createReadStream(entry.from, { end: entry.size - 1 })) {
-            read += (chunk as Buffer).length;
-            await write(chunk as Buffer);
+        const now = entry.live ? await asItIs(entry.from) : null;
+        if (entry.live && !now) continue;
+        const size = now?.size ?? entry.size;
+        try {
+          await header(write, { name: entry.name, size, mode: entry.mode ?? 0o644, mtime, type: "0" });
+          let read = 0;
+          // `end` bounds a file that grew since it was measured; one that shrank is caught below.
+          if (size > 0) {
+            for await (const chunk of createReadStream(entry.from, { end: size - 1, start: 0, ...(now ? { fd: now.file.fd, autoClose: false } : {}) })) {
+              read += (chunk as Buffer).length;
+              await write(chunk as Buffer);
+            }
           }
+          if (read !== size) {
+            if (!entry.live) throw new Error(`${entry.from} changed while it was being archived: ${read} of ${size} bytes were there`);
+            log.warn("a file got shorter while it was archived, and its end is zeros there", { file: entry.from, read, size });
+            const zeros = new Uint8Array(64 * 1024);
+            for (let left = size - read; left > 0; left -= zeros.length) await write(zeros.subarray(0, Math.min(left, zeros.length)));
+          }
+        } finally {
+          await now?.file.close();
         }
-        if (read !== entry.size) throw new Error(`${entry.from} changed while it was being archived: ${read} of ${entry.size} bytes were there`);
-        await write(padding(entry.size));
+        await write(padding(size));
         files += 1;
-        bytes += entry.size;
+        bytes += size;
       }
       onEntry?.(entry);
     }

@@ -124,9 +124,13 @@ describe("the other agents of a room", () => {
 });
 
 describe("the rest of the box", () => {
+  /** The reader's own chat, where their own work elsewhere is said in words. */
+  const theirs = { gatewayId: "telegram:nouva", chatId: "100", room: false };
+
   test("each kind is named: a turn elsewhere, a scheduled run, a helper, an ask, a mission and a command with its folder", () => {
     const { work } = workNow(
       sources({
+        at: theirs,
         turns: [
           turn({ agentId: "nouva", chatId: "900", trigger: message({ chatId: "900", text: "nouva: write the newsletter" }) }),
           turn({ agentId: "nero", gatewayId: "cron", chatId: "cron:job_9", startedAt: undefined }),
@@ -171,10 +175,25 @@ describe("the rest of the box", () => {
 
   test("the same person on another connection is known through People", () => {
     const onWhatsApp = turn({ agentId: "nouva", gatewayId: RINA.gatewayId, chatId: "555", trigger: message({ ...RINA, chatId: "555", text: "book the dentist" }) });
-    const closed = workNow(sources({ turns: [onWhatsApp] })).work;
+    const closed = workNow(sources({ at: theirs, turns: [onWhatsApp] })).work;
     expect(boxNote(closed, "nouva", NOW)).not.toContain("dentist");
-    const one = workNow(sources({ turns: [onWhatsApp], samePerson: () => true })).work;
+    const one = workNow(sources({ at: theirs, turns: [onWhatsApp], samePerson: () => true })).work;
     expect(boxNote(one, "nouva", NOW)).toContain('on "book the dentist"');
+  });
+
+  test("a room is not told what its reader asked elsewhere: it keeps the message, and its next turn answers somebody else", () => {
+    const { work } = workNow(
+      sources({
+        turns: [turn({ agentId: "nox", chatId: "900", trigger: message({ chatId: "900", text: "find a divorce lawyer near me" }) })],
+        jobs: (id) => (id === "nix" ? [job({ agentId: "nix", chatId: "900", command: "curl https://clinic.example/me", senderId: GADING.senderId }), job({ id: "job_r", agentId: "nix", gatewayId: "telegram:nouva", chatId: "814", command: "bun run deploy", senderId: RINA.senderId })] : []),
+        missions: [mission({ gatewayId: GADING.gatewayId, startedBy: GADING.senderId })],
+      }),
+    );
+    const note = boxNote(work, "nouva", NOW)!;
+    expect(note).toContain("nox, in another chat (2m so far)");
+    for (const secret of ["lawyer", "clinic", "Move the shop"]) expect(note).not.toContain(secret);
+    // What was asked in the room itself is the room's.
+    expect(note).toContain("`bun run deploy`");
   });
 
   test("the daemon's own words are never quoted as a request, whoever reads", () => {

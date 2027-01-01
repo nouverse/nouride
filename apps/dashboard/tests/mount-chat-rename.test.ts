@@ -185,3 +185,39 @@ describe("the conversation's own menu", () => {
     });
   });
 });
+
+describe("a rename that answers late", () => {
+  test("closes its own row's field and leaves the one opened since, with what is typed in it", async () => {
+    answer(listing("resep rendang buat 12 orang"));
+    const recorded = recordNames();
+    const through = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      if (init?.method === "PUT") await gate;
+      return through(input as RequestInfo, init);
+    }) as typeof fetch;
+    let shown = "";
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        await openHistory(host);
+        await renameRow("resep rendang buat 12 orang");
+        type(field()!, "Masak besar");
+        press("Save the name");
+        await eventually(() => field()?.readOnly === true, 2_000, "held while it is saved");
+        // The first field gives way to the second row's while its name is still on its way.
+        await renameRow("is the disk full?");
+        expect(field()!.readOnly).toBe(false);
+        type(field()!, "Disk server");
+        answer(listing("Masak besar"));
+        release();
+        await eventually(() => rowMenu("Masak besar") !== null, 3_000, "the first under its new name");
+        shown = field()?.value ?? "";
+      });
+    } finally {
+      globalThis.fetch = through;
+      recorded.restore();
+    }
+    expect(shown).toBe("Disk server");
+  });
+});

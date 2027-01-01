@@ -6,6 +6,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { childSessionId, sessionIdFor } from "@nouride/shared";
 import { TELL_ASKER_RULE, tellAskerSaid } from "@/modules/pipeline/ask-update.ts";
 import { conversationOf } from "../helpers.ts";
 import { eventually } from "../wait.ts";
@@ -122,6 +123,34 @@ describe("a later word from the asked agent", () => {
     await eventually(() => replies(d.gateway).includes("Nox selesai."), 6_000, "the answer");
     expect(noxSaw(d)[0]).toBe("nera never asked you anything in this conversation: an update goes only to an agent that asked you here. Put it in your answer to nouva.");
     expect(updateWake(d)).toBeUndefined();
+  });
+
+  test("to an agent that asked it earlier in the conversation, it is about what that agent asked, not what is asked now", async () => {
+    const EARLIER = "Count the March invoices";
+    const d: Daemon = await daemon({
+      answer: async (who, body) => {
+        if (isNox(who)) {
+          if (toolResults(body).length > 0) return { text: "Done." };
+          await eventually(() => replies(d.gateway).includes("Nox lagi jalan."), 4_000, "the ask moved to the background");
+          // An ask of nera's, answered in this chat before.
+          const { gatewayId, chatId } = d.jobs.backgroundTurns("nouva")[0]!;
+          const asking = sessionIdFor({ agentId: "nera", gatewayId, chatId });
+          const id = d.bench.turns.begin({ sessionId: childSessionId(asking, "peer"), agentId: "nox", gatewayId, chatId, prompt: EARLIER, cause: { via: "ask_agent" } });
+          d.bench.turns.finish(id, { status: "done", reply: "41 invoices." });
+          return tellAsker({ to: "nera", text: "Correction: 42 invoices, one was filed late." });
+        }
+        if (who.kind === "agent" && who.id === "nera") return { text: "." };
+        return asking(body, { moved: "Nox lagi jalan.", update: "?", answer: "Nox selesai." });
+      },
+    });
+    say(d.gateway, "check my lists", "m1");
+    const wake = () => d.asked.find((request) => request.who.kind === "agent" && request.who.id === "nera");
+    await eventually(() => wake() !== undefined, 6_000, "the earlier asker woken");
+    expect(lastUser(wake()!.body)).toContain(`An update from nox, about what you asked it: "${EARLIER}"`);
+    expect(lastUser(wake()!.body)).not.toContain(DEPLOY);
+    // The asked agent's own record of it, which its next ask from that agent reads back, names the same ask.
+    await d.bench.pipeline.idle();
+    expect(d.bench.db.prepare<{ prompt: string }>("SELECT prompt FROM turn_records WHERE agent_id = 'nox' AND reply LIKE 'Correction: 42%'").all()).toEqual([{ prompt: EARLIER }]);
   });
 
   test("a turn an update woke cannot have one sent back: its ask's update is refused, and the two stop there", async () => {

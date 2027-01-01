@@ -123,6 +123,11 @@ export interface SkillDraft {
    * proposal to archive one nobody reads. Only the weekly review proposes any (`curator.ts`).
    */
   retire: string[];
+  /**
+   * A hash of each skill file it would overwrite or archive, as they read when it was written (`basis.ts`). Null for a
+   * new skill, and for a draft from before it was kept.
+   */
+  basedOn: string | null;
   /** The scrubbed excerpt the synthesis pass read. Null once a build stops storing them. */
   transcript: string | null;
   model: string | null;

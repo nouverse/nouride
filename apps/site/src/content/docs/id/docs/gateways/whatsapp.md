@@ -224,16 +224,19 @@ sambutannya seperti apa, bilang aja ke agent di grup itu.
 
 ## Satu orang, dua id
 
-Manusia yang sama muncul dengan dua alamat, `…@s.whatsapp.net` dan `…@lid`. Cantumkan keduanya di satu
-orang (People, atau berkasnya `people/sam.toml`), atau agent mengenalnya di satu alamat dan gak di alamat lain:
+Manusia yang sama muncul dengan dua alamat: nomornya, `…@s.whatsapp.net`, dan id tersembunyi, `…@lid`, yang
+dipakai kebanyakan pesan dengan nomornya disebut di sebelahnya. Di People, nomor teleponnya saja cukup (sejak 0.8.74):
 
 ```toml
 [person]
 name = "Sam"
-ids  = ["whatsapp:15550001111@s.whatsapp.net", "whatsapp:100000000000002@lid"]
+ids  = ["whatsapp:+1 555 000 1111"]
 ```
 
-`whatsapp:<id>` cocok di koneksi WhatsApp kamu yang mana pun; `whatsapp:main:<id>` cuma di koneksi itu.
+Saat dia pertama kali menulis, id asal pesannya ditambahkan ke berkasnya, dan sejak itu agent mengenalnya lewat
+yang mana pun. Kalau WhatsApp gak menyebut nomor di sebuah pesan, cuma id tersembunyinya yang bisa bilang itu
+siapa: setujui akun itu sebagai Sam di halaman Access. Id di sini berlaku di semua koneksi WhatsApp kamu, jadi
+ditulis tanpa nama koneksi: `whatsapp:main:<id>` ditolak.
 
 ## Tanda dibaca
 

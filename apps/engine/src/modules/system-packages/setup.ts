@@ -13,6 +13,8 @@
  * Pure: the facts are read by the caller.
  */
 
+import { typedLine } from "@nouride/runtime";
+
 /** The installer, as published — `apps/site/src/consts.mjs`, held equal by a test. */
 export const INSTALLER_URL = "https://get.nouride.com/install.sh";
 
@@ -67,7 +69,7 @@ export function packageSetup(facts: PackageFacts): PackageSetup {
  */
 function enableCommand(edition: string, installDir: string): string | null {
   if (edition !== "router" && edition !== "basic" && edition !== "unknown") return null;
-  const dir = installDir === DEFAULT_INSTALL_DIR ? "" : ` --dir ${installDir}`;
+  const dir = installDir === DEFAULT_INSTALL_DIR ? "" : ` --dir ${typedLine([installDir])}`;
   return `curl -fsSL ${INSTALLER_URL} | sudo sh -s -- --allow-packages${dir}`;
 }
 

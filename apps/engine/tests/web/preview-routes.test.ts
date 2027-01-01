@@ -39,6 +39,13 @@ describe("the words of an html block, by where they are in a reply", () => {
     expect(htmlBlockAt(whole, at(whole, PAGE), PAGE.length)).toBe(PAGE);
   });
 
+  test("a reply with Windows line ends, its block named with the last line's own or without it", () => {
+    const reply = REPLY.replaceAll("\n", "\r\n");
+    const words = PAGE.replaceAll("\n", "\r\n");
+    expect(htmlBlockAt(reply, at(reply, words), words.length)).toBe(words);
+    expect(htmlBlockAt(reply, at(reply, words), words.length + 1)).toBe(`${words}\r`);
+  });
+
   test("no other part of a reply is a page: its prose, a block in another language, part of a block, or more than one", () => {
     const js = 'fetch("/api/control/status")';
     for (const [from, length, why] of [

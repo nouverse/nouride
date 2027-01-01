@@ -21,6 +21,7 @@ import { artifactPicture } from "@/commons/lib/api.artifacts";
 import { ago } from "@/commons/lib/format";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
+import { showsError } from "@/commons/lib/held-read";
 
 function Row({ item, agentId, sessionId, mayLetGo, letGo, letting, close }: { item: ListedArtifact; agentId: string; sessionId: string; mayLetGo: boolean; letGo: () => void; letting: boolean; close: () => void }) {
   // One the transcript says was removed is not asked about: the same question the reply's card asks, and does not ask.
@@ -28,7 +29,7 @@ function Row({ item, agentId, sessionId, mayLetGo, letGo, letting, close }: { it
   const [unloaded, setUnloaded] = useState<string | null>(null);
   const picture = about.data?.picture && about.data.picture !== unloaded ? about.data.picture : null;
   const removed = item.gone || (about.error instanceof ApiError && about.error.status === 404);
-  const line = removed ? REMOVED : about.isError ? "Could not be opened" : item.made ? `${item.made.how} ${ago(item.made.when)}` : null;
+  const line = removed ? REMOVED : showsError(about) ? "Could not be opened" : item.made ? `${item.made.how} ${ago(item.made.when)}` : null;
   return (
     <li className={cn("grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-2.5 py-2 sm:grid-cols-[4rem_minmax(0,1fr)_auto]", item.active && "bg-secondary/[0.08]")} data-chat-artifact={item.at.path} data-active={item.active ? "" : undefined}>
       {picture ? (

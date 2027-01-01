@@ -41,7 +41,7 @@ export async function cron(client: Client, args: string[]): Promise<void> {
     const agent = flag("agent");
     const steps = flag("steps");
 
-    if (!id || (!at && !every && !cronExpr && !name && !text && !message && !agent && !steps)) {
+    if (!id || (!at && !every && !cronExpr && !flag("tz") && !name && !text && !message && !agent && !steps)) {
       usageLines(
         `${DIM}nouride cron update <id> [--name <name>] [--at <2h|timestamp> | --every <15m> | --cron "0 9 * * *"]\n` +
           `  [--tz <zone>] [--text <message> | --message <prompt> | --steps <file.json>] [--agent <id>]${RESET}`,
@@ -81,6 +81,8 @@ export async function cron(client: Client, args: string[]): Promise<void> {
     say(`${DIM}running…${RESET}`);
     const { outcome } = await client.post<{ outcome: CronRunOutcome }>(
       `/cron/${encodeURIComponent(id)}/run`,
+      undefined,
+      { wait: true },
     );
     say(`${runMark(outcome.status as Parameters<typeof runMark>[0])} ${outcome.status}`);
     return outcome.result ? say(`${DIM}${outcome.result}${RESET}`) : undefined;

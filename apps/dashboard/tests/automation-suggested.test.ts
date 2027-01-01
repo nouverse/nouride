@@ -89,6 +89,16 @@ describe("the banner's sentence", () => {
     expect(changeWords(automation(NOW), automation([{ ...NOW[0]!, onlyChanged: true }, ...NOW.slice(1)]), "UTC")).toBe("Changes step 1.");
   });
 
+  test("says where the results go and what it remembers, when either would change", () => {
+    const told = (mode: "announce" | "none" | "webhook", webhookUrl?: string) => automation(NOW, { delivery: { mode, ...(webhookUrl ? { webhookUrl } : {}) } });
+    expect(changeWords(told("none"), told("announce"), "UTC")).toBe("It would tell the chat how each run went.");
+    expect(changeWords(told("announce"), told("none"), "UTC")).toBe("It would no longer send anything: each run is kept under Recent runs.");
+    expect(changeWords(told("announce"), told("webhook", "https://example.com/a"), "UTC")).toBe("It would send each run's result to another app.");
+    expect(changeWords(told("webhook", "https://example.com/a"), told("webhook", "https://example.com/b"), "UTC")).toBe("It would send its results to another address.");
+    expect(changeWords(automation(NOW, { session: "isolated" }), automation(NOW), "UTC")).toBe("Between runs it would remember nothing.");
+    expect(changeWords(automation(NOW), automation(NOW, { session: "isolated" }), "UTC")).toBe("Between runs it would remember its own notes from earlier runs.");
+  });
+
   test("a change to the draft on the page says the same, and what only such a change can be: another agent, another end", () => {
     const draft = (steps: Step[], over: Partial<AutomationSummary> = {}) => draftOf(automation(steps, over), "UTC");
     const suggested = [NOW[0]!, say("tell", "It is down, and noted."), run("log", "date >> log")];
@@ -125,5 +135,15 @@ describe("a script a change brings", () => {
     expect(scriptsBrought(now, draft([script("s1", "print(1)"), run("s2", "ls")]))).toEqual([]);
     // A line of a shell is read on its card: only a script's text is behind a button.
     expect(scriptsBrought(now, draft([run("a", "rm -rf build"), script("b", "print(1)")]))).toEqual([]);
+  });
+
+  test("one that runs at the same time as others is named too, by the step it is part of", () => {
+    const together = (...steps: Step[]): Step => ({ id: "p", kind: "parallel", steps }) as Step;
+    const now = draft([run("a", "ls"), together(script("b", "print(1)"), run("c", "date"))]);
+    expect(scriptsBrought(now, now)).toEqual([]);
+    expect(scriptsBrought(now, draft([run("a", "ls"), together(script("b", "print(2)"), script("c", "print(3)"))]))).toEqual([2]);
+    expect(scriptsBrought(draft([run("a", "ls")]), now)).toEqual([2]);
+    // Taken out of the group as it is, it is the one the person has read.
+    expect(scriptsBrought(now, draft([run("a", "ls"), script("b", "print(1)")]))).toEqual([]);
   });
 });

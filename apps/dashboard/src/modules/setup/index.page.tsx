@@ -6,7 +6,7 @@
 
 import { SetupImport } from "@/commons/components/transfer/SetupImport";
 import { useCliAccounts } from "@/commons/hooks/use-cli-accounts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -176,13 +176,16 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
   const [apiKey, setApiKey] = useState("");
   const queryClient = useQueryClient();
 
-  const [tested, setTested] = useState(false);
+  /** What a test passed with, as it was sent: the fields can change while its answer is on its way. */
+  const [passed, setPassed] = useState<string | null>(null);
+  const toTest = () => ({ kind, base_url: baseUrl, api_key: apiKey, headers: draft.sentHeaders() });
+  const tested = passed === JSON.stringify(toTest());
 
-  const probe = useShownMutation({
-    mutationFn: () => api.probeProvider({ kind, base_url: baseUrl, api_key: apiKey, headers: draft.sentHeaders() }),
-    onSuccess: (result) => {
+  const probe = useMutation({
+    mutationFn: api.probeProvider,
+    onSuccess: (result, sent) => {
       if (!result.ok) throw new Error(result.plain || result.error || "Connection failed.");
-      setTested(true);
+      setPassed(JSON.stringify(sent));
       queryClient.prefetchQuery({
         queryKey: ["models"],
         queryFn: async () => result.models,
@@ -204,9 +207,7 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
     },
   });
 
-  const resetTested = () => { setTested(false); probe.reset(); };
-  const preset = PRESETS[kind];
-
+  const resetTested = () => { setPassed(null); probe.reset(); };
   return (
     <div className="rounded-[22px] border border-base-content/[0.08] bg-base-100 p-6 sm:p-8 shadow-soft space-y-5">
       <form
@@ -243,7 +244,7 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
             </button>
           ))}
         </div>
-        <p className="text-base-content/65 -mt-2 text-xs">{preset?.hint}</p>
+        <p className="text-base-content/65 -mt-2 text-xs">{PRESETS[kind]?.hint}</p>
 
         <div className="space-y-3.5">
           <label className="block space-y-1">
@@ -256,7 +257,8 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
                   e.target.value
                     .toLowerCase()
                     .replace(/[^a-z0-9_-]+/g, "-")
-                    .replace(/^-+|-+$/g, "")
+                    // One at its end stays, or "my-openai" could not be typed.
+                    .replace(/^-+/, "")
                     .slice(0, 32),
                 )
               }
@@ -298,7 +300,8 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
               resetTested();
             }}
           />
-          <ExtraHeaders value={draft.headers} onChange={draft.setHeaders} />
+          {/* The headers are part of what was tested: left as "Connected", Save skipped the test of the new ones. */}
+          <ExtraHeaders value={draft.headers} onChange={(text) => { draft.setHeaders(text); resetTested(); }} />
         </div>
 
         {(probe.isError || save.isError) && (
@@ -320,7 +323,7 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
             type="button"
             className={`btn btn-sm rounded-xl flex-1 font-semibold active:scale-95 transition-all ${tested ? "btn-success btn-outline" : "btn-ghost bg-base-200 border border-base-content/10"}`}
             disabled={probe.isPending || !baseUrl || !apiKey}
-            onClick={() => probe.mutate()}
+            onClick={() => probe.mutate(toTest())}
           >
             {probe.isPending ? (
               <><Loader2 size={15} className="animate-spin" /> Verifying…</>

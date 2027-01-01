@@ -10,6 +10,7 @@
  */
 
 import { join, listDir, parseToml, readTextFileSync, statFile } from "@nouride/runtime";
+import { startOf } from "@nouride/shared";
 import type { Audience } from "../access.ts";
 
 /** The settings file in a collection's folder. */
@@ -66,6 +67,8 @@ export interface Collection {
   settings: CollectionSettings;
   /** What in its `knowledge.toml` could not be read, said once where the collection is shown; its defaults stand. */
   problem?: string;
+  /** With a `problem` that is the whole file's: nothing a person wrote in it is in `settings`. */
+  unread?: true;
 }
 
 /** A collection id: a folder name a person can type, never one that walks out of the knowledge folder. */
@@ -98,7 +101,7 @@ function readersToml(readers: KnowledgeReaders): string {
 const strings = (value: unknown): string[] | null => (Array.isArray(value) && value.every((item) => typeof item === "string") ? value.map((item) => item.trim()).filter(Boolean) : null);
 
 /** A collection's settings from its `knowledge.toml`, and what of it could not be read. Unset keys take their defaults. */
-export function parseSettings(id: string, source: string | null): { settings: CollectionSettings; problem?: string } {
+export function parseSettings(id: string, source: string | null): Pick<Collection, "settings" | "problem" | "unread"> {
   const defaults: CollectionSettings = { name: id, description: "", agents: null, readers: { kind: "admins" }, about: [], archived: false };
   if (source === null) return { settings: defaults };
   let raw: Record<string, unknown>;
@@ -106,7 +109,7 @@ export function parseSettings(id: string, source: string | null): { settings: Co
     raw = parseToml<Record<string, unknown>>(source);
   } catch (err) {
     // Unreadable is closed: the admins', as a folder with no file is, until the file is fixed.
-    return { settings: defaults, problem: `${SETTINGS_FILE} could not be read: ${err instanceof Error ? err.message : String(err)}` };
+    return { settings: defaults, problem: `${SETTINGS_FILE} could not be read: ${err instanceof Error ? err.message : String(err)}`, unread: true };
   }
   const problems: string[] = [];
   const readers = readersFrom(raw.readers);
@@ -138,7 +141,7 @@ function linesFrom(value: unknown, max: number): Record<string, string> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const lines: Record<string, string> = {};
   for (const [path, line] of Object.entries(value)) {
-    if (typeof line === "string" && line.trim() && path.trim()) lines[path] = line.trim().slice(0, max);
+    if (typeof line === "string" && line.trim() && path.trim()) lines[path] = startOf(line.trim(), max);
   }
   return lines;
 }
@@ -173,8 +176,7 @@ export function readCollection(root: string, id: string): Collection {
   const dir = join(root, id);
   const file = join(dir, SETTINGS_FILE);
   const source = statFile(file) ? readTextFileSync(file) : null;
-  const { settings, problem } = parseSettings(id, source);
-  return { id, dir, settings, ...(problem ? { problem } : {}) };
+  return { id, dir, ...parseSettings(id, source) };
 }
 
 /**

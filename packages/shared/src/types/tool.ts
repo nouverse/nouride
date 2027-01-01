@@ -114,6 +114,13 @@ export interface ToolContext {
    */
   checkOnly?: true;
   /**
+   * Set only by the daemon for a call a connected app made by itself (`pipeline/direct-call.ts`), with no turn of the
+   * agent around it: the app, by the name its person gave it, for the words the person is asked in and for the audit row.
+   * `noSecrets`: its person did not let it use what is saved here, so its command is handed no secret at all, the ones
+   * every command gets included. On the context, not in the arguments, for the reason `ownCliTool` is.
+   */
+  app?: { name: string; noSecrets?: true };
+  /**
    * Set only by the daemon in a turn another agent asked for (`ask_agent`, 0.8.8): that agent's id. A background job
    * started here reports its end to it, never to this agent (`job-wakes.ts` `reportsTo`) — so `exec` moves no command to
    * the background by itself, and says so of one it was asked to. On 0.8.7 an asked agent's `du` went to the background
@@ -395,6 +402,11 @@ export interface Tool {
    */
   beforeGate?(args: Record<string, unknown>, ctx: ToolContext): Promise<void>;
   /**
+   * What the files this call runs were as its gate looked at them, in one text, or null where it runs none. An answer
+   * that comes when the call waits no longer is for those, and not for what they hold by the time it is made again.
+   */
+  runs?(args: Record<string, unknown>): string | null;
+  /**
    * What the person deciding is shown, where the arguments' shape says too little (`buildApprovalPreview` reads `path`,
    * `content`, `old_string`, `command`): the `persona` tool's diff against the file as it stands (0.8.8). Null: the
    * shape's preview.
@@ -517,7 +529,7 @@ export type HardlineClass =
    * `nouride access approve <code> --as <key>|--me`, which links the sender to that person. An admin is a person in
    * People holding an admin's dashboard account, so a chat id linked to their entry answers what only an admin may.
    * And what is remembered of a person: a fact that waits, answered for whoever it waits for, and all of it forgotten,
-   * which cannot be undone (`nouride memory approve|deny|forget`).
+   * which cannot be undone (`nouride memory approve|deny|keep|forget`).
    * Asked at every level, `trusted` too, and answered in a chat by an admin only.
    */
   | "people"
@@ -633,6 +645,8 @@ export interface ApprovalRequest {
    * so in a one-to-one chat the question goes out on the connection that chat is with (`boot/heard-on.ts`).
    */
   askedBy?: string;
+  /** The folder the call starts in, where its parameters name none. */
+  folder?: string;
   /**
    * The entry of the fixed list it was asked under, when it is on one — computed where the class is still in hand and
    * stored with the row (0.8.9). Who may answer reads it: `persona` and `people` are an admin's alone.
@@ -664,6 +678,17 @@ export interface ApprovalRequest {
    * seen — they looked like prompts lost on their way to the chat.
    */
   queued?: boolean;
+  /** The connected app it is asked for, where there is one: said by whoever shows it, from the chat it was asked in. */
+  app?: AskedForApp;
+}
+
+/**
+ * The connected app a question is about, by the name its person gave it: one in the work it gave an agent, or, `itself`,
+ * one of its own calls, which no agent decided on.
+ */
+export interface AskedForApp {
+  name: string;
+  itself?: true;
 }
 
 /** A process as it is told apart from a later one of the same number: its start time, as its system writes it. */

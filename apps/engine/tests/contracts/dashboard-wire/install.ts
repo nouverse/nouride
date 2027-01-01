@@ -23,6 +23,7 @@ import { AuditLog } from "@/commons/audit.store.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import { SettingsService } from "@/modules/config/settings/index.ts";
 import { createLicenseService, Licenses } from "@/modules/license/index.ts";
+import { accountOf } from "@/modules/mcp-server/app-person.ts";
 import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { CronStore, type JobInput } from "@/modules/cron/cron.store.ts";
 import { Quiet } from "@/modules/cron/quiet.ts";
@@ -47,7 +48,7 @@ import type { ControlDeps } from "@/modules/web/control/types.ts";
 import { GatewaySwitch } from "@/boot/gateway-switch.ts";
 import { cheapPasswords } from "../../helpers.ts";
 import { ANSWERS, nouverse } from "../../license/nouverse.ts";
-import { GADING_DM, SAM_DM, at, household, scripted, type Household } from "../../memory/fixture.ts";
+import { GADING_DM, SAM_DM, at, household, proposedIn, scripted, type Household } from "../../memory/fixture.ts";
 import { BENCH_MACHINE, pipelineBench, type Bench } from "../../pipeline-bench.ts";
 
 /** One instant every clock reads as. */
@@ -151,8 +152,9 @@ function outside(): typeof fetch {
 
 /**
  * A memory with something in each of its views, written by its nightly pass from a scripted model: a profile and the
- * shared page, summaries with tags, someone's word about somebody else, a house rule waiting for a person, a profile
- * tidied, a conversation the model never summarized and left after its attempts, and transcripts archived.
+ * shared page, summaries with tags, someone's word about somebody else, a house rule waiting for a person, two facts
+ * that disagree, a plan nobody has spoken of for long, a profile tidied, a conversation the model never summarized and
+ * left after its attempts, and transcripts archived.
  */
 async function remembered(h: Household): Promise<void> {
   // Searched by meaning, through the provider whose model list the Settings page reads.
@@ -173,12 +175,12 @@ async function remembered(h: Household): Promise<void> {
       { when: "lorong", answer: { summary: "Where the router is.", tags: ["home"], shared: [{ op: "add", section: "House", text: "The router is in the hall." }] } },
     ]).ask,
   );
-  const router = (await h.memory.proposals()).find((proposal) => JSON.stringify(proposal.operation).includes("router"));
+  const router = (await proposedIn(h)).find((proposal) => JSON.stringify(proposal.operation).includes("router"));
   if (router) await h.memory.approve(router.id);
 
-  // A profile past what the pass is shown of it, tidied: two facts merged, one dropped.
-  const notes = Array.from({ length: TIDY_PAST_FACTS }, (_, n) => `- Keeps note ${n + 1} about the garden. ([[2026-09-0${(n % 9) + 1}-0900-nix]]) {sam}`);
-  await writeTextFile(h.vault.person("sam"), ["---", "type: person", "name: Kak Sam", "---", "", "## Hardware", "- Owns a MacBook Air M1. ([[2026-09-01-0900-nix]]) {sam}", "- Owns a MacBook Air M1 laptop. ([[2026-09-05-0900-nix]]) {sam}", ...notes, ""].join("\n"));
+  // A profile past what the pass is shown of it, tidied once: two facts merged, one dropped. Three wait for a person.
+  const notes = Array.from({ length: TIDY_PAST_FACTS - 3 }, (_, n) => `- Keeps note ${n + 1} about the garden. ([[2026-09-0${(n % 9) + 1}-0900-nix]]) {sam}`);
+  await writeTextFile(h.vault.person("sam"), ["---", "type: person", "name: Kak Sam", "---", "", "## Hardware", "- Owns a MacBook Air M1. ([[2026-09-01-0900-nix]]) {sam}", "- Owns a MacBook Air M1 laptop. ([[2026-09-05-0900-nix]]) {sam}", ...notes, "## Life", "- Was born on 3 March. (in doubt 7f2a) ([[2026-09-01-0900-nix]]) {sam}", "- Was born on 13 March. (in doubt 7f2a) ([[2026-09-05-0900-nix]]) {sam}", "## Plans", "- Wants to learn the piano. ([[2026-09-05-0900-nix]]) {sam}", ""].join("\n"));
   await h.memory.sync();
 
   h.dm(GADING_DM, "nouva", "Cari memori soal board STB", "Sebentar.", at(22, 10));
@@ -478,8 +480,8 @@ export async function wireAnswers(): Promise<Record<string, unknown>> {
     const gading = config.people.find((person) => person.key === "gading")!;
     gading.ids = [...(gading.ids ?? []), `web:${tester.id}`];
     const cookie = `${SESSION_COOKIE}=${users.startSession(tester.id).token}`;
-    const mcpTokens = new McpTokenStore(db);
-    const token = mcpTokens.create({ person: "gading", agents: ["nouva"], scopes: ["memory", "personas"], label: "zed", now: INSTANT, expiresAt: null }).token;
+    const mcpTokens = new McpTokenStore(db, (person) => accountOf(config.people, person, (id) => users.byId(id) !== null));
+    const token = mcpTokens.create({ person: "gading", agents: ["nouva"], scopes: ["agents", "memory"], label: "zed", app: "zed", name: "Zed", now: INSTANT, lastsDays: null }).token;
 
     const notes = await workNotes(dataDir);
     const work = await missions(bench, notes, tester.id);

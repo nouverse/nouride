@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { createLicenseService, LicenseRefused, LicenseUnreachable, licenseServiceUrl, type Refusal } from "@/modules/license/index.ts";
-import { ANSWERS, BUILD, COMMUNITY, ID, JPEG, nouverse, PRO, SECRET } from "./nouverse.ts";
+import { ANSWERS, BUILD, COMMUNITY, ID, JPEG, nouverse, PRO, RATE, SECRET } from "./nouverse.ts";
 
 const BASE = "https://service.nouverse.tech";
 const MACHINE = { secret: SECRET, name: "home-server", version: "0.8.72", target: "linux-x64" };
@@ -25,7 +25,7 @@ describe("the two editions, and what Pro there is for this machine", () => {
   test("asked by what runs here, with nothing of the machine but that; both read as the Vault has them", async () => {
     const { asked, fetchImpl } = nouverse({ "/offer": ANSWERS.offer });
     const offer = await createLicenseService(BASE, fetchImpl).offer(ASKING);
-    expect(offer).toEqual({ community: COMMUNITY, pro: PRO, build: "none", libraryUrl: "https://app.nouverse.tech/vault/library" });
+    expect(offer).toEqual({ community: COMMUNITY, pro: PRO, rate: RATE, build: "none", libraryUrl: "https://app.nouverse.tech/vault/library" });
     expect(asked.map(({ method, url, body }) => ({ method, url, body }))).toEqual([{ method: "GET", url: `${BASE}/api/licenses/nouride/offer?version=0.8.72&target=linux-x64&track=latest`, body: null }]);
   });
 
@@ -54,6 +54,16 @@ describe("the two editions, and what Pro there is for this machine", () => {
     // The higher one it had is only shown beside the one it has, and is left out where it cannot be.
     expect((await offered({ pro: { ...PRO, price: { ...PRO.price, was: "1000" } } })).pro!.price).toMatchObject({ credits: "500", was: "1000" });
     expect((await offered({ pro: { ...PRO, price: { ...PRO.price, was: "a thousand" } } })).pro!.price).toMatchObject({ credits: "500", was: null });
+  });
+
+  test("what a NOU costs is read whole or not at all: none, zero, no number and half of one are no word on it", async () => {
+    const said = { unit: "NOU", USD: "12", IDR: "1500" };
+    expect((await offered({ rate: said })).rate).toEqual({ USD: "12", IDR: "1500" });
+    const none = [undefined, null, "10", [], {}, { USD: "12", IDR: "1500" }, { ...said, unit: "USD" }];
+    const wrong = ["USD", "IDR"].flatMap((currency) => [undefined, null, "", "0", "000", "-1", "1.5", "ten", "1e3", " 12", 12].map((cost) => ({ ...said, [currency]: cost })));
+    for (const rate of [...none, ...wrong]) expect({ rate, read: (await offered({ rate })).rate }).toEqual({ rate, read: undefined });
+    // The editions are the Vault's word all the same.
+    expect(await offered({ rate: { ...said, USD: "0" } })).toMatchObject({ pro: { price: PRO.price } });
   });
 
   test("the rest is left out where it is not there, and the edition is shown without it", async () => {

@@ -4,7 +4,7 @@
  */
 
 import { contained, createLogger, type SandboxOptions, type SandboxResult } from "@nouride/shared";
-import { forward, readCapped, settledAfter } from "./process-output.ts";
+import { forward, linesOf, readCapped, settledAfter, turnsFor, UNREAD_REST_MS } from "./process-output.ts";
 import { processGroupActivity } from "./process-activity.ts";
 import { commandsOomKills, inCommandsCgroup, oomKillsSince } from "./process-cgroup.ts";
 
@@ -22,7 +22,8 @@ import { systemProgram, withBinFirst } from "./process-shell.ts";
 import { asItsAgent, trackCommand, untrackCommand } from "./process-agents.ts";
 
 export { systemProgram } from "./process-shell.ts";
-import { readTextFileSync, statFile } from "./fs.ts";
+import { statFile } from "./fs.ts";
+import { readTextFileSync } from "./read-at-once.ts";
 
 const log = createLogger("runtime.process");
 
@@ -54,24 +55,6 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
   });
   trackCommand(proc.pid, line.pidFile);
 
-  /**
-   * Written and closed immediately.
-   *
-   * Closed, because a command reading to EOF — which is what every `--*-stdin` flag does — waits for
-   * the pipe to end, and a pipe nobody closes is a command that hits its own timeout with the value
-   * already delivered.
-   */
-  if (opts.stdin !== undefined && proc.stdin) {
-    // A command may exit without reading it, a refusal above all: the helper's `put` turning a file down. The write then
-    // breaks on a closed pipe, and that is no error of the run: its exit code and stderr say what happened.
-    try {
-      proc.stdin.write(typeof opts.stdin === "string" ? new TextEncoder().encode(opts.stdin) : opts.stdin);
-      await proc.stdin.end();
-    } catch (err) {
-      if ((err as { code?: string }).code !== "EPIPE") throw err;
-    }
-  }
-
   let timedOut = false;
   let aborted = opts.signal?.aborted === true;
   // When it last printed, for the one question a timeout raises: was it working, or waiting?
@@ -101,6 +84,9 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
   }
 
   try {
+    // Begun once its limit and its stop are set, and not waited for by itself: a command that never reads what it is
+    // given holds the write for as long as it runs, and waited for first, neither the limit nor a stop reached it.
+    const fed = opts.stdin === undefined ? null : fedTo(proc.stdin, opts.stdin, () => signalTree(proc, "SIGKILL"));
     const passOn = opts.onOutput;
     const onOutput = passOn
       ? (stream: "stdout" | "stderr", text: string) => {
@@ -109,7 +95,7 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
         }
       : undefined;
     const settled = settledAfter(proc.exited);
-    const [stdout, stderr, exitCode] = await Promise.all([
+    const [stdout, stderr, exitCode, broke] = await Promise.all([
       onOutput
         ? forward(proc.stdout, (text) => onOutput("stdout", text), settled)
         : readCapped(proc.stdout, opts.maxOutputBytes, settled),
@@ -117,7 +103,9 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
         ? forward(proc.stderr, (text) => onOutput("stderr", text), settled)
         : readCapped(proc.stderr, opts.maxOutputBytes, settled),
       proc.exited,
+      fed,
     ]);
+    if (broke !== null) throw broke;
 
     // What it started and did not wait for, read while its group can still be found: a command stopped or out of
     // time had its whole group ended, so only one that ended by itself can have left anything.
@@ -140,6 +128,36 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", onAbort);
     untrackCommand(proc.pid);
+  }
+}
+
+/**
+ * A write nobody waits for, to a program that may have ended: `exited` says so, and a broken pipe says no more. Only a
+ * promise is caught: a closed input answers with `true`, which its type does not say.
+ */
+function unawaited(write: unknown): void {
+  if (write instanceof Promise) write.catch(() => {});
+}
+
+/**
+ * `input` written to a command and closed, and what broke the write where that is an error of the run: the command is
+ * ended for it (`stop`), as it would wait for the rest. Never rejects.
+ *
+ * Closed, because a command reading to EOF — which is what every `--*-stdin` flag does — waits for the pipe to end, and a
+ * pipe nobody closes is a command that hits its own timeout with the value already delivered. A command may exit without
+ * reading it, a refusal above all: the helper's `put` turning a file down. The write then breaks on a closed pipe, and
+ * that is no error of the run: its exit code and stderr say what happened.
+ */
+async function fedTo(stdin: Bun.FileSink | undefined, input: string | Uint8Array, stop: () => void): Promise<unknown> {
+  try {
+    // Awaited: a write larger than the pipe is a promise, and its broken pipe went unhandled.
+    await stdin?.write(typeof input === "string" ? new TextEncoder().encode(input) : input);
+    await stdin?.end();
+    return null;
+  } catch (err) {
+    if ((err as { code?: string }).code === "EPIPE") return null;
+    stop();
+    return err;
   }
 }
 
@@ -213,7 +231,7 @@ export function spawnLongLived(
 ): LongLivedProcess {
   if (cmd.length === 0) throw new Error("spawnLongLived: empty command");
 
-  const own = asItsAgent(cmd, opts.agent, opts.cwd);
+  const own = asItsAgent(withOomPreference(cmd), opts.agent, opts.cwd);
   const proc = Bun.spawn({
     // An MCP server is a program somebody else wrote, run for an agent: it goes where an agent's commands go. And it
     // leads a group of its own, so stopping it stops what it started — `uvx` runs the server as a child of `uv`, and a
@@ -230,15 +248,20 @@ export function spawnLongLived(
   trackCommand(proc.pid, own.pidFile);
   void proc.exited.then(() => untrackCommand(proc.pid));
   const encoder = new TextEncoder();
+  // Whoever talks to it learns that it exited; why, the log says.
+  const endless = (): void => {
+    log.warn("a program that speaks in lines sent one without an end, and was stopped", { pid: proc.pid, program: cmd[0] });
+    signalTree(proc, "SIGKILL");
+  };
 
   return {
     pid: proc.pid,
     writeLine(line) {
-      proc.stdin.write(encoder.encode(`${line}\n`));
-      proc.stdin.flush();
+      unawaited(proc.stdin.write(encoder.encode(`${line}\n`)));
+      unawaited(proc.stdin.flush());
     },
-    lines: () => iterateLines(proc.stdout),
-    stderrLines: () => iterateLines(proc.stderr),
+    lines: () => linesOf(proc.stdout, endless),
+    stderrLines: () => linesOf(proc.stderr),
     exited: proc.exited,
     endInput: () => {
       try {
@@ -249,22 +272,6 @@ export function spawnLongLived(
     },
     kill: (signal = "SIGTERM") => signalTree(proc, signal),
   };
-}
-
-async function* iterateLines(stream: ReadableStream<Uint8Array>): AsyncIterableIterator<string> {
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {
-    buffer += decoder.decode(chunk, { stream: true });
-    let index: number;
-    while ((index = buffer.indexOf("\n")) >= 0) {
-      const line = buffer.slice(0, index).trimEnd();
-      buffer = buffer.slice(index + 1);
-      if (line) yield line;
-    }
-  }
-  const tail = buffer.trim();
-  if (tail) yield tail;
 }
 
 
@@ -347,7 +354,7 @@ export function spawnInteractive(
   const terminal = opts.tty === false ? null : terminalCommand(argv);
 
   // The terminal's `script` runs as the agent too: a pty the session's own user holds.
-  const own = asItsAgent(terminal ?? argv, opts.agent, opts.cwd);
+  const own = asItsAgent(withOomPreference(terminal ?? argv), opts.agent, opts.cwd);
   const proc = Bun.spawn({
     cmd: inCommandsCgroup(own.cmd),
     ...(own.cwd ? { cwd: own.cwd } : {}),
@@ -364,9 +371,11 @@ export function spawnInteractive(
   /** stdout and stderr interleave into one buffer: that is what a terminal shows, and prompts use both. */
   const pump = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
     const decoder = new TextDecoder();
+    const turn = turnsFor(() => (output.full() ? UNREAD_REST_MS : 0));
     try {
       for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {
         output.append(decoder.decode(chunk, { stream: true }));
+        await turn();
       }
     } catch {
       // The process ended mid-read. Whatever arrived is still in the buffer, which is what matters.
@@ -385,8 +394,8 @@ export function spawnInteractive(
     pid: proc.pid,
     tty: terminal !== null,
     write(data) {
-      proc.stdin.write(encoder.encode(data));
-      proc.stdin.flush();
+      unawaited(proc.stdin.write(encoder.encode(data)));
+      unawaited(proc.stdin.flush());
     },
     drain: () => output.drain(),
     running: () => alive,
@@ -515,6 +524,9 @@ const BACKGROUND_OOM_SCORE_ADJ = 500;
  * gone for the build that caused it. With the unit's `OOMPolicy=continue` the command is
  * killed alone, and the agent reads an exit it can report. Raising one's own score needs no privilege. Absent `choom`,
  * the command runs as before.
+ *
+ * So is what is started to stay: a coding CLI, an MCP server, a program held in a terminal. Each runs commands of its own,
+ * which have the score it has: a build that a coding CLI ran stood level with the daemon.
  */
 function withOomPreference(cmd: string[]): string[] {
   const choom = findChoom();

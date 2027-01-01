@@ -22,6 +22,7 @@ import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
 import { MemoryVectorStore } from "@/modules/memory/memory-vectors.store.ts";
 import { KnowledgeStore } from "@/modules/memory/knowledge/knowledge.store.ts";
+import type { ProposedChange } from "@/modules/memory/questions.ts";
 import type { ActivitySource } from "@/modules/memory/run.ts";
 import { vaultAt, type Vault } from "@/modules/memory/vault.ts";
 import type { TagTidyKept } from "@/commons/daemon-state.ts";
@@ -196,6 +197,11 @@ export async function household(
       removePath(dir);
     },
   };
+}
+
+/** The changes the pass proposed, among everything that waits for a person. */
+export async function proposedIn(h: Pick<Household, "memory">): Promise<ProposedChange[]> {
+  return (await h.memory.proposals()).filter((one): one is ProposedChange => "operation" in one);
 }
 
 /** An episode's file put in the vault by hand — as a restore, a sync tool or a person leaves one — for the next sync to find. */

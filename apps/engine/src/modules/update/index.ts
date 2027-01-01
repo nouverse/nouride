@@ -22,7 +22,7 @@
 
 import { createLogger } from "@nouride/shared";
 import { gatherInstallFacts, type InstallFacts } from "@/modules/update/facts.ts";
-import { markPendingUpdate } from "@/modules/update/confirm.ts";
+import { awaitingRestart, markPendingUpdate } from "@/modules/update/confirm.ts";
 import { SWAPPED } from "@/service/update-guard.ts";
 import { recordKeptBuild } from "./rollback.ts";
 
@@ -161,6 +161,31 @@ export class EditionChanging extends Error {
   }
 }
 
+/**
+ * A second swap asked for before the first has taken over. It would put the new build where the way back is kept, so a
+ * build that does not start would have nothing to be restored from.
+ */
+export class RestartPending extends Error {
+  override name = "RestartPending";
+  /** What is installed and waiting, or null while the files are still being put in place. */
+  constructor(readonly installed: string | null) {
+    super(
+      installed
+        ? `${installed} is installed already and takes over at the restart: to not wait for running work, run \`nouride restart --now\``
+        : "an update is being installed just now: wait for it to finish",
+    );
+  }
+}
+
+/** While `installStagedDownload` is at work, which is before there is a marker to say so. */
+let swapping = false;
+
+function refuseSecondSwap(facts: InstallFacts): void {
+  if (swapping) throw new RestartPending(null);
+  const waiting = awaitingRestart(facts.installDir, facts);
+  if (waiting) throw new RestartPending(waiting.edition === facts.edition ? `v${waiting.version}` : `the ${waiting.edition} build of v${waiting.version}`);
+}
+
 /** A change to an edition its source has no build of for this install. */
 export class EditionNotOffered extends Error {
   override name = "EditionNotOffered";
@@ -178,6 +203,7 @@ export async function startDownload(dataDir: string): Promise<{ check: UpdateChe
   const mod = required();
   if (changing) throw new EditionChanging();
   const facts = await gatherInstallFacts(dataDir);
+  refuseSecondSwap(facts);
   const check = await mod.checkForUpdate({ facts, source: activeSource(mod), track: trackOf() });
 
   if (!check.newer || !check.plan) throw new Error(`already on the newest release for this edition (${check.current})`);
@@ -241,7 +267,7 @@ class StagedReleaseRefused extends Error {
 
 /** What `installStagedDownload` reads: the plugin, where releases come from, this install, and the transfer. */
 export interface StagedInstallDeps {
-  mod: Pick<UpdateModule, "checkForUpdate" | "installStaged" | "checksumName" | "requiresSignature">;
+  mod: Pick<UpdateModule, "checkForUpdate" | "installStaged" | "checksumName" | "requiresSignature" | "VerificationFailed">;
   source: import("nouride-update").ReleaseSource;
   facts: InstallFacts;
   /** The edition of what was downloaded, where it is not the one installed. */
@@ -255,6 +281,16 @@ export interface StagedInstallDeps {
  * reachable only through the process's one provider and one transfer — so none was tested.
  */
 export async function installStagedDownload(deps: StagedInstallDeps): Promise<{ report: ApplyReport; plan: UpdatePlan }> {
+  refuseSecondSwap(deps.facts);
+  swapping = true;
+  try {
+    return await swapStaged(deps);
+  } finally {
+    swapping = false;
+  }
+}
+
+async function swapStaged(deps: StagedInstallDeps): Promise<{ report: ApplyReport; plan: UpdatePlan }> {
   const { mod, facts } = deps;
   const edition = deps.edition ?? facts.edition;
   const staged = deps.download.snapshot();
@@ -321,6 +357,10 @@ export async function installStagedDownload(deps: StagedInstallDeps): Promise<{ 
     // check said — including when no fresh check could be made.
     from: facts.version,
     fetchImpl: deps.fetchImpl,
+  }).catch(async (err: unknown) => {
+    // Kept, a file that failed its check was the one every next try installed: the same tag and size is not fetched again.
+    if (err instanceof mod.VerificationFailed) await deps.download.discard();
+    throw err;
   });
   log.info("update installed", { replaced: report.replaced, sha256: report.sha256, backup: report.backupDir });
   // What was kept, by whom and when, so `nouride update --rollback` can name it, tell it is the build before this
@@ -434,6 +474,8 @@ const ADDRESSES = 5;
  * one updates use, and a file that failed its check would be the one the next try installs.
  */
 export async function takeEdition(deps: TakeEditionDeps): Promise<{ report: ApplyReport; plan: UpdatePlan }> {
+  // Before the transfer is touched, and before an address is asked for.
+  refuseSecondSwap(deps.facts);
   // An update on its way when this was asked for: asked to start another, a transfer under way answers with itself.
   if (deps.transfer.snapshot().status === "downloading") await deps.transfer.discard();
   try {

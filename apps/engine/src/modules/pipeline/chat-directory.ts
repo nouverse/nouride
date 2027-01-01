@@ -22,7 +22,7 @@ export class ChatDirectory {
   ) {}
 
   /** A chat's type as its messages said it, or undefined before one did — whether a mission's link goes there (0.8.11). */
-  chatTypeOf(gatewayId: string, chatId: string): string | undefined {
+  chatTypeOf(gatewayId: string, chatId: string): ChatType | undefined {
     return this.o.chatTypes.of(gatewayId, chatId);
   }
 

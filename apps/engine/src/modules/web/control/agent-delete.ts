@@ -4,7 +4,7 @@
  * Nothing deleted one before: an agent could be turned off and its pack removed by hand, with its automations,
  * connections, grants and Linux user left behind. The rule: everything that makes the agent run is
  * deleted, with no folder to bring it back from; what happened stays. So its pack, its private folder with its coding
- * CLI's sign-ins, its automations, its grants and stored sign-ins, the connections only it answers, its seat in
+ * CLI's sign-ins, its work notes, its automations, its grants and stored sign-ins, the connections only it answers, its seat in
  * rooms, its background jobs and its user on the machine go, its open missions stopped first. Its chats, what it
  * remembered and the graph, its missions' records, the audit log and usage stay, and an agent made later under the
  * same id is joined to them. Which table is which is `ON_AGENT_DELETE` (`db/keys.ts`).
@@ -32,7 +32,7 @@ const log = createLogger("control.agent-delete");
 /** What the delete reaches of the daemon: the control routes' own, and the agents' users (`boot/agent-users.ts`). */
 export type AgentDeleteDeps = Pick<
   ControlDeps,
-  "ctx" | "registry" | "pipeline" | "approvals" | "grants" | "toolGrants" | "jobs" | "missions" | "cron" | "settings" | "rooms" | "mcpLogins" | "externalAgents" | "audit" | "folders" | "shares"
+  "ctx" | "registry" | "pipeline" | "approvals" | "grants" | "toolGrants" | "jobs" | "missions" | "cron" | "settings" | "rooms" | "mcpLogins" | "externalAgents" | "audit" | "folders" | "shares" | "notes"
 > & {
   /** The agent's connections to its connectors, closed with it. */
   mcp?: { disconnectAgent(agentId: string): Promise<void> | void } | undefined;
@@ -101,10 +101,11 @@ function connections(deps: Pick<AgentDeleteDeps, "ctx">, agentId: string): strin
   return deps.ctx.config.gateways.filter((gateway) => gateway.agent === agentId).map((gateway) => gateway.id);
 }
 
-/** Its own folders: its pack, and its private folder, which holds its coding CLI's sign-ins and its missions' folders. */
-function folders(deps: Pick<AgentDeleteDeps, "ctx" | "registry">, agentId: string): string[] {
+/** Its own folders: its pack, its private folder (its coding CLI's sign-ins and its missions' folders), its work notes. */
+function folders(deps: Pick<AgentDeleteDeps, "ctx" | "registry" | "notes">, agentId: string): string[] {
   const pack = deps.registry.get(agentId)?.dir;
-  return [...(pack ? [pack] : []), privateWorkspace(deps.ctx.config.daemon.workspaceDir, agentId)];
+  const notes = deps.notes?.folderOf(agentId);
+  return [...(pack ? [pack] : []), privateWorkspace(deps.ctx.config.daemon.workspaceDir, agentId), ...(notes ? [notes] : [])];
 }
 
 /** What `folders` hold together, as Files weighs a folder before it is deleted. */
@@ -169,7 +170,9 @@ async function removeFolder(agentId: string, path: string, asAgent = true): Prom
 /** The agent's work ended: its open missions stopped, its jobs killed, its turns cut, its coding CLI and connectors let go. */
 async function endWork(deps: AgentDeleteDeps, agentId: string, by: string): Promise<void> {
   // A mission's end reads "stopped by" whoever is named: the admin, and why, in words that follow that.
-  for (const mission of deps.missions?.stillOpen(agentId) ?? []) deps.missions!.stop(mission.id, `${by}, who deleted its agent ${agentId}`);
+  // The queued ones first: stopping one at work starts the next in line, which then tells its chat it started.
+  const open = (deps.missions?.stillOpen(agentId) ?? []).sort((a, b) => Number(b.status === "queued") - Number(a.status === "queued"));
+  for (const mission of open) deps.missions!.stop(mission.id, `${by}, who deleted its agent ${agentId}`);
   for (const job of deps.jobs?.running(agentId) ?? []) deps.jobs!.kill(job.id, `agent ${agentId} deleted by ${by}`);
   for (const turn of deps.pipeline.runningTurns()) {
     // A mission's turn was cut by its stop above; any other of its turns is cut here, chat by chat.
@@ -205,6 +208,7 @@ export async function deleteAgent(deps: AgentDeleteDeps, agentId: string, by: st
   for (const id of took.connections) {
     const removed = await deps.settings?.removeGateway(id, by, { keepToken: true });
     if (!removed?.ok) notes.push(`The connection ${id} could not be removed${removed && !removed.ok ? `: ${removed.error}` : ""}.`);
+    else if (removed.stillNamed) notes.push(`Take ${id} out of [channels] in the config.toml of ${removed.stillNamed.join(", ")}: it could not be changed.`);
   }
   deps.approvals.expireAll(agentId);
   deps.grants?.revokeAll(by, agentId);
@@ -212,7 +216,7 @@ export async function deleteAgent(deps: AgentDeleteDeps, agentId: string, by: st
   for (const server of agentSignIns(deps.ctx.db, agentId)) await deps.mcpLogins?.forget(agentId, server).catch((err: unknown) => log.warn("a deleted agent's sign-in could not be forgotten", { agent: agentId, server, error: String(err) }));
   const rows = forgetAgentRows(deps.ctx.db, agentId);
   // Its guest links went with their rows: the copies they named go now, not at the next hour's sweep.
-  deps.shares.sweep((agent) => deps.registry.get(agent) !== undefined);
+  deps.shares.sweep(deps.registry.everyId());
 
   // Its jobs' logs go with the jobs; the folder is made by asking for it, so it is asked for only to be removed.
   if (deps.jobs) paths.push(deps.jobs.logDirFor(agentId));

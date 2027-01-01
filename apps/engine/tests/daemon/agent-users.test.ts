@@ -241,7 +241,7 @@ test("a command for an agent whose folder is not made yet starts: the helper mak
 
 test("not found, commands run as the daemon's user and nothing is closed", async () => {
   const { config } = world();
-  await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users: null, reason: "not Linux" }) });
+  await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users: null, reason: "not Linux" }), unitHasAgentUsers: async () => false });
   expect(asItsAgent(["ls"], "nouva", "/w")).toEqual({ cmd: ["ls"], cwd: "/w" });
   expect(statSync(config.memory.dir).mode & 0o007).toBe(0o005);
 });

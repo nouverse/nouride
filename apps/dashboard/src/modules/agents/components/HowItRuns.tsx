@@ -25,6 +25,7 @@ import { api } from "@/commons/lib/api";
 import { EFFORT_LEVELS } from "@/commons/lib/api.agents";
 import { offeredProfiles } from "@/commons/lib/bundled-gateway";
 import { chatModels } from "@/commons/lib/model-kind";
+import { unlessSent, without } from "@/commons/lib/unsent";
 import { AgentWindow } from "./AgentWindow";
 import { NougateHidden } from "./NougateStanding";
 
@@ -45,6 +46,12 @@ function ownEffort(agent: Pick<AgentSummary, "effort" | "effortDefault">): strin
 /** A tier's first chip: the effort set for every agent's tier where there is one, else this agent's own Effort. */
 export function tierFollows(install: string | null | undefined): string {
   return install ? `Default (${install})` : "Same as Effort";
+}
+
+/** A tier's pick. One put back as the daemon has it is no pick: kept, it was sent over a change made meanwhile. */
+function picked(was: Partial<Record<Tier, string>>, tier: Tier, next: string, kept: string): Partial<Record<Tier, string>> {
+  const { [tier]: _before, ...others } = was;
+  return next === kept ? others : { ...others, [tier]: next };
 }
 
 export function HowItRuns({ agent, editable, own = false }: { agent: AgentSummary; editable: boolean; own?: boolean }) {
@@ -83,19 +90,20 @@ export function HowItRuns({ agent, editable, own = false }: { agent: AgentSummar
   // then written for. One that is refused stops the rest, and its reason is said under the form.
   const save = useShownMutation({
     mutationFn: async () => {
+      const sent = { provider, model, effort, tierModel, tierEffort };
       let answer: unknown = { ok: true };
       if (modelDirty) answer = await api.saveAgentModel(agent.id, { provider: currentProvider, model: currentModel.trim() });
       if (effortDirty) answer = await api.saveAgentEffort(agent.id, currentEffort || "default");
       if (Object.keys(tierChanges).length > 0) answer = await api.saveAgentTiers(agent.id, tierChanges);
-      return answer;
+      return { answer, sent };
     },
-    onSuccess: (answer) => {
+    onSuccess: ({ answer, sent }) => {
       saved(answer, `${agent.displayName || agent.id} runs as set`, "From its next turn, and the next piece of work it hands off.");
-      setProvider(null);
-      setModel(null);
-      setEffort(null);
-      setTierModel({});
-      setTierEffort({});
+      setProvider(unlessSent(sent.provider));
+      setModel(unlessSent(sent.model));
+      setEffort(unlessSent(sent.effort));
+      setTierModel((was) => without(was, sent.tierModel));
+      setTierEffort((was) => without(was, sent.tierEffort));
     },
     // Also after a refusal: what was sent before it was kept, and the page shows it.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["status"] }),
@@ -106,7 +114,7 @@ export function HowItRuns({ agent, editable, own = false }: { agent: AgentSummar
       ? undefined
       : {
           value: currentEffort,
-          onChange: setEffort,
+          onChange: (next: string) => setEffort(unlessSent(ownEffort(agent))(next)),
           levels: EFFORT_LEVELS,
           follow: `Default${agent.effortDefault ? ` (${agent.effortDefault})` : ""}`,
           hint: currentEffort ? `Each request asks for ${currentEffort}. A model that refuses it is sent none. A chat's own pick comes before it.` : agent.effortDefault ? `Follows the effort set for every agent, ${agent.effortDefault}.` : "No effort is asked for: the model thinks as its provider has it.",
@@ -124,7 +132,7 @@ export function HowItRuns({ agent, editable, own = false }: { agent: AgentSummar
       >
         <div className="space-y-2 lg:max-w-sm">
           <Field label="Provider" hint={profile ? `At ${profile.baseUrl}` : "Set up on the Models page."}>
-            <ProviderSelect profiles={profiles} value={currentProvider} onChange={setProvider} disabled={!editable} />
+            <ProviderSelect profiles={profiles} value={currentProvider} onChange={(next) => setProvider(unlessSent(agent.provider)(next))} disabled={!editable} />
           </Field>
           <NougateHidden providers={providers.data?.providers ?? []} />
         </div>
@@ -134,7 +142,7 @@ export function HowItRuns({ agent, editable, own = false }: { agent: AgentSummar
           <ModelEffort
             label="Model"
             hint="Pick one from the list, or type a model's name this provider takes."
-            model={{ value: currentModel, onChange: setModel, options: models, loading: modelList.isLoading }}
+            model={{ value: currentModel, onChange: (next) => setModel(unlessSent(agent.model)(next)), options: models, loading: modelList.isLoading }}
             effort={levels}
             disabled={!editable}
             {...(levels ? { className: BESIDE_OTHERS } : {})}
@@ -145,8 +153,8 @@ export function HowItRuns({ agent, editable, own = false }: { agent: AgentSummar
                 key={tier}
                 label={TIER_WORDS[tier].label}
                 hint={`${TIER_WORDS[tier].hint} Empty: ${tiers[tier].inherits}.`}
-                model={{ value: modelOf(tier), onChange: (next) => setTierModel((was) => ({ ...was, [tier]: next })), options: models, loading: modelList.isLoading, placeholder: tiers[tier].inherits }}
-                effort={own || !tiers[tier].effort ? undefined : { value: effortOf(tier), onChange: (next) => setTierEffort((was) => ({ ...was, [tier]: next })), levels: EFFORT_LEVELS, follow: tierFollows(tiers[tier].effort.install) }}
+                model={{ value: modelOf(tier), onChange: (next) => setTierModel((was) => picked(was, tier, next, tiers[tier].own ?? "")), options: models, loading: modelList.isLoading, placeholder: tiers[tier].inherits }}
+                effort={own || !tiers[tier].effort ? undefined : { value: effortOf(tier), onChange: (next) => setTierEffort((was) => picked(was, tier, next, tiers[tier].effort?.own ?? "")), levels: EFFORT_LEVELS, follow: tierFollows(tiers[tier].effort.install) }}
                 effortLabel={TIER_WORDS[tier].effort}
                 disabled={!editable}
                 {...(levels ? { className: BESIDE_OTHERS } : {})}
@@ -166,7 +174,7 @@ export function HowItRuns({ agent, editable, own = false }: { agent: AgentSummar
         ) : null}
         {own ? <p className="text-base-content/65 text-xs" data-own-efforts>Each thinks at the effort set above, with its coding app's models.</p> : null}
 
-        <ErrorNote error={save.error} />
+        <ErrorNote error={save.error ?? fetchModels.error} />
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" className="btn btn-primary btn-sm rounded-xl gap-1.5 shadow-xs active:scale-95 transition-all" disabled={!editable || !dirty || !currentModel.trim() || save.isPending}>
             {save.isPending ? <span className="loading loading-spinner loading-xs" /> : <Check size={14} aria-hidden="true" />}

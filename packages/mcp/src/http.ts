@@ -29,9 +29,11 @@
  * operator could not already cross.
  */
 
-import { createLogger, parseSse } from "@nouride/shared";
+import { createLogger, LONGEST_MESSAGE, parseSse, wholeText } from "@nouride/shared";
+import { pageIn } from "./answer.ts";
 import type { McpTransport, McpTransportFactory, McpTransportHandlers } from "./client.ts";
 import { authorizedFetch, withHeaders, type McpAuth } from "./http-auth.ts";
+import { httpFailure } from "./protocol.ts";
 
 const log = createLogger("mcp.http");
 
@@ -179,15 +181,15 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
         if (assigned) sessionId = assigned;
 
         if (!response.ok) {
-          const detail = await response.text().catch(() => "");
+          const detail = await pageIn(response);
           const reason = describeStatus(response.status, detail, sessionId !== undefined);
           // Said to the call first, so it fails with what the server answered; then the transport is over.
           if (response.status === 404 && sessionId !== undefined) {
-            if (id !== null) handlers.onMessage(errorResponse(id, reason));
+            if (id !== null) handlers.onMessage(httpFailure(id, reason, response.status));
             sessionGone(reason);
             return;
           }
-          throw new Error(reason);
+          throw new RefusedOverHttp(reason, response.status);
         }
 
         const contentType = response.headers.get("content-type") ?? "";
@@ -196,13 +198,12 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
           // the server close it afterwards. One that does not would otherwise leave this task — and
           // the connection under it — alive for the life of the daemon.
           for await (const event of parseSse(response.body, timeoutMs)) deliver(event.data);
-          return;
+        } else {
+          // 202 with an empty body is the documented answer to a notification: there is nothing to do with it.
+          deliver(await wholeText(response, LONGEST_MESSAGE));
         }
-
-        // 202 with an empty body is the documented answer to a notification. Nothing was returned
-        // and nothing is waiting, so there is nothing to do with it.
-        const body = await response.text();
-        deliver(body);
+        // A stream cut short, or a page that is no MCP server's: the call has all it will ever get.
+        if (id !== null && response.status !== 202) handlers.onAnswered?.(id);
       } catch (err) {
         if (closed) return;
         const reason = err instanceof Error ? err.message : String(err);
@@ -215,7 +216,7 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
           handlers.onLog?.(reason);
           return;
         }
-        handlers.onMessage(errorResponse(id, reason));
+        handlers.onMessage(httpFailure(id, reason, err instanceof RefusedOverHttp ? err.status : undefined));
       }
     };
 
@@ -247,7 +248,7 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
             return;
           }
           if (!response.ok) {
-            const reason = describeStatus(response.status, await response.text().catch(() => ""), sessionId !== undefined);
+            const reason = describeStatus(response.status, await pageIn(response), sessionId !== undefined);
             if (response.status === 404 && sessionId !== undefined) return sessionGone(reason);
             throw new Error(reason);
           }
@@ -346,8 +347,8 @@ export function sseTransport(options: HttpTransportOptions): McpTransportFactory
         }
         const response = answered.response;
         if (!response.ok) {
-          const detail = await response.text().catch(() => "");
-          throw new Error(describeStatus(response.status, detail, false));
+          const detail = await pageIn(response);
+          throw new RefusedOverHttp(describeStatus(response.status, detail, false), response.status);
         }
         // The reply is not here. In this transport a POST is acknowledged with 202 and the actual
         // response is written to the GET stream, which the read loop below is already draining.
@@ -359,7 +360,7 @@ export function sseTransport(options: HttpTransportOptions): McpTransportFactory
           handlers.onLog?.(reason);
           return;
         }
-        handlers.onMessage(errorResponse(id, reason));
+        handlers.onMessage(httpFailure(id, reason, err instanceof RefusedOverHttp ? err.status : undefined));
       }
     };
 
@@ -378,7 +379,7 @@ export function sseTransport(options: HttpTransportOptions): McpTransportFactory
         }
         const response = answered.response;
         if (!response.ok) {
-          const detail = await response.text().catch(() => "");
+          const detail = await pageIn(response);
           handlers.onClose(describeStatus(response.status, detail, false));
           return;
         }
@@ -462,7 +463,7 @@ function loginNeeded(handlers: McpTransportHandlers, id: number | null, challeng
   } else if (handlers.onAuthRequired) {
     handlers.onAuthRequired(id, challenge);
   } else {
-    handlers.onMessage(errorResponse(id, LOGIN_NEEDED));
+    handlers.onMessage(httpFailure(id, LOGIN_NEEDED, 401));
   }
 }
 
@@ -473,17 +474,33 @@ async function credentialWithin(auth: McpAuth | undefined, deadline: AbortSignal
   return (await Promise.race([auth.headers().catch(() => undefined), late])) ?? {};
 }
 
-/** A JSON-RPC error the client will match to its pending call. See the note at the top of the file. */
-function errorResponse(id: number, message: string): string {
-  // -32000 is the JSON-RPC "server error" range, which is the honest code here: the failure happened
-  // below the protocol, and nothing about it came from the peer's own error handling.
-  return JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message } });
+/** The server answered a message, and not with what it asks for. */
+class RefusedOverHttp extends Error {
+  constructor(
+    reason: string,
+    readonly status: number,
+  ) {
+    super(reason);
+    this.name = "RefusedOverHttp";
+  }
 }
 
 /** `ms`, or until `signal` fires — whichever is first. */
 function pause(signal: AbortSignal, ms: number): Promise<void> {
   const either = AbortSignal.any([signal, AbortSignal.timeout(ms)]);
   return new Promise((resolve) => either.addEventListener("abort", () => resolve(), { once: true }));
+}
+
+/** What a refusal's body says, where it is JSON with a sentence in it: a JSON-RPC error's, or a plain API's. Else the body as it came. */
+function sentenceIn(body: string): string {
+  if (!body.startsWith("{")) return body;
+  try {
+    const { error, error_description, message, detail } = JSON.parse(body) as Record<string, unknown>;
+    const said = [(error as { message?: unknown } | null | undefined)?.message, error_description, message, detail, error];
+    return said.find((one): one is string => typeof one === "string" && one.trim() !== "")?.trim() ?? body;
+  } catch {
+    return body;
+  }
 }
 
 /**
@@ -495,7 +512,7 @@ function pause(signal: AbortSignal, ms: number): Promise<void> {
  * on a config that worked a minute earlier.
  */
 function describeStatus(status: number, detail: string, hadSession: boolean): string {
-  const trimmed = detail.trim().slice(0, MAX_ERROR_DETAIL);
+  const trimmed = sentenceIn(detail.trim()).slice(0, MAX_ERROR_DETAIL);
   const suffix = trimmed ? `: ${trimmed}` : "";
 
   if (status === 401 || status === 403) {

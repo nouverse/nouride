@@ -16,9 +16,9 @@ afterEach(() => {
   bench = undefined;
 });
 
-test("a message with a listed id beside its own is answered; one whose other id is not on the list is given a code", async () => {
+test("a message with a listed id beside its own is answered; one whose other id is not on the list, or is somebody else's by now, is given a code", async () => {
   const gateway = new FakeGateway();
-  bench = await pipelineBench({ turns: [{ text: "Halo." }], agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read"]\n', gateways: [gateway], config: { security: { access: { mode: "pair" } } } });
+  bench = await pipelineBench({ turns: [{ text: "Halo." }, { text: "Halo lagi." }, { text: "Should not happen." }], agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read"]\n', gateways: [gateway], config: { security: { access: { mode: "pair" } } } });
   bench.pipeline.setTools(createBuiltinTools({ security: bench.config.security }));
   bench.pipeline.attach();
   bench.access.allowMany("telegram:main", [{ senderId: "@sam_lee" }], "gading");
@@ -30,6 +30,14 @@ test("a message with a listed id beside its own is answered; one whose other id 
   gateway.receive(envelope({ id: "m-known", timestamp: Date.now(), chatId: "700700700", senderId: "700700700", senderAlso: ["@sam_lee"], text: "halo" }));
   await eventually(() => bench!.requests.length === 1, 5_000, "the turn of the one let in");
   await eventually(() => gateway.sent.some((message) => message.text === "Halo."), 5_000, "its answer");
-  // No request was made of them: they were let in, not asked to pair.
-  expect(bench.access.get("telegram:main", "700700700")).toBeNull();
+  // No request was made of them: they were let in, not asked to pair. The answer is their account's from here on.
+  expect(bench.access.get("telegram:main", "700700700")).toMatchObject({ status: "approved", knownAs: "@sam_lee", code: null });
+
+  // They have another username now, and somebody else has theirs: the one who was let in is answered, and only they.
+  gateway.receive(envelope({ id: "m-renamed", timestamp: Date.now(), chatId: "700700700", senderId: "700700700", senderAlso: ["@sam_now"], text: "halo lagi" }));
+  await eventually(() => bench!.requests.length === 2, 5_000, "the turn of the one let in, under another username");
+  gateway.receive(envelope({ id: "m-next", timestamp: Date.now(), chatId: "700700702", senderId: "700700702", senderAlso: ["@sam_lee"], text: "halo" }));
+  await eventually(() => bench!.access.get("telegram:main", "700700702")?.status === "pending", 5_000, "the request of whoever has the username now");
+  await bench.pipeline.idle();
+  expect(bench.requests).toHaveLength(2);
 });

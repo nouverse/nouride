@@ -35,7 +35,7 @@ describe("the clock on a row", () => {
   });
 
   test("how long until — a denial's day, counted down", () => {
-    expect(inTime(now + 86_400_000 - 30_000, now)).toBe("in 24 h");
+    expect(inTime(now + 86_400_000 - 30_000, now)).toBe("in 1 day");
     expect(inTime(now + 40 * 60_000, now)).toBe("in 40 min");
     expect(inTime(now - 1, now)).toBe("in less than a minute");
   });

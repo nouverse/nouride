@@ -36,6 +36,7 @@ gate and audit as `exec`. The agent never reads the control token itself.
 | Make something happen at 9am, or when a webhook is called | dashboard → Work → Automations, `nouride cron`, or just ask | [Automations](/en/docs/manual/schedule/) |
 | See what every agent is doing at a glance | dashboard → Agents | [Office](/en/docs/manual/office/) |
 | Have Claude Code or Codex answer an agent | dashboard → Agents → New Agent, or ask the orchestrator | [External agents](/en/docs/manual/external-agents/) |
+| Use your agents from ChatGPT, Claude, an editor or another AI app | dashboard → Settings → Connected apps | [Connected apps](/en/docs/manual/connected-apps/) |
 | Check on it | `nouride status`, `nouride doctor` | [doctor](/en/docs/cli/doctor/) |
 | Back it up, upgrade it | `nouride db backup`, `nouride update --start` | [Maintenance](/en/docs/manual/maintenance/) |
 

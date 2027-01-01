@@ -13,7 +13,7 @@
  * directory is not being persisted, which is the failure this is built to avoid.
  */
 
-import { join, randomUuid, removePath, tempDir, writeBytesSync } from "@nouride/runtime";
+import { join, randomUuid, removePath, statFile, tempDir, writeBytesSync } from "@nouride/runtime";
 import {
   BRIDGE_PROTOCOL_VERSION,
   contained,
@@ -25,12 +25,12 @@ import {
 } from "@nouride/shared";
 import { parseMarkdown } from "../../commons/markdown.ts";
 import { chunkRendered, sendsText, withLinkLines } from "../../commons/text.ts";
-import { BaseGateway, type GatewayIdentity, deliverInParts, UndeliverableError } from "../../commons/resilience.ts";
-import { groupPeople, whatsappEnvelope, whatsappSenderId } from "./envelope.ts";
+import { BaseGateway, type GatewayIdentity, deliverInParts, UndeliverableError, UnderWayError } from "../../commons/resilience.ts";
+import { groupPeople, whatsappEnvelope } from "./envelope.ts";
 import { fetchWhatsAppFile } from "./media.ts";
 import { NumberItself } from "./number.ts";
 import { clearLogin } from "./login-folder.ts";
-import { toWhatsAppText } from "./format.ts";
+import { audioWordsAsText, toWhatsAppText } from "./format.ts";
 
 /**
  * How the bridge is reached.
@@ -100,8 +100,13 @@ export interface WhatsAppGatewayOptions extends GatewayIdentity {
  */
 const LOGOUT_GRACE_MS = 10_000;
 
-/** How long a `send` waits for its ack before giving up. */
-const ACK_TIMEOUT_MS = 30_000;
+/** How long the bridge gives one send to WhatsApp, a file's upload included: each command says it. */
+const SEND_TIMEOUT_MS = Number(process.env.NOURIDE_WA_SEND_TIMEOUT_MS ?? 60_000);
+/** How long past the bridge's own limit a send waits for its ack, so a slow upload is never given up here and sent again. */
+const ACK_GRACE_MS = 10_000;
+const ACK_TIMEOUT_MS = SEND_TIMEOUT_MS + ACK_GRACE_MS;
+/** A file's time grows with it, by a second a megabyte begun: a large one on a slow line is not a failed one. */
+const perMegabyte = (bytes: number) => Math.ceil(bytes / 1_000_000) * 1000;
 /**
  * A held file's download: a large one takes longer than a command's ack, and the engine's own deadline bounds it. A
  * backstop past that deadline, which grows by a second a declared megabyte: so does this, or it cut a large file first.
@@ -129,16 +134,11 @@ const LINK_LOST_MS = 3 * 60_000;
 const LOGOUT_CHECK_MS = 20_000;
 
 /**
- * WhatsApp's own ceiling on a text message.
- *
- * The platform's limit, not a readability choice — a smaller number here would split messages
- * WhatsApp would have delivered whole, and chunking exists to stop a send being *rejected*, not to
- * enforce brevity. Keeping a reply short enough to read on a phone is the prompt's job, and it says
- * so. Larger than Discord's 2000 and Telegram's 4096 by a wide margin, which is why this adapter went
- * without chunking at all and nothing visibly broke: a reply long enough to hit it is rare, and the
- * failure when it arrives is the whole message being refused.
+ * The longest text sent as one message; a longer reply goes in parts, each closing and opening again the code block it
+ * cuts (`chunk`). Cut here and nowhere after: a second cut in the bridge left a block open in one message and closed in
+ * the next, and a part that failed there took the ones before it out again.
  */
-const MAX_MESSAGE_CHARS = 65_536;
+const MAX_MESSAGE_CHARS = 4096;
 
 interface Pending {
   resolve: (id: string) => void;
@@ -159,9 +159,6 @@ export class WhatsAppGateway extends BaseGateway {
    * line at the end still shows the work.
    */
   readonly progressStyle = "summary" as const;
-
-  /** A number as a person writes it, as WhatsApp addresses it (`whatsappSenderId`). */
-  senderIdOf = whatsappSenderId;
 
   private channel: BridgeChannel | null = null;
   private readonly pending = new Map<string, Pending>();
@@ -185,6 +182,10 @@ export class WhatsAppGateway extends BaseGateway {
    * and worsens the restriction" — so trying again is not neutral, it is harmful.
    */
   private readonly refused = new Map<string, { code: string; reason: string; at: number }>();
+  /** The send under way, which the next one waits for (`sendInTurn`). */
+  private sending: Promise<unknown> = Promise.resolve();
+  /** The connect whose bridge is being opened; another, or none, once that one was given up. */
+  private opening: symbol | null = null;
   /** Sends parked until the bridge reports `ready`. See `awaitLink`. */
   private linkWaiters: { resolve: () => void; reject: (err: Error) => void }[] = [];
 
@@ -293,10 +294,17 @@ export class WhatsAppGateway extends BaseGateway {
     this.linked = false;
     if (this.everLinked) this.unlinkedSince = Date.now();
 
+    const opening = (this.opening = Symbol("connect"));
     const channel = await this.options.openChannel({
       sessionDir: this.options.sessionDir,
       encryptionKey: this.options.encryptionKey,
     });
+    // Given up while its bridge opened: closed here, since nothing else holds it. Kept, it took the place of the bridge
+    // opened after it, and two on one login end each other's connection.
+    if (this.opening !== opening) {
+      channel.close();
+      throw new Error("the connect was given up before its bridge opened");
+    }
     this.channel = channel;
 
     // Read before saying hello. The handshake reply is an event like any other, and a reader started
@@ -321,6 +329,7 @@ export class WhatsAppGateway extends BaseGateway {
   protected async disconnect(): Promise<void> {
     const channel = this.channel;
     this.channel = null;
+    this.opening = null;
     this.failPending("the gateway is shutting down");
     if (!channel) return;
     try {
@@ -387,16 +396,17 @@ export class WhatsAppGateway extends BaseGateway {
     await this.awaitLink(LINK_WAIT_MS);
 
     // No buttons here: a link under the message is a line of its text (`OutboundMessage.links`).
-    const text = withLinkLines(msg.text, msg.links);
+    const said = audioWordsAsText(msg);
+    const text = withLinkLines(said.text, msg.links);
     // Same guard as the other two adapters: `chunk("")` yields the "(empty response)" placeholder,
     // which belongs to a reply that produced no text and not to a message whose content is a file.
-    const textParts = sendsText({ ...msg, text })
+    const textParts = sendsText({ ...said, text })
       ? chunkRendered(text, MAX_MESSAGE_CHARS, (part) => toWhatsAppText(parseMarkdown(part)))
       : [];
 
     // Text in parts, then files — and if a part fails after one landed, only what is left goes into the
     // buffer (`deliverInParts`).
-    return await deliverInParts(msg, textParts, {
+    return await deliverInParts(said, textParts, {
       text: async (part, index, ids) => {
         // Chunked as markdown and converted per part, in that order — the same reason Telegram renders
         // after chunking: a byte budget cut through converted output lands inside a mark, and a `*`
@@ -412,10 +422,11 @@ export class WhatsAppGateway extends BaseGateway {
         const mentions = (msg.mentions ?? []).filter((jid) => text.includes(jid.split("@")[0] ?? jid));
 
         ids.push(
-          await this.request((id) => ({
+          await this.sendInTurn((id) => ({
             type: "send",
             id,
             chatId: msg.chatId,
+            timeoutMs: SEND_TIMEOUT_MS,
             text,
             // Only the first chunk quotes the trigger; repeating the quote on every part is unreadable.
             ...(index === 0 && msg.replyTo ? { replyTo: msg.replyTo } : {}),
@@ -428,28 +439,37 @@ export class WhatsAppGateway extends BaseGateway {
         let path = attachment.url;
         if (path && /^https?:\/\//i.test(path)) path = undefined;
 
-        if (!path && attachment.buffer) {
-          const tmpName = `wa_out_${randomUuid()}_${attachment.filename ?? "file"}`;
-          path = join(tempDir(), tmpName);
-          writeBytesSync(path, attachment.buffer);
+        // Bytes go to the bridge through a file of this send's own, gone when the send is over: left, each send and
+        // each retry kept a copy of somebody's file in the temp folder for good.
+        let copy: string | undefined;
+        try {
+          if (!path && attachment.buffer) {
+            path = copy = join(tempDir(), `wa_out_${randomUuid()}`);
+            writeBytesSync(copy, attachment.buffer);
+          }
+
+          if (!path) return;
+
+          const timeoutMs = SEND_TIMEOUT_MS + perMegabyte(attachment.buffer?.byteLength ?? statFile(path)?.size ?? 0);
+          ids.push(
+            await this.sendInTurn((id) => ({
+              type: "send_media",
+              id,
+              chatId: msg.chatId,
+              timeoutMs,
+              path: path!,
+              mimeType: attachment.mimeType ?? "application/octet-stream",
+              ...(attachment.filename ? { fileName: attachment.filename } : {}),
+              // The intent, which the mime type cannot express: `audio/ogg` is both a voice note and an
+              // audio file, and only one of them gets the push-to-talk bubble.
+              ...(attachment.type === "voice" ? { voice: true } : {}),
+              ...(attachment.caption ? { caption: attachment.caption } : {}),
+              ...(msg.mentions?.length ? { mentions: msg.mentions } : {}),
+            }), timeoutMs + ACK_GRACE_MS),
+          );
+        } finally {
+          if (copy) removePath(copy);
         }
-
-        if (!path) return;
-
-        ids.push(
-          await this.request((id) => ({
-            type: "send_media",
-            id,
-            chatId: msg.chatId,
-            path: path!,
-            mimeType: attachment.mimeType ?? "application/octet-stream",
-            // The intent, which the mime type cannot express: `audio/ogg` is both a voice note and an
-            // audio file, and only one of them gets the push-to-talk bubble.
-            ...(attachment.type === "voice" ? { voice: true } : {}),
-            ...(attachment.caption ? { caption: attachment.caption } : {}),
-            ...(msg.mentions?.length ? { mentions: msg.mentions } : {}),
-          })),
-        );
       },
     });
   }
@@ -473,7 +493,7 @@ export class WhatsAppGateway extends BaseGateway {
 
   /** A file its bridge holds until asked, or a path or a link as it is (`media.ts`). */
   override async fetchAttachment(attachment: Attachment): Promise<Uint8Array | null> {
-    return fetchWhatsAppFile(attachment, (ref) => this.request((id) => ({ type: "fetch_media", id, ref }), FETCH_TIMEOUT_MS + Math.ceil((attachment.size ?? 0) / 1_000_000) * 1000), this.log);
+    return fetchWhatsAppFile(attachment, (ref) => this.request((id) => ({ type: "fetch_media", id, ref }), FETCH_TIMEOUT_MS + perMegabyte(attachment.size ?? 0)), this.log);
   }
 
   /**
@@ -568,6 +588,20 @@ export class WhatsAppGateway extends BaseGateway {
 
   private send_(command: BridgeCommand): void {
     this.channel?.writeLine(JSON.stringify(command));
+  }
+
+  /**
+   * One send at a time, as the bridge takes them. Written while another was under way, its time to be answered ran out
+   * in the bridge's line: behind a long upload to one chat, a reply to another was given up here and went out twice.
+   */
+  private sendInTurn(build: (id: string) => BridgeCommand, within?: number): Promise<string> {
+    const sent = this.sending.then(() => {
+      // Gone while it waited: thrown, so the base class holds it for the next link.
+      if (!this.channel || !this.linked) throw new Error("the WhatsApp number went away before this could be sent");
+      return this.request(build, within);
+    });
+    this.sending = sent.catch(() => {});
+    return sent;
   }
 
   /** A command that expects an ack, resolved by id. */
@@ -793,7 +827,7 @@ export class WhatsAppGateway extends BaseGateway {
           if (entry) {
             clearTimeout(entry.timer);
             this.pending.delete(event.id);
-            entry.reject(new Error(event.message));
+            entry.reject(event.underWay ? new UnderWayError(this.id, "the file was still being uploaded when the time for it ran out. It may still arrive, so it was not sent again") : new Error(event.message));
             return;
           }
         }

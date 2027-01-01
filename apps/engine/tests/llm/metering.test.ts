@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ChatMessage, ChatParams, ChatResponse, LLMProvider, SessionKey, StreamChunk } from "@nouride/shared";
+import { LLMError, type ChatMessage, type ChatParams, type ChatResponse, type LLMProvider, type SessionKey, type StreamChunk } from "@nouride/shared";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import { migrate } from "@/db/index.ts";
 import { EventStore } from "@/modules/events/events.store.ts";
@@ -89,6 +89,19 @@ describe("the seam", () => {
       { input: 100, model: "b" },
       { input: 7, model: "c", estimated: true },
     ]);
+  });
+
+  test("a reply the provider began and declined was paid for: what it cost is reported, and the failure goes on", async () => {
+    const { provider } = counting();
+    const declined = new LLMError("the provider declined to answer", undefined, { usage: { inputTokens: 100, outputTokens: 3 } });
+    const reported: { input: number; output: number; model: string }[] = [];
+    const wrapped = metered({ ...provider, chat: async () => Promise.reject(declined) }, (usage, model) => void reported.push({ input: usage.inputTokens, output: usage.outputTokens, model }));
+    await expect(wrapped.chat({ model: "m", messages: [] })).rejects.toBe(declined);
+    expect(reported).toEqual([{ input: 100, output: 3, model: "m" }]);
+    // One that never reached the provider cost nothing that is known, and is reported as nothing.
+    const unreached = metered({ ...provider, chat: async () => Promise.reject(new LLMError("network error")) }, (usage, model) => void reported.push({ input: usage.inputTokens, output: usage.outputTokens, model }));
+    await expect(unreached.chat({ model: "m", messages: [] })).rejects.toThrow("network error");
+    expect(reported).toHaveLength(1);
   });
 
   test("a meter writes the row with its purpose, and a call of another kind says its own", () => {

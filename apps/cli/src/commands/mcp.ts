@@ -1,8 +1,9 @@
 import type { AckResponse, McpCatalogEntryResponse, McpCatalogResponse, McpLibraryResponse, McpLoginFinishResponse, McpLoginStartResponse, McpResponse, McpToolsResponse, StatusResponse, Client } from "@nouride/cli-kit";
 import { openLinePrompt, readStdin, type LinePrompt } from "@nouride/runtime";
-import { formatBytes, MCP_SCHEMA_WARN_BYTES } from "@nouride/shared";
+import { formatBytes, MCP_SCHEMA_WARN_BYTES, plural } from "@nouride/shared";
 import { BOLD, DIM, GREEN, RED, RESET, YELLOW, say, usageError, usageLines, fail, flagValue, hasFlag, knownAction } from "@nouride/cli-kit";
 import { saidSaved } from "../saved.ts";
+import { seen } from "../seen.ts";
 
 /**
  * `nouride mcp` — the install's MCP servers (0.7.19): one library (`agents/mcp.toml`), each server switched on per
@@ -27,7 +28,7 @@ export async function mcp(
   const has = (name: string): boolean => hasFlag(args, `--${name}`);
   /** Repeatable, because argv is a list and joining it on spaces loses arguments with spaces in. */
   const every = (name: string): string[] =>
-    args.flatMap((arg, i) => (arg === `--${name}` && args[i + 1] ? [args[i + 1] as string] : []));
+    args.flatMap((arg, i) => (arg === `--${name}` && args[i - 1] !== "--arg" && args[i + 1] ? [args[i + 1] as string] : []));
   /** The server named after the action — `nouride mcp rm notion` — or with `--name`. */
   const named = (): string | undefined => flag("name") ?? (args[1] && !args[1].startsWith("--") ? args[1] : undefined);
 
@@ -192,7 +193,7 @@ async function list(client: Client): Promise<void> {
     process.exitCode = 1;
   }
   if (library.servers.length === 0) {
-    say(`${DIM}no MCP servers yet: nouride mcp add, or Explore in the dashboard (Configure → MCP)${RESET}`);
+    say(`${DIM}no MCP servers yet: nouride mcp add, or Explore on the dashboard's Connectors page${RESET}`);
     return;
   }
   const { servers: live } = await client.get<McpResponse>("/mcp");
@@ -212,7 +213,7 @@ async function list(client: Client): Promise<void> {
       const sent = whole > 0 ? ` · ${whole} sent whole, ${formatBytes(state?.wholeBytes ?? 0)} per request` : "";
       const stood = behind > 0 ? ` · ${behind} behind \`use_tool\`` : "";
       const large = (state?.wholeBytes ?? 0) > MCP_SCHEMA_WARN_BYTES ? ` ${YELLOW}(large, see nouride doctor)${RESET}` : "";
-      const count = state?.toolsTotal === undefined ? `${state?.tools ?? 0} tool(s)` : `${state.tools} of ${state.toolsTotal} tools`;
+      const count = state?.toolsTotal === undefined ? `${state?.tools ?? 0} ${plural(state?.tools ?? 0, "tool")}` : `${state.tools} of ${state.toolsTotal} ${plural(state.toolsTotal, "tool")}`;
       say(`  ${mark} ${agent.id} ${DIM}· ${count}${sent}${stood}${agent.own ? " · its own credential" : ""}${RESET}${large}`);
       // Why it is not up, where a login would not fix it: the server's own answer, or the secret or key it lacks.
       if (state?.error && !state.connected) say(`    ${RED}${state.error}${RESET}`);
@@ -347,7 +348,7 @@ function plainEnv(pairs: string[]): Record<string, string> | undefined {
  * Without words, the catalog's own list: what Nouverse pinned first.
  */
 async function search(client: Client, query: string): Promise<void> {
-  const answer = await client.get<McpCatalogResponse>(`/mcp/catalog?q=${encodeURIComponent(query.trim())}`);
+  const answer = seen(await client.get<McpCatalogResponse>(`/mcp/catalog?q=${encodeURIComponent(query.trim())}`));
   for (const entry of answer.entries) {
     const how = entry.unsupported ? `${YELLOW}${entry.blocked?.label ?? "cannot run here"}${RESET}` : entry.runsVia === "remote" ? "remote" : `runs via ${entry.runsVia}`;
     const needs = entry.needs?.length ? ` · needs ${entry.needs.join(", ")}` : "";
@@ -374,7 +375,9 @@ async function addFromRegistry(
 ): Promise<void> {
   const agents = read.every("agent");
   const from = read.flag("from")!;
-  if (read.flag("command") || read.flag("url")) usageError("--from fills in the command or the URL itself; leave out --command and --url");
+  // What the entry itself says: a value given for it here would be dropped.
+  const theirs = ["--command", "--url", "--header", "--cwd", "--arg", "--sse"].filter((name) => hasFlag(args, name));
+  if (theirs.length > 0) usageError(`--from fills in how the server is run and reached; leave out ${theirs.join(", ")}`);
   const entry = await client.get<McpCatalogEntryResponse>(`/mcp/catalog/entry?name=${encodeURIComponent(from)}`);
   const result = entry.result;
   if (!result || "unsupported" in result) fail(`${from} cannot be added here: ${result?.unsupported ?? "it is not in the catalog"}`);
@@ -389,11 +392,12 @@ async function addFromRegistry(
   const unset = (draft.envInputs ?? []).filter((input) => input.required && !env[input.name]);
   if (unset.length > 0) usageError(`${from} needs ${unset.map((input) => input.name).join(", ")}`, unset.map((input) => `--env ${input.name}=<value>`).join(" "));
 
-  let token: string | undefined;
-  if (draft.token) {
-    if (hasFlag(args, "--stdin")) token = (await readStdin()).trim();
-    if (!token && draft.token.required) usageError(`${from} needs ${draft.token.name}: pipe it in`, `printf %s "$TOKEN" | nouride mcp add --from ${from} --stdin`);
+  let token = read.flag("token");
+  if (hasFlag(args, "--stdin")) {
+    token = (await readStdin()).trim();
+    if (!token) fail("--stdin was given but nothing arrived on stdin");
   }
+  if (!token && draft.token?.required) usageError(`${from} needs ${draft.token.name}: pipe it in`, `printf %s "$TOKEN" | nouride mcp add --from ${from} --stdin`);
   const name = read.flag("name") ?? draft.name;
   const added = await client.post<AckResponse>("/mcp/library", {
     name,
@@ -406,6 +410,7 @@ async function addFromRegistry(
     ...(Object.keys(env).length > 0 ? { env } : {}),
     ...(draft.headers ? { headers: draft.headers } : {}),
     ...(draft.token?.header ? { authHeader: draft.token.header } : {}),
+    ...(hasFlag(args, "--per-agent") ? { perAgent: true } : {}),
     ...(token ? { token } : {}),
     ...(pairs.length > 0 ? { envSecrets: Object.fromEntries(Object.entries(named).map(([variable, secret]) => [variable, { secret }])) } : {}),
     ...(agents.length > 0 ? { enable: agents } : {}),

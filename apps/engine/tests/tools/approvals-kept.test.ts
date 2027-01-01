@@ -83,6 +83,58 @@ async function leftOpen(g: SqliteApprovalGate, overrides: Partial<ApprovalAsk> =
 /** As 0.8.17 left a request it could not hand over, a crash before its shutdown: nothing of the asking process on its row. */
 const askedBefore0819 = () => db.prepare("UPDATE approvals SET extras_json = NULL").run();
 
+describe("a call whose scripts are rewritten while it is asked about", () => {
+  const before = { runs: "a".repeat(64) };
+  const after = { runs: "b".repeat(64) };
+
+  test("a late yes is for what they held: it runs that, and what they hold by now is asked about", async () => {
+    const { gate: g, notices } = gate();
+    await leftOpen(g, before);
+    expect(g.resolve(notices[0]!.request.id, "allow-once", "ana")).toBe(true);
+    await leftOpen(g, after);
+    expect(notices).toHaveLength(2);
+    // Written again as they were, the yes is still theirs, and once.
+    expect(await g.request(ask(before))).toMatchObject({ status: "approved", id: notices[0]!.request.id });
+    await leftOpen(g, before);
+    expect(notices).toHaveLength(3);
+  });
+
+  test("the question about what is gone goes, with nobody waiting on it, and one somebody waits on stays", async () => {
+    const { gate: g, notices } = gate();
+    await leftOpen(g, before);
+    await leftOpen(g, { ...before, params: { command: ["sudo", "apt-get", "upgrade"], cwd: "/srv" } });
+    const waiting = g.request(ask(after));
+    await asked(notices, 2);
+    // The other command's question is still its own, and the first in the chat's line now.
+    expect(g.pending().map((request) => [request.id, request.params.command])).toEqual([
+      [notices[1]!.request.id, ["sudo", "apt-get", "upgrade"]],
+      [expect.any(String), ["sudo", "apt-get", "update"]],
+    ]);
+    expect(g.get(notices[0]!.request.id)).toMatchObject({ status: "expired", resolvedBy: "system" });
+    const later = g.request(ask(before));
+    expect(g.pending()).toHaveLength(3);
+    g.shutDown();
+    await Promise.all([waiting, later]);
+  });
+
+  test("a restart keeps what they were, for an open question and for a yes nobody took yet", async () => {
+    const first = gate();
+    await leftOpen(first.gate, before);
+    first.gate.shutDown();
+    const second = gate();
+    second.gate.carryOver();
+    // Taken up by a call as it was, the row keeps it for the next process too.
+    await leftOpen(second.gate, before);
+    expect(second.notices).toEqual([]);
+    expect(second.gate.resolve(rows()[0]!.id, "allow-once", "ana")).toBe(true);
+    second.gate.shutDown();
+    const third = gate();
+    expect(third.gate.leftUnclaimed()).toHaveLength(1);
+    await leftOpen(third.gate, after);
+    expect(await third.gate.request(ask(before))).toMatchObject({ status: "approved" });
+  });
+});
+
 describe("across a restart", () => {
   test("a question a person has not answered is kept, and asked again with who asked and what `always` writes", async () => {
     const before = gate();
@@ -137,21 +189,21 @@ describe("across a restart", () => {
     expect(grants.liveKeys("nouva").has("gk_apt")).toBe(true);
   });
 
-  test("which agent asked for the work stays with the question, through a restart and a call taking it up", async () => {
+  test("which agent asked for the work, and the folder it is done in, stay with the question, through a restart and a call taking it up", async () => {
     const before = gate();
-    void before.gate.request(ask({ askedBy: "claude" }));
+    void before.gate.request(ask({ askedBy: "claude", folder: "/srv/shared" }));
     await asked(before.notices);
-    expect(before.notices[0]!.request.askedBy).toBe("claude");
+    expect(before.notices[0]!.request).toMatchObject({ askedBy: "claude", folder: "/srv/shared" });
     before.gate.shutDown();
 
     // The turn taken up makes the same call and waits on the question, which writes its row again; then the process dies.
     const middle = gate();
     middle.gate.carryOver();
-    void middle.gate.request(ask({ turnId: "turn_2", askedBy: "claude" }));
+    void middle.gate.request(ask({ turnId: "turn_2", askedBy: "claude", folder: "/srv/shared" }));
 
     const after = gate();
     const [kept] = after.gate.carryOver().kept;
-    expect(kept!.askedBy).toBe("claude");
+    expect(kept).toMatchObject({ askedBy: "claude", folder: "/srv/shared" });
     after.gate.resolve(kept!.id, "deny", "ana");
     // Settled too: a late press is told so on the connection its prompt went through.
     expect(after.gate.get(kept!.id)).toMatchObject({ status: "denied", askedBy: "claude" });

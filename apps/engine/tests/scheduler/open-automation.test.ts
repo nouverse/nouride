@@ -305,6 +305,14 @@ describe("a change", () => {
     expect(nowhere.content).toStartWith("`to` names no chat its results could go to.");
   });
 
+  test("one that reads its chat, changed into a list of steps, no longer does: the store refuses a list that would", async () => {
+    const reads = { ...BODY, payload: { kind: "agentTurn", message: "Sum up this chat." }, session: "chat" };
+    expect((await change({ name: BODY.name, when: SAID.when, tz: SAID.tz, prompt: "Sum up this chat, shorter." }, OPEN(reads))).isError).toBe(false);
+    const listed = await change({ name: BODY.name, when: SAID.when, tz: SAID.tz, steps: [{ prompt: "Sum up the mail." }, { ask: "Send it?" }] }, OPEN(reads));
+    expect(listed.content).toStartWith("Drawn on the page");
+    expect(offers.map((offer) => offer.value.session)).toEqual(["chat", "fresh"]);
+  });
+
   test("written whole: a mark the agent leaves off is off, and how long it lasts stays unless another length is said", async () => {
     const watch = { ...BODY, cron: undefined, tz: undefined, every: "10m", delivery: { mode: "announce", once: true, lasts: 6 * 3_600_000 } };
     const said = openSaid(readOpen(watch)!, { agentId: "nouva" });

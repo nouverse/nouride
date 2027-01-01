@@ -12,6 +12,8 @@
  * People, with the operator's notes about them, and reaches the prompt only when they are speaking.
  */
 
+import { join, removePath, statFile, writeTextFileAtomic } from "@nouride/runtime";
+
 /**
  * Standing procedure. Deliberately short: this section is essential in the prompt and is never
  * trimmed, so it is paid for on every single turn.
@@ -128,3 +130,25 @@ ids written here do nothing, and this directory is usually a git repository.
 
 \`nouride agent reload <id>\`: hot, no restart, no dropped conversation.
 `;
+
+/**
+ * The files of a pack being made, `config.toml` the last. A write that failed left half a pack: its id was refused on
+ * the next try, and the next start loaded it as an agent. `discard` takes back the folder where this made it, else only
+ * the files written into the empty one that was there, and returns what to tell the person.
+ */
+export function newPack(dir: string, id: string) {
+  const made = statFile(dir) === null;
+  const written: string[] = [];
+  return {
+    async write(name: string, content: string): Promise<void> {
+      await writeTextFileAtomic(join(dir, name), content);
+      written.push(name);
+    },
+    discard(err: unknown): string {
+      if (made) removePath(dir);
+      else for (const name of written) removePath(join(dir, name));
+      const what = written.includes("config.toml") ? "did not load" : "could not be written";
+      return `agents/${id}/ ${what}, so nothing was kept: ${String(err instanceof Error ? err.message : err)}`;
+    },
+  };
+}

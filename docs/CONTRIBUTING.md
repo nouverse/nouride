@@ -293,6 +293,10 @@ whatever it had set took them from every file after it. In the dashboard's tests
 (`useBorrowedGlobals()` at a file's top, then `borrow(dom, GLOBALS)`). What a library keeps on `globalThis` for
 itself is let through, by the two underscores its name starts with or by name in that file.
 
+The classes of the dashboard's DOM are held the same way (`apps/dashboard/tests/dom-classes-kept.ts`): happy-dom has
+one `Element` for every window of a process, so where a test says an element stands is said of every page after it.
+`onClass(prototype, stubs)` puts it there for one test, and what it answers takes it off again.
+
 ## Where CI runs: one switch
 
 Every job of every workflow — CI, the images, the site, the release and its signing — runs on GitHub's runners
@@ -325,7 +329,7 @@ now that the repository is public (2026-11-06).
 The whole procedure — the checks, the end-to-end run on the maintainers' box, the rollout to Boxes — is in the
 maintainers' private release runbook; the order, for anyone, is in `.agents/skills/nouride-contributing/references/repos-and-releases.md`.
 Once the version is set, `bun run scripts/release/license-copy.ts` writes the License page's copy of the two editions
-from the Nouverse Vault, which `publish.ts` refuses a release without (0.8.73).
+and of what a NOU costs from the Nouverse Vault, which `publish.ts` refuses a release without (0.8.73).
 In short, since 0.8.36: the release branch goes to `main` by a pull request, merged with a merge commit (never a
 squash: every commit a note cites stays in `main`), the branch is deleted, and the tag goes on the merge commit. The
 pull request's own check is the whole suite; the Pro half of it is asked for beside it, and neither runs a second

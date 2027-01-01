@@ -8,9 +8,11 @@
  * asked there about "the file you sent" can open it.
  */
 
+import { UnderWayError } from "@nouride/gateways";
 import { readFileBytes } from "@nouride/runtime";
-import { createLogger, type Attachment } from "@nouride/shared";
+import { contained, createLogger, type Attachment } from "@nouride/shared";
 import { isStored } from "@/modules/attachments/store.ts";
+import type { MissedFiles } from "@/modules/tools/builtins/attach.ts";
 import type { PipelineDeps } from "./deps.ts";
 
 const log = createLogger("pipeline.sent-files");
@@ -30,6 +32,12 @@ export interface SendAttachmentResult {
   delivered: boolean;
   /** The platform's refusal, in its words — a chat the bot cannot write to will not take the file later either. */
   refused?: string;
+  /** The refusal is of a file still on its way: it may arrive, so it is sent no other way either (`UnderWayError`). */
+  underWay?: true;
+  /** None went out, and a connection that is down holds them: they go when it is back, and sent again are there twice. */
+  held?: true;
+  /** The files that did not go out, where others did. */
+  missed?: MissedFiles;
 }
 
 /** A chat a file goes into: the connection it goes out on, and the chat there. */
@@ -40,15 +48,16 @@ export interface FilesTo {
 
 /**
  * Put files on the wire into a chat. Several are one set (`OutboundMessage.together`): an album where the platform
- * has albums, in this order.
+ * has albums, in this order. `late` is handed those a connection held, once they are there: all of them, or the rest.
  */
-export async function wireFiles(deps: Pick<PipelineDeps, "gateways">, to: FilesTo, files: readonly Attachment[]): Promise<SendAttachmentResult> {
+export async function wireFiles(deps: Pick<PipelineDeps, "gateways">, to: FilesTo, files: readonly Attachment[], late?: (landed: readonly Attachment[]) => void): Promise<SendAttachmentResult> {
   const gateway = deps.gateways.get(to.gatewayId);
   if (!gateway) {
     log.warn("a file to send has no gateway", { gateway_id: to.gatewayId });
     return { ids: [], delivered: false };
   }
   let ids: string[];
+  let missed: MissedFiles | undefined;
   try {
     ids = await gateway.send({
       gatewayId: to.gatewayId,
@@ -59,17 +68,20 @@ export async function wireFiles(deps: Pick<PipelineDeps, "gateways">, to: FilesT
       // Without where each was read from: that is for the sender's record, and a path of this machine is no platform's.
       attachments: files.map(({ readFrom: _from, ...file }) => file),
       ...(files.length > 1 ? { together: true as const } : {}),
+      // What is left of a message is its end: the text is empty here, so these are the last of the files.
+      onPartial: (rest, refused, underWay) => {
+        missed = { files: files.slice(files.length - (rest.attachments?.length ?? 0)), ...(refused ? { refused } : {}), ...(underWay ? { underWay: true as const } : {}) };
+      },
+      ...(late ? { onDelivered: contained(log, "could not keep files that landed later", () => late(missed?.files ?? files)) } : {}),
     });
   } catch (err) {
     log.warn("a sent file was refused", { gateway_id: to.gatewayId, error: String(err) });
-    return { ids: [], delivered: false, refused: err instanceof Error ? err.message : String(err) };
+    return { ids: [], delivered: false, refused: err instanceof Error ? err.message : String(err), ...(err instanceof UnderWayError ? { underWay: true as const } : {}) };
   }
-  return {
-    ids,
-    // A transport with ids proves delivery by producing one. A transport without them has nothing to
-    // prove it with, and its `send` throws when it fails — so reaching here is the proof.
-    delivered: gateway.addressableMessages === false || ids.length > 0,
-  };
+  // A transport with ids proves delivery by producing one. A transport without them has nothing to
+  // prove it with, and its `send` throws when it fails — so reaching here is the proof.
+  const delivered = gateway.addressableMessages === false || ids.length > 0;
+  return { ids, ...(missed ? { missed } : {}), delivered, ...(delivered ? {} : { held: true as const }) };
 }
 
 /** A sent file's copy: where it lies, and the ref `attachment_read` opens it by in the chat it went to. */

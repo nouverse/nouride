@@ -35,7 +35,7 @@ async function shared(it: ReturnType<typeof setup>, path: string, more: Record<s
   const id = made.body.link.id as string;
   const answer = await it.open(`${GUEST_PATH}/${id}`);
   const html = await answer.text();
-  const visit = new RegExp(`${GUEST_PATH}/${id}/[0-9a-z]{8,11}[A-Za-z0-9_-]{43}/`).exec(html)?.[0] ?? "";
+  const visit = new RegExp(`${GUEST_PATH}/${id}/[0-9a-z]{8,11}[0-9a-f]{8}[A-Za-z0-9_-]{43}/`).exec(html)?.[0] ?? "";
   return { id, html, visit, policy: answer.headers.get("content-security-policy") ?? "" };
 }
 
@@ -99,7 +99,7 @@ describe("a guest link to a PDF page", () => {
     expect(frame).toBe(`${GUEST_PATH}/${id}/${visit.split("=")[1]}/paper.pdf`);
     expect((await it.open(frame, { "sec-fetch-dest": "iframe" })).headers.get("content-type")).toBe("application/pdf");
     // With no visit, or another's, the PDF is as gone as the link's page.
-    expect((await it.open(frame.replace(/\/[0-9a-z]{8,11}[A-Za-z0-9_-]{43}\//, `/${"0".repeat(8)}${"A".repeat(43)}/`), { "sec-fetch-dest": "iframe" })).status).toBe(404);
+    expect((await it.open(frame.replace(/\/[0-9a-z]{8,11}[0-9a-f]{8}[A-Za-z0-9_-]{43}\//, `/${"0".repeat(16)}${"A".repeat(43)}/`), { "sec-fetch-dest": "iframe" })).status).toBe(404);
   });
 });
 

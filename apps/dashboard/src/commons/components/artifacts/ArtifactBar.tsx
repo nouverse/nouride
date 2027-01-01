@@ -17,7 +17,7 @@
  */
 
 import type { ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Database, Download, Ellipsis, Maximize2, MessageCircle, MessageSquarePlus, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, ZoomIn, ZoomOut } from "lucide-react";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { useWide } from "@/commons/hooks/use-wide";
@@ -272,6 +272,9 @@ function PhoneMore({ at, actions }: { at: ArtifactAt; actions: BarActions }) {
 export function FullBar({ at, title, line, actions, from, chat, pager }: { at: ArtifactAt; title: string; line: ReactNode; actions: BarActions; from?: string; chat?: ClosedChat; pager?: ReactNode }) {
   const wide = useWide();
   const backWord = from ? "Chat" : "Back";
+  const router = useRouter();
+  // The page it was opened from, where this window has one; Home for an address opened by itself.
+  const goBack = () => (router.history.canGoBack() ? router.history.back() : void router.navigate({ to: "/" }));
   const backInside = wide ? (
     <>
       <ArrowLeft size={14} aria-hidden="true" /> {backWord}
@@ -286,7 +289,7 @@ export function FullBar({ at, title, line, actions, from, chat, pager }: { at: A
       {backInside}
     </Link>
   ) : (
-    <button type="button" className={backClass} onClick={() => window.history.back()} aria-label={backLabel} title={backLabel} data-back>
+    <button type="button" className={backClass} onClick={goBack} aria-label={backLabel} title={backLabel} data-back>
       {backInside}
     </button>
   );

@@ -1,5 +1,5 @@
 import type { LogsResponse, Client } from "@nouride/cli-kit";
-import { flagValue, hasFlag, DIM, fail, RED, RESET, YELLOW, say, summarize, wholeNumber } from "@nouride/cli-kit";
+import { flagValue, hasFlag, DIM, fail, RED, RESET, YELLOW, say, summarize, usageError, wholeNumber } from "@nouride/cli-kit";
 
 /**
  * `nouride logs` — the recent log, from the daemon rather than the platform.
@@ -16,8 +16,12 @@ export async function logs(client: Client, args: string[]): Promise<void> {
   const level = flagValue(args, "--level");
   const component = flagValue(args, "--component");
 
+  // The route drops a level it does not know, which reads as "every line".
+  if (level && !(level in LEVEL_COLOR)) usageError(`--level takes debug, info, warn or error, not ${level}.`);
+
   const query = (since?: number): string => {
-    const params = new URLSearchParams({ limit: String(Number.isNaN(limit) ? 50 : limit) });
+    // `-n` is for the first page. A poll asks for everything past its cursor (0), or a busy second loses its oldest lines.
+    const params = new URLSearchParams({ limit: String(since !== undefined ? 0 : Number.isNaN(limit) ? 50 : limit) });
     if (level) params.set("level", level);
     if (component) params.set("component", component);
     if (since !== undefined) params.set("since", String(since));
@@ -48,6 +52,7 @@ export async function logs(client: Client, args: string[]): Promise<void> {
     if (!step) continue;
     // The new process's lines from its first, boot included — what somebody following a restart came to see.
     if (step.restarted) say(`${DIM}(the daemon restarted)${RESET}`);
+    if (step.missed > 0) say(`${DIM}(${step.missed} lines were written and dropped before they could be read)${RESET}`);
     for (const entry of step.lines) say(formatLogLine(entry));
     since = step.since;
   }
@@ -57,6 +62,8 @@ interface FollowStep {
   lines: LogsResponse["entries"];
   since: number;
   restarted: boolean;
+  /** Lines the ring let go of before this poll asked for them. */
+  missed: number;
 }
 
 /**
@@ -70,7 +77,8 @@ async function followStep(client: Pick<Client, "softGet">, path: string, since: 
     const page = await client.softGet<LogsResponse>(path);
     const cursor = followFrom(since, page);
     // Asked past a restarted daemon's newest line, the page is empty: the next poll asks from its first.
-    return { lines: cursor.restarted ? [] : page.entries, since: cursor.since, restarted: cursor.restarted };
+    if (cursor.restarted) return { lines: [], ...cursor, missed: 0 };
+    return { lines: page.entries, ...cursor, missed: Math.max(0, page.oldest - since - 1) };
   } catch (err) {
     const status = (err as { status?: number }).status;
     if (status !== undefined && status < 500) throw err;

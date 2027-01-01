@@ -113,7 +113,7 @@ export async function refusedByUnit(env: Readonly<Record<string, string | undefi
   return /^RestrictNamespaces=(?:true|yes)\s*$/m.test((await read().catch(() => null)) ?? "");
 }
 
-const VERSION = /\d+\.\d+(?:\.\d+)?(?:[-+][\w.]+)?/;
+const VERSION = /(?<!\d)\d+\.\d+(?:\.\d+)?(?:[-+][\w.]+)?/;
 const MISSING = /not found|No such file|ENOENT|executable file not found/i;
 
 export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, env: Record<string, string> = buildEnv({}), linux = process.platform === "linux", byUnit: () => Promise<boolean> = refusedByUnit): Promise<ScannedCli> {

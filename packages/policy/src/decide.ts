@@ -26,6 +26,7 @@
  * same things once; where each agent runs as its own user, the operating system says the rest.
  */
 
+import { findBlocked } from "./blocked.ts";
 import { classifyOnHost, credentialPath } from "./hardline.ts";
 import { launchedScript, programName, scriptSegments } from "./shell-segments.ts";
 import type { ExecGrant, ExecPolicy, ExecRequest, PolicyAsk, PolicyOutcome } from "./types.ts";
@@ -126,10 +127,13 @@ function writesOrRuns(program: string, words: readonly string[]): boolean {
   });
 }
 
-/** One command, its program and the words after it: everyday when the program is, and none of the words says otherwise. */
-function everydayCommand(words: readonly string[]): boolean {
+/**
+ * One command, its program and the words after it: everyday when the program is, and none of the words says otherwise.
+ * `anyOption`: a word of it can turn out to be any option there is, so the program must have none that says otherwise.
+ */
+export function everydayCommand(words: readonly string[], anyOption = false): boolean {
   const program = programName(words[0] ?? "");
-  return Object.hasOwn(EVERYDAY_PROGRAMS, program) && !writesOrRuns(program, words.slice(1));
+  return Object.hasOwn(EVERYDAY_PROGRAMS, program) && !(anyOption ? EVERYDAY_PROGRAMS[program]!.length > 0 : writesOrRuns(program, words.slice(1)));
 }
 
 function hasGrant(grants: DecideInput["grants"], key: string): boolean {
@@ -137,13 +141,6 @@ function hasGrant(grants: DecideInput["grants"], key: string): boolean {
   // leaves the false branch as the union when the array member is `readonly`. Both shapes are
   // accepted because the daemon holds a Set of keys while a test reads better as a list of grants.
   return "has" in grants ? grants.has(key) : grants.some((grant) => grant.key === key);
-}
-
-function matchesBlocked(argv: readonly string[], blocked: readonly string[]): string | null {
-  if (blocked.length === 0) return null;
-  const program = programName(argv[0] ?? "");
-  const joined = argv.join(" ");
-  return blocked.find((pattern) => program === pattern || joined.includes(pattern)) ?? null;
 }
 
 /**
@@ -170,7 +167,7 @@ export function decideExec(input: DecideInput): PolicyOutcome {
     return { action: "refuse", reason: "no command given" };
   }
 
-  const blocked = matchesBlocked(argv, policy.blocked);
+  const blocked = findBlocked(argv, policy.blocked);
   if (blocked) {
     return {
       action: "refuse",

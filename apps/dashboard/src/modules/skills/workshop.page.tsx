@@ -29,6 +29,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Lightbulb } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { canWrite, useMe } from "@/commons/lib/session";
+import { useUnsaved } from "@/commons/lib/unsaved";
+import { useAsksOnLeaving } from "@/commons/hooks/use-asks-on-leaving";
+import { useConfirm } from "@/commons/components/ui/confirm";
 import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { ListCard } from "@/commons/components/ui/ListCard";
@@ -36,8 +39,9 @@ import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { skillIsLive, skillIsShipped } from "./pool.facts";
-import { PoolList, type UnsavedTexts } from "./pool.list";
-import { DecidedStrip, DraftList } from "./drafts.panel";
+import { PoolList } from "./pool.list";
+import type { Typed, UnsavedTexts } from "./pool.typed";
+import { DecidedStrip, DraftList, type DraftEdit, type DraftEdits } from "./drafts.panel";
 import { SeenPanel } from "./seen.panel";
 import { LearningSettingsPanel } from "./learning-settings";
 import { ExplorePanel } from "./explore.panel";
@@ -77,20 +81,31 @@ export default function SkillWorkshopPage() {
   const [poolQuery, setPoolQuery] = useState("");
   // A skill's text typed and not saved, kept by the page: a switch that moves its row to the other list, or empties the
   // list it was in, takes the row and the list away, and the typing went with them.
-  const [texts, setTexts] = useState<Record<string, string>>({});
+  const [texts, setTexts] = useState<Record<string, Typed>>({});
   const unsaved: UnsavedTexts = {
     texts,
     keep: (name, next) =>
       setTexts((was) => {
         const kept = { ...was };
-        if (next === null) delete kept[name];
-        else kept[name] = next;
+        const now = typeof next === "function" ? next(was[name] ?? null) : next;
+        if (now === null) delete kept[name];
+        else kept[name] = now;
         return kept;
       }),
   };
 
+  // A draft rewritten and not kept yet, held here for the same reason. A draft's id is never used again, so what is
+  // left of one that was decided is never shown, and is not counted as unsaved.
+  const [draftEdits, setDraftEdits] = useState<Record<string, DraftEdit>>({});
+  const edits: DraftEdits = { byId: draftEdits, keep: (id, next) => setDraftEdits((was) => ({ ...was, [id]: next })) };
+
   const skills = catalog.data?.skills ?? [];
   const pending = drafts.data?.pending ?? [];
+  const typed = Object.keys(texts).length > 0 || pending.some((draft) => draft.id in draftEdits);
+  // Said to what would reload the page: under another tab, none of it stands in a field.
+  useUnsaved(typed);
+  const { ask, dialog } = useConfirm();
+  useAsksOnLeaving(typed, ask);
   const tab: Tab = chosen ?? (pending.length > 0 ? "pending" : "live");
   const decided = drafts.data?.recent ?? [];
   const editable = Boolean(catalog.data?.editable) && canWrite(me.data ?? null);
@@ -163,7 +178,7 @@ export default function SkillWorkshopPage() {
           <ErrorNote error={drafts.error} />
           {drafts.isPending ? (
             <ListLoading />
-          ) : pending.length === 0 ? (
+          ) : !drafts.data ? null : pending.length === 0 ? (
             <EmptyState
               icon={Lightbulb}
               title="Nothing waiting"
@@ -172,7 +187,7 @@ export default function SkillWorkshopPage() {
           ) : visiblePending.length === 0 ? (
             <p className="py-6 text-center text-sm text-base-content/65">No draft matches “{pendingQuery}”.</p>
           ) : (
-            <DraftList drafts={visiblePending} editable={editable} />
+            <DraftList drafts={visiblePending} editable={editable} edits={edits} />
           )}
           <DecidedStrip drafts={decided.slice(0, 5)} />
         </ListCard>
@@ -204,6 +219,7 @@ export default function SkillWorkshopPage() {
           ) : null}
         </ListCard>
       ) : null}
+      {dialog}
     </div>
   );
 }

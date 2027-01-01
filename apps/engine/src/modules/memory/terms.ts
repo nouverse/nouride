@@ -144,12 +144,40 @@ export function matchedLines(text: string, query: string, most = 3): string[] {
 /**
  * How much of two facts' wording is shared (Jaccard over words). Two conversations restating one
  * fact land around 0.8 — the same camera, the same addresses, a corrected path — while two different
- * facts about one subject stay near 0.2 however alike their opening words.
+ * facts about one subject stay near 0.2 however alike their opening words. Two that say the same of two people, or of
+ * two things, share as much as a restatement: `restate.ts` tells those apart.
  */
 export const SAME_FACT = 0.6;
 
+/** A number of one digit, which `tokens` leaves out: a search ranks nothing by it, and two facts may differ by it alone. */
+const DIGIT = /(?<![\p{L}\p{N}])\p{N}(?![\p{L}\p{N}])/gu;
+
+/** Words that are in every fact and tell none from another. */
+const EVERYWHERE = new Set("has have had uses use used likes like prefers prefer wants want plans plan works work lives live goes go takes take keeps keep gets get does do did will can may every each day one two new old now since and".split(" "));
+
+/** A fact's words that tell it from another, plurals cut back to their root. */
+export const rootsOfFact = (text: string): Set<string> => new Set(queryTerms(text).filter((word) => !EVERYWHERE.has(word)));
+
+/** Words that hold others together: the same thing said in other words has others of them, and nothing is lost with one. */
+const GRAMMAR = new Set("he him his she her hers its they them their who whom whose which there also has have does do did gets get uses use".split(" "));
+
+/** Words that say how sure or how much: one of them alone is no detail, and "may have" is not "has". */
+const HOW = new Set("would could should some any".split(" "));
+
+/** A word without the ending of a plural or a verb, so `called` is in "no calls". One ending cut wrong is cut the same in both. */
+export function stem(word: string): string {
+  const cut = word.replace(/(?<![sui])s$/, "").replace(/(?:ing|(?<!e)ed)$(?<=[aeiouy].*(?:ing|ed))/, "").replace(/[ey]$/, "").replace(/([b-df-hj-np-tv-z])\1$/, "$1");
+  return cut.length >= 3 ? cut : word;
+}
+
+/** What a fact says, word by word, however it is put: what is not here once two are made one is lost (`weigh.ts`). */
+export const stemsOfFact = (text: string): Set<string> => new Set([...rootsOfFact(text)].filter((word) => !GRAMMAR.has(word) && !HOW.has(word)).map(stem));
+
+/** The same with the words that tell no two facts apart, and that one may still turn on: `may`, `every`, `new`, `wants`. */
+export const allStemsOfFact = (text: string): Set<string> => new Set(queryTerms(text).filter((word) => !GRAMMAR.has(word)).map(stem));
+
 /** A text's words, each once — what two facts' wording is compared by. */
-export const wordSet = (text: string): Set<string> => new Set(tokens(text));
+export const wordSet = (text: string): Set<string> => new Set([...tokens(text), ...(text.match(DIGIT) ?? [])]);
 
 export function sharedWords(left: ReadonlySet<string>, right: ReadonlySet<string>): number {
   let shared = 0;
@@ -157,13 +185,21 @@ export function sharedWords(left: ReadonlySet<string>, right: ReadonlySet<string
   return shared;
 }
 
-/** `wordOverlap` of two word sets already read. */
 export function overlapOf(left: ReadonlySet<string>, right: ReadonlySet<string>): number {
   const shared = sharedWords(left, right);
   const union = left.size + right.size - shared;
   return union ? shared / union : 0;
 }
 
-export function wordOverlap(a: string, b: string): number {
-  return overlapOf(wordSet(a), wordSet(b));
+/**
+ * FNV-1a, eight hex digits: a fact's id from its text, so a vector follows the fact and not its line number; the text a
+ * vector was made from, so a changed summary is embedded again; and what two facts in doubt are marked with.
+ */
+export function textHash(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
 }

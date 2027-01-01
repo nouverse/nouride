@@ -7,7 +7,7 @@
  * package's business, and nothing above it should know either spelling.
  */
 
-import type { ProviderKind } from "@nouride/shared";
+import { type ProviderKind, wholeJson } from "@nouride/shared";
 import { ANTHROPIC_VERSION } from "./anthropic.ts";
 
 /** What a wire format can carry, whatever the model behind it. */
@@ -72,11 +72,11 @@ function outputOf(entry: Record<string, unknown>): number | undefined {
 
 /**
  * A listing, or why there is none: `invalid_url`, `unauthorized` (401/403), `not_found` (404), `status` (any other
- * answer that is not OK), `timeout`, `unreachable`. `url` is what was asked, for a message to name.
+ * answer that is not OK), `unreadable` (an OK answer that is cut short or not JSON), `timeout`, `unreachable`. `url` is what was asked, for a message to name.
  */
 export type ModelListing =
   | { ok: true; url: string; models: ListedModel[] }
-  | { ok: false; url: string; reason: "invalid_url" | "unauthorized" | "not_found" | "status" | "timeout" | "unreachable"; status?: number };
+  | { ok: false; url: string; reason: "invalid_url" | "unauthorized" | "not_found" | "status" | "unreadable" | "timeout" | "unreachable"; status?: number };
 
 /** How each format is asked: its auth, and Anthropic's version, which `/v1/models` requires as the Messages API does. */
 function headersFor(kind: ProviderKind, apiKey: string): Record<string, string> {
@@ -98,7 +98,7 @@ export async function listModels(input: {
   let url: string;
   try {
     new URL(input.baseUrl);
-    url = `${input.baseUrl.replace(/\/+$/, "")}/models`;
+    url = `${input.baseUrl.replace(/(?<!\/)\/+$/, "")}/models`;
   } catch {
     return { ok: false, url: input.baseUrl, reason: "invalid_url" };
   }
@@ -112,7 +112,13 @@ export async function listModels(input: {
     if (res.status === 401 || res.status === 403) return { ok: false, url, reason: "unauthorized", status: res.status };
     if (res.status === 404) return { ok: false, url, reason: "not_found", status: 404 };
     if (!res.ok) return { ok: false, url, reason: "status", status: res.status };
-    return { ok: true, url, models: readListing(await res.json().catch(() => ({}))) };
+    // Read as a list of none, a cut answer or a login page erased the context windows kept from the listing before.
+    const body = await wholeJson(res).catch((err: unknown) => {
+      if (controller.signal.aborted) throw err;
+      return undefined;
+    });
+    if (body === undefined) return { ok: false, url, reason: "unreadable" };
+    return { ok: true, url, models: readListing(body) };
   } catch (err) {
     return { ok: false, url, reason: err instanceof Error && err.name === "AbortError" ? "timeout" : "unreachable" };
   } finally {

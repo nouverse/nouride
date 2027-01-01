@@ -262,7 +262,7 @@ What bounds it is configuration, so the ceiling is at least knowable
 
 | Setting | Default | Why it drives memory |
 |---|---|---|
-| `tool_max_output_bytes` | 100 MB | Disk, not memory: what one `exec` may write to its spill file. In memory it holds at most ~64KB plus a ~96KB head and tail per call, whatever the command prints. |
+| `tool_max_output_bytes` | 100 MB | Disk, not memory: what one `exec` may write to its spill file, and a background job to its log, which keeps the last 64KB besides. In memory it holds at most ~64KB plus a ~96KB head and tail per call, whatever the command prints. |
 | `max_tool_iterations` | 250 | Tool calls in a single turn. 5–9999. An agent's own `[llm]` table overrides it. |
 | `max_conversation_turns` | 200 | Stored history per conversation. |
 | `max_context_ratio` | 0.8 | Share of the model's context window that gets filled. |

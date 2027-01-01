@@ -334,3 +334,28 @@ describe("what is drawn over a cat", () => {
     expect([statusOf({ state: "running" }), cannotWork({ state: "running" })]).toEqual(["idle", false]);
   });
 });
+
+describe("the rooms' furniture", () => {
+  test("is painted again when another agent brings a bed, a sofa and chairs into a room of the same size", () => {
+    const globals = borrowedGlobals();
+    globals.borrow({ document: new Window().document });
+    try {
+      const drawn: unknown[] = [];
+      const context = new Proxy({} as Record<string, unknown>, { get: (kept, key) => (key === "drawImage" ? (image: unknown) => void drawn.push(image) : (kept[key as string] ?? (() => {}))) });
+      const scene = new OfficeScene({ width: 0, height: 0, getContext: () => context } as unknown as HTMLCanvasElement);
+      const painted = (ids: string[]) => {
+        const layout = layoutOffice(ids.map((id, i) => ({ id, status: "working" as const, lead: i === 0 })));
+        scene.update(layout, [], 0, true);
+        drawn.length = 0;
+        scene.draw(0, "light", false, 12, 0);
+        return { size: `${layout.width}x${layout.height}`, beds: layout.beds.length, background: drawn[0] };
+      };
+      const three = painted(["a", "b", "c"]);
+      const four = painted(["a", "b", "c", "d"]);
+      expect([three.size === four.size, three.beds, four.beds]).toEqual([true, 3, 6]);
+      expect(four.background).not.toBe(three.background);
+    } finally {
+      globals.giveBack();
+    }
+  });
+});

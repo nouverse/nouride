@@ -6,7 +6,7 @@
  * turns into text) are testable without spawning anything.
  */
 
-import { oneLine } from "@nouride/shared";
+import { oneLine, toJson } from "@nouride/shared";
 
 /**
  * The version this host asks for: the newest it speaks, MCP 2025-06-18.
@@ -55,30 +55,46 @@ export interface JsonRpcResponse {
 }
 
 export function request(id: number, method: string, params?: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) });
+  return toJson({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) });
 }
 
 export function notification(method: string, params?: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", method, ...(params ? { params } : {}) });
+  return toJson({ jsonrpc: "2.0", method, ...(params ? { params } : {}) });
 }
 
 /** The answer to a request the *server* sent. */
 export function reply(id: JsonRpcId, result: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, result });
+  return toJson({ jsonrpc: "2.0", id, result });
 }
 
 /** A refusal of a request the server sent. */
 export function refusal(id: JsonRpcId, code: number, message: string): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } });
+  return toJson({ jsonrpc: "2.0", id, error: { code, message } });
 }
 
 /** JSON-RPC's "the method does not exist / is not available". */
 export const METHOD_NOT_FOUND = -32601;
 
+const HTTP_FAILURE = "nouride/http";
+
+/**
+ * A request that failed below the protocol, as the answer its call waits for (`http.ts`): `status`, where the server
+ * answered at all. The code is JSON-RPC's "server error", for nothing about it came from the peer's own error handling.
+ */
+export function httpFailure(id: number, message: string, status?: number): string {
+  return toJson({ jsonrpc: "2.0", id, error: { code: -32000, message, data: { [HTTP_FAILURE]: status ?? null } } });
+}
+
+/** How such a request failed, read from its error's `data`; null for an error the server itself gave. */
+export function failedOverHttp(data: unknown): { status: number } | { unanswered: true } | null {
+  const status = isObject(data) ? data[HTTP_FAILURE] : undefined;
+  return typeof status === "number" ? { status } : status === null ? { unanswered: true } : null;
+}
+
 /** One message from the peer, by what it is. */
 export type IncomingMessage =
   | { kind: "response"; response: JsonRpcResponse }
-  | { kind: "notification"; method: string }
+  | { kind: "notification"; method: string; params?: Record<string, unknown> }
   | { kind: "request"; id: JsonRpcId; method: string };
 
 /**
@@ -100,13 +116,21 @@ export function parseMessage(line: string): IncomingMessage | null {
 
   const message = parsed as Record<string, unknown>;
   if (typeof message.method === "string") {
-    if (message.id === undefined) return { kind: "notification", method: message.method };
+    if (message.id === undefined) return { kind: "notification", method: message.method, ...(isObject(message.params) ? { params: message.params } : {}) };
     if (typeof message.id === "string" || typeof message.id === "number") return { kind: "request", id: message.id, method: message.method };
     return null;
   }
   if (typeof message.id !== "number") return null;
   if (!("result" in message) && !("error" in message)) return null;
   return { kind: "response", response: message as unknown as JsonRpcResponse };
+}
+
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** What a server says of a call while it runs (`notifications/progress`): a line for a person, and `_meta`, for a client that knows it. */
+export interface McpProgress {
+  message?: string;
+  meta?: Record<string, unknown>;
 }
 
 export interface McpServerInfo {
@@ -141,7 +165,7 @@ export interface McpTool {
   annotations?: { readOnlyHint?: boolean };
 }
 
-/** One block of a tool's answer. Text, images and resource links are rendered; the rest are named so nothing is silent. */
+/** One block of a tool's answer. Text, also a resource's own, images and resource links are rendered; the rest are named so nothing is silent. */
 export interface McpContentBlock {
   type: string;
   text?: string;
@@ -215,7 +239,8 @@ function readOnlyHint(annotations: unknown): Pick<McpTool, "annotations"> {
  * `structuredContent` (2025-06-18) is the same answer as data. A server is asked to put it in a text block too, so the
  * text is what the model reads when there is any; a result with no text gets the structured value written out instead,
  * since otherwise it would read as empty. A `resource_link` is a line naming the link — its address first — so the
- * model can quote it, fetch it or hand it on.
+ * model can quote it, fetch it or hand it on. A `resource` whose content is text is that text, under its address: it is
+ * how a server hands over a file it was asked to read.
  */
 export function flattenContent(result: McpToolCallResult): string {
   const blocks = blocksOf(result);
@@ -224,10 +249,10 @@ export function flattenContent(result: McpToolCallResult): string {
     if (typeof block.text === "string") return block.text;
     if (isImage(block)) return `[image ${(images += 1)}]`;
     if (block.type === "resource_link") return linkLine(block) ?? "[resource_link content, not renderable as text]";
-    return `[${block.type} content, not renderable as text]`;
+    return resourceText(block) ?? `[${block.type} content, not renderable as text]`;
   });
   const structured = result.structuredContent;
-  const told = blocks.some((block) => typeof block.text === "string" && block.text.trim() !== "");
+  const told = blocks.some((block) => (typeof block.text === "string" && block.text.trim() !== "") || resourceText(block) !== null);
   const fromData = told || structured === undefined || structured === null ? [] : [JSON.stringify(structured)];
   return [...fromData, ...lines].join("\n").trim();
 }
@@ -252,6 +277,14 @@ function blocksOf(result: McpToolCallResult): McpContentBlock[] {
 
 function isImage(block: McpContentBlock): boolean {
   return block.type === "image" && typeof block.data === "string" && typeof block.mimeType === "string";
+}
+
+/** A `resource` block's content where it is text, under a line with its address and type; null for one that holds bytes, or nothing. */
+function resourceText(block: McpContentBlock): string | null {
+  const held = block.type === "resource" && isObject(block.resource) ? block.resource : undefined;
+  if (typeof held?.text !== "string") return null;
+  const said = (value: unknown): string => (typeof value === "string" ? oneLine(value) : "");
+  return `[resource] ${[said(held.uri), said(held.mimeType) && `(${said(held.mimeType)})`].filter(Boolean).join(" ")}\n${held.text}`;
 }
 
 /**

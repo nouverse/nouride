@@ -164,6 +164,8 @@ export interface CliAccountView {
    * why its CLI refused the agent's last message, in its own words, until one is answered.
    */
   agents: { id: string; name: string; signedIn: boolean | null; checkedAt?: number; checking?: true; on?: string; refused?: string }[];
+  /** Agents that start on another account and move on to this one at a limit; absent where none does. */
+  next?: { id: string; name: string }[];
   /** The limits this account is at now, a sentence a model; absent where it is at none. */
   limits?: string[];
 }
@@ -254,8 +256,9 @@ export interface CliJobView {
   endedAt?: number;
   /** Done: the version there now, where it was read. */
   version?: string;
-  /** Failed: why, in plain words for the page and in the installer's or the check's own. */
+  /** Failed: what went wrong and what to do about it, in plain words for the page, and why in the installer's or the check's own. */
   plain?: string;
+  todo?: string;
   problem?: string;
   /** Failed with a version that passed before: the way back. */
   wayBack?: string;

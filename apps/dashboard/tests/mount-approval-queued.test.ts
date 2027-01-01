@@ -5,7 +5,7 @@
  */
 
 import { expect, test } from "bun:test";
-import { answer, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -53,4 +53,23 @@ test("an agent's ask for a folder is its own question, said once, not a tool's u
   });
   expect(text.split("Nix asks to read and write /home/peb/projects.").length - 1).toBe(1);
   expect(text).not.toContain("asks to use");
+});
+
+test("a folder that was given is not said to be allowed once: it stays the agent's", async () => {
+  const folder = { ...request("apr_3", "unused"), tool: "glob", params: { path: "/home/peb/projects" }, hardlineClass: "folder", reason: "Nix asks to read /home/peb/projects." };
+  const said: Record<string, string> = {};
+  for (const [name, one] of Object.entries({ folder, command: request("apr_3", "git push") })) {
+    answer({ "/approvals": { status: 200, body: { pending: [one] } }, "/automations/waiting": { status: 200, body: { waiting: [] } } });
+    await renderPage("/work", async (host) => {
+      const press = () => [...host.querySelectorAll("button")].find((button) => /^Allow/.test(button.textContent?.trim() ?? ""));
+      await eventually(() => press() !== undefined, 2_000, "the question");
+      const record = recordPosts({ "/approvals/apr_3/allow-once": { status: 200, body: { ok: true, id: "apr_3", decision: "allow-once" } } });
+      press()!.click();
+      const told = () => /Allowed( once)?/.exec(document.body.textContent ?? "")?.[0];
+      await eventually(() => told() !== undefined, 2_000, "what became of it");
+      said[name] = told()!;
+      record.restore();
+    });
+  }
+  expect(said).toEqual({ folder: "Allowed", command: "Allowed once" });
 });

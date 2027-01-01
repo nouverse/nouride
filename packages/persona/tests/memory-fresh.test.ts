@@ -5,7 +5,7 @@
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LLMDefaultsSection } from "@nouride/shared";
@@ -88,4 +88,15 @@ test("a reload still reads the whole pack, and the file read after it is the fil
 
   expect(agent.persona.memory).toBe("After the reload.\n");
   expect(registry.get("nova")!.persona.memory).toBe("After the reload.\n");
+});
+
+test("one made as long as the disk after the pack loaded is not read, and what the agent held stays until it is a note again", async () => {
+  await writeTextFile(memoryOf("nova"), "The old line.\n");
+  const registry = await AgentRegistry.create({ agentsDir, llmDefaults: DEFAULTS });
+  truncateSync(memoryOf("nova"), 1536 * 1024 * 1024);
+  const began = performance.now();
+  expect(registry.get("nova")!.persona.memory).toBe("The old line.\n");
+  expect(performance.now() - began).toBeLessThan(200);
+  await writeTextFile(memoryOf("nova"), "A new line.\n");
+  expect(registry.get("nova")!.persona.memory).toBe("A new line.\n");
 });

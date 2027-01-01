@@ -11,6 +11,7 @@
  *   looks for both, as the agent).
  */
 
+import { entryOf } from "@nouride/shared";
 import { attr, elements, isTextElement, tokens, tree } from "./artifact-html.ts";
 
 export interface ArtifactCheck {
@@ -61,7 +62,7 @@ export function checkArtifact(html: string, folder: string): ArtifactCheck {
     if (token.kind !== "open") continue;
     const next = list[i + 1];
     if (token.name === "script" && next?.kind === "raw") scripts.push(html.slice(next.start, next.end));
-    const attribute = LOADS[token.name];
+    const attribute = entryOf(LOADS, token.name);
     const value = attribute ? attr(token, attribute)?.trim() : null;
     if (token.name === "link" && !/stylesheet|icon|preload|modulepreload/i.test(attr(token, "rel") ?? "")) continue;
     if (!value || /^(?:data:|blob:|#)/i.test(value)) continue;

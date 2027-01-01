@@ -21,7 +21,7 @@ test("Access: approved but not linked says so in the page's words, not the serve
       mode: "pair",
       editable: true,
       allowlist: [],
-      senders: [{ gatewayId: "telegram:nouva", senderId: "814", senderName: "Sam", status: "pending", code: "ABC123", chatId: "814", requestedAt: now, expiresAt: now + 600_000, resolvedAt: null, resolvedBy: null }],
+      senders: [{ gatewayId: "telegram:nouva", senderId: "814", senderName: "Sam", status: "pending", code: "ABC123", told: true, chatId: "814", requestedAt: now, expiresAt: now + 600_000, resolvedAt: null, resolvedBy: null }],
     }),
   });
   let toast = "";
@@ -136,4 +136,36 @@ test("Skills, Pending: a draft kept while the agents could not be loaded again s
   // The daemon's reason names a folder on the machine: it is the log's to say, not the page's.
   expect(toast).not.toContain("EACCES");
   expect(toast).not.toContain("/srv/");
+});
+
+/** What the page says once Sam is forgotten, the daemon answering with this. */
+async function forgetSam(report: Record<string, unknown>): Promise<string> {
+  answer({ "/memory/people": ok({ people: [{ key: "sam", name: "Sam", facts: 0 }] }) });
+  let toast = "";
+  await renderPage("/memories?tab=people", async (host) => {
+    const forget = () => [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Forget");
+    await eventually(() => forget() !== undefined, 2_000, "Sam's row");
+    (forget() as HTMLElement).click();
+    const all = () => [...document.body.querySelectorAll("button")].find((button) => button.textContent?.includes("Delete everything known about Sam"));
+    await eventually(() => all() !== undefined, 2_000, "the question");
+    const record = recordPosts({ "/memory/forget": ok({ episodesDeleted: 1, factsRemoved: 2, summariesRewritten: 0, summariesAnonymized: 0, flagged: [], proposals: 0, ...report }) });
+    (all() as HTMLElement).click();
+    await eventually(() => document.body.textContent?.includes("Sam forgotten") === true, 2_000, "the toast");
+    toast = document.body.textContent ?? "";
+    record.restore();
+  });
+  return toast;
+}
+
+test("Memory, Forget: a daemon that does not count other people's facts has nothing said about them", async () => {
+  const toast = await forgetSam({});
+  expect(toast).toContain("1 conversation(s) deleted, 2 fact(s) removed, 0 summary(ies) changed.");
+  expect(toast).not.toContain("undefined");
+  expect(toast).not.toContain("small letters");
+});
+
+test("Memory, Forget: where the name was left as an ordinary word is said once, of facts and conversations together", async () => {
+  const LEFT = "hold the name in small letters, which may be an ordinary word: they were left as they are.";
+  expect(await forgetSam({ factsChanged: 1, factsLeft: 2, episodesLeft: 3 })).toContain(`2 fact(s) and 3 conversation(s) ${LEFT}`);
+  expect(await forgetSam({ factsChanged: 1, factsLeft: 0, episodesLeft: 3 })).toContain(`summary(ies) changed. 3 conversation(s) ${LEFT}`);
 });

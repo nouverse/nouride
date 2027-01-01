@@ -14,6 +14,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Archive, Pencil, Save } from "lucide-react";
 import { api } from "@/commons/lib/api";
+import { ApiError } from "@/commons/lib/api.client";
 import type { WorkNotes } from "@nouride/wire";
 import { ago } from "@/commons/lib/format";
 import { Drawer, DrawerHead } from "@/commons/components/ui/Drawer";
@@ -46,17 +47,23 @@ export function NotesPanel({
   const toast = useToast();
   /** The text being edited; null while reading. */
   const [draft, setDraft] = useState<string | null>(null);
-  /** The saved text the edit started from — to say when the agent wrote over it meanwhile. */
+  /** The saved text the edit started from, sent with a save: notes the agent wrote to since are not written over. */
   const [opened, setOpened] = useState("");
 
   const save = useMutation({
-    mutationFn: (text: string) => api.saveNotes(sessionId, text),
-    onSuccess: (saved) => {
+    mutationFn: (text: string) => api.saveNotes(sessionId, text, opened),
+    onSuccess: (saved, text) => {
       queryClient.setQueryData<WorkNotes>(notesKey(sessionId), (before) => (before ? { ...before, ...saved } : before));
       // The plan goes with a task an edit took out, and only the daemon knows that: read the rest of it again.
       void queryClient.invalidateQueries({ queryKey: notesKey(sessionId) });
-      setDraft(null);
+      // Only what was sent is saved: words typed while it was on its way stay, over what is saved now.
+      setOpened(saved.text);
+      setDraft((now) => (now === text ? null : now));
       toast.success("Saved");
+    },
+    // Refused because they changed: read again, so the warning and its Reload are there.
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: notesKey(sessionId) });
     },
   });
 
@@ -101,9 +108,12 @@ export function NotesPanel({
       {editing ? (
         <div className="flex-1 min-h-0 flex flex-col gap-2 p-3">
           {notes.text !== opened ? (
-            <p role="status" className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-base-content">
-              The agent wrote to these since you started. Saving replaces what it wrote.
-            </p>
+            <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-base-content">
+              <span className="grow">The agent wrote to these since you started, so your text cannot be saved over it. Copy what you want to keep, then reload.</span>
+              <button type="button" className="btn btn-ghost btn-xs rounded-lg" disabled={save.isPending} onClick={cancel}>
+                Reload
+              </button>
+            </div>
           ) : null}
           <textarea
             className="textarea flex-1 min-h-48 w-full rounded-xl font-mono text-xs leading-relaxed"

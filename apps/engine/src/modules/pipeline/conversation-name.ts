@@ -12,11 +12,13 @@
  *   sent in those seconds, and never past `NAMING_MS` or the turn's own stop (a shutdown, `/stop`), whatever the
  *   provider does with the signal: a coding CLI's prompt is let go while it ends. Metered as `title` under the turn.
  *   Groups and rooms keep the names their platform or a person gave them.
+ * - Not one an app holds: it opens one for each thing it asks, and the first thing asked says what it is about.
  */
 
-import { createLogger, isOpenAgent, tierModel, tiersOf, type GlobalConfig, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, isAppChat, isOpenAgent, tierModel, tiersOf, type GlobalConfig, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { groupTurns } from "@/modules/llm/context.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
+import { withMoreRoom } from "@/modules/llm/more-room.ts";
 import { forSideCalls, providersOf } from "@/modules/llm/providers.ts";
 import { watched } from "@/modules/llm/side-trouble.ts";
 import type { TurnResult } from "@/modules/llm/executor/types.ts";
@@ -31,7 +33,7 @@ export const NAME_CHARS = 60;
 const NAMING_MS = 30_000;
 /** How much of the first message and of the answer the model reads: enough to say what it is about, never a paste. */
 const READ_CHARS = 1_200;
-/** What it may write: a model that reasons first spends its thinking from the same allowance, and a name is cut anyway. */
+/** What it may write: a model that reasons first spends its thinking from the same allowance, and is asked again where it ran out. */
 const NAMING_TOKENS = 512;
 
 /** What the model is asked, as its system prompt: also how a test's provider tells this call from a turn's. */
@@ -43,17 +45,17 @@ export const NAMING_ASK = [
 /** The model's answer as a name: its first line, without quotes, marks or a closing stop, cut at a word. Empty for none. */
 export function asName(text: string, max = NAME_CHARS): string {
   const line = text.split("\n").map((one) => one.trim()).find((one) => one.length > 0) ?? "";
-  const marks = (text: string) => text.replace(/^[#>*_`"'“”‘’\s-]+|[*_`"'“”‘’\s.!。]+$/g, "");
+  const marks = (text: string) => text.replace(/^[#>*_`"'“”‘’\s-]+|(?<![*_`"'“”‘’\s.!。])[*_`"'“”‘’\s.!。]+$/g, "");
   const bare = marks(marks(line.replace(/[\p{Cc}\p{Cf}]/gu, "")).replace(/^(?:name|title|judul|nama)\s*:\s*/i, "")).replace(/\s+/g, " ");
   if (bare.length <= max) return bare;
   const cut = bare.slice(0, max + 1);
   const space = cut.lastIndexOf(" ");
-  return (space > max / 2 ? cut.slice(0, space) : bare.slice(0, max)).replace(/[\s,;:–-]+$/, "");
+  return (space > max / 2 ? cut.slice(0, space) : bare.slice(0, max)).replace(/(?<![\s,;:–-])[\s,;:–-]+$/, "");
 }
 
 /** Whether this answer is one to name its conversation after: the first of a person's private conversation. */
 export function namesAfter(agent: LoadedAgent, envelope: MessageEnvelope, result: Pick<TurnResult, "messages">, mission: boolean): boolean {
-  if (mission || envelope.chatType !== "dm" || isSystemEvent(envelope) || envelope.senderIsBot || isOpenAgent(agent)) return false;
+  if (mission || isAppChat(envelope) || envelope.chatType !== "dm" || isSystemEvent(envelope) || envelope.senderIsBot || isOpenAgent(agent)) return false;
   return groupTurns(result.messages).length === 1;
 }
 
@@ -106,10 +108,10 @@ export async function askForName(deps: NamingDeps, asked: NameAsked): Promise<st
   const signal = AbortSignal.any([...(asked.signal ? [asked.signal] : []), AbortSignal.timeout(NAMING_MS)]);
   const about = { agent_id: agent.config.id, session_id: sessionId, model, ...asked.about };
   try {
-    const provider = metered(
+    const provider = withMoreRoom(metered(
       watched(providersOf(deps.providers, agent).get(profile), "name", agent),
       meter(deps.usage, { agentId: agent.config.id, provider: profile, purpose: "title", sessionId, ...(asked.turnId ? { turnId: asked.turnId } : {}) }),
-    );
+    ));
     const asking = provider.chat({ model, system: asked.ask, messages: [{ role: "user", content: asked.read }], maxTokens: NAMING_TOKENS, signal });
     asking.catch(() => {});
     const reply = await Promise.race([asking, stopped(signal)]);

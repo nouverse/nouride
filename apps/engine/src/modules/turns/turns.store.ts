@@ -27,6 +27,7 @@ import { askAnswers } from "./ask-answers.store.ts";
 import { parseAttachments, parseCause, parseQuestion } from "./columns.ts";
 import { asksBetween, earlierAsks, type ChatAsk, type EarlierAsk } from "./earlier-asks.store.ts";
 import { lastAnswer, type Conversed } from "./last-answer.store.ts";
+import { personsWords } from "./persons-words.ts";
 import { deleteTurnsOf, sweepTurns } from "./removal.store.ts";
 
 const log = createLogger("turns");
@@ -78,6 +79,8 @@ export interface TurnAttachment {
   bytes?: number;
   /** Who sent it: the person, or the agent with `send`. */
   direction: "in" | "out";
+  /** What the agent wrote under it as it sent it. A chat app shows the words with the file; every other reader has them from here. */
+  caption?: string;
   /**
    * Absolute path on disk. **Never sent to a client.**
    *
@@ -730,7 +733,7 @@ export abstract class TurnStore {
   }
 
   /**
-   * The first thing asked in each conversation, for naming it in a list.
+   * The first thing asked in each conversation, for naming it in a list. In an app's, its person's words alone.
    *
    * One query for every session rather than one per row: the alternative is a hundred queries to
    * label a hundred list items, which is how a list stops having labels. `only`: one conversation's,
@@ -765,15 +768,15 @@ export abstract class TurnStore {
   titles(only?: string): Map<string, string> {
     const inOne = only === undefined ? "" : "WHERE session_id = ?";
     const rows = this.db
-      .prepare<{ session_id: string; prompt: string }>(
-        `SELECT session_id, prompt FROM (
-           SELECT session_id, prompt, ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY started_at, id) AS rn
+      .prepare<{ session_id: string; gateway_id: string; prompt: string }>(
+        `SELECT session_id, gateway_id, prompt FROM (
+           SELECT session_id, gateway_id, prompt, ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY started_at, id) AS rn
            FROM turn_records ${inOne}
          ) AS ranked
          WHERE rn = 1`,
       )
       .all(...(only === undefined ? [] : [only]));
-    return new Map(rows.map((row) => [row.session_id, row.prompt]));
+    return new Map(rows.map((row) => [row.session_id, personsWords({ gatewayId: row.gateway_id, prompt: row.prompt })]));
   }
 
   /** Every turn of one conversation, gone with its delegates'; how many of its own there were. */

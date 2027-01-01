@@ -25,6 +25,7 @@ import type {
 import type { ApprovalLevel, LiveEdit, ToolContext, TurnTime } from "@nouride/shared";
 import type { SharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
+import type { LookUp } from "@/modules/tools/drives.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import type { ImageFit } from "@/modules/llm/images.ts";
 import type { ToolOutputSpill } from "@/modules/llm/spill.ts";
@@ -205,6 +206,8 @@ export interface TurnRequest {
   senderVerified?: boolean;
   /** The sender, matched against `[[people]]` by id. Carried separately from the display name. */
   person?: { name: string; notes?: string };
+  /** The app that wrote for them (`PromptContext.app`). */
+  app?: string;
   /**
    * What is remembered and may be shown in this chat (`modules/memory`), for the RECALL section.
    *
@@ -307,6 +310,8 @@ export interface TurnRequest {
    * user message, or null — `pipeline/steering.ts`. Read there and not mid-step, so nothing running is cut.
    */
   steer?: () => ChatMessage | null;
+  /** What `steer` handed out and nothing read, given back: the next turn's question (a CLI that did not take it, and failed). */
+  unsteer?: (messages: readonly ChatMessage[]) => void;
   /**
    * Told each time a message is put in front of the turn — a steer, a mission's `tell` (0.8.10) — while `poke` listens;
    * answers how to stop. A coding CLI's turn listens while its prompt runs, to hand the words over then
@@ -335,6 +340,12 @@ export interface TurnRequest {
    */
   notes?: () => string | undefined;
 }
+
+/**
+ * What one tool call reads of the turn it is made in: everything but the model's side of it. A call an app makes by
+ * itself (`pipeline/direct-call.ts`) has no model, no history and no question, and is made the same way.
+ */
+export type CallRequest = Omit<TurnRequest, "provider" | "history" | "userMessage">;
 
 /** One call of a turn, as `TurnResult.toolSteps` keeps it. */
 export interface ToolStep {
@@ -410,6 +421,7 @@ export interface TurnResult {
    * self-improvement loop exists, and a shape this small is cheaper to restate than to couple to.
    */
   toolSteps: ToolStep[];
+  /** How the last of it ended: `max_tokens` is an answer that stopped at the output limit, its end missing or all of it. */
   stopReason: StopReason;
   contextTokens: number;
   truncated: boolean;
@@ -431,11 +443,16 @@ export interface TurnResult {
    */
   paused?: boolean;
   /**
-   * Why its last words came from a wrap-up call, when they did: `OUT_OF_TIME`, `OUT_OF_ROUNDS` (`settle.ts`), a tool
-   * that asked the turn to end (`background_started`, `helper_started`), an empty reply rescued. The loop ends with
-   * `stop` either way, so this is the only place a delegated turn's handoff can tell "finished" from "ran out".
+   * Why its last words came from a wrap-up call, when they did: `OUT_OF_TIME`, `OUT_OF_ROUNDS`, `OUT_OF_OUTPUT`
+   * (`settle.ts`), a tool that asked the turn to end (`background_started`, `helper_started`), an empty reply rescued. The
+   * loop ends with `stop` either way, so this is the only place a delegated turn's handoff can tell "finished" from "ran out".
    */
   wrappedUp?: string;
+  /**
+   * The model had no words for that call either: `text` is the daemon's own sentence for a person (`Closing.wordless`),
+   * and no report for an agent that asked.
+   */
+  wordless?: true;
   /**
    * The level this chat's `/effort` asked for that the model refused, and the model (0.8.17): its requests went without
    * it (`EffortGuard`), and the chat is told. Only a level the chat set: one from `[llm] effort` is the log's, as before.
@@ -541,6 +558,8 @@ export interface ExecutorDeps {
    * (`STOPPED_CALL_GRACE_MS`). Injectable so a test of a tool that never stops does not wait real seconds.
    */
   stoppedCallGraceMs?: number;
+  /** How a path on another drive is asked for before a call's gate (`tools/drives.ts`). A test's does not answer. */
+  lookUp?: LookUp;
   /**
    * Each model call the turn makes, as the provider reported it: its own, and the compaction before the first, which
    * says so (`purpose: "compaction"`) — the summary is a call of its own, and it used to be metered by nobody.

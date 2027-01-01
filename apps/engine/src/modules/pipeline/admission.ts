@@ -10,13 +10,14 @@
  * `claim` are after routing — see the notes on each.
  */
 
-import { createLogger, isOpenAgent, LOCAL_GATEWAY_ID, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { listedOn } from "@nouride/gateways";
+import { createLogger, isAppChat, isOpenAgent, LOCAL_GATEWAY_ID, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import type { AccessMode } from "@nouride/shared";
 import type { DropReason } from "@nouride/queue";
 import { rateLimiter, type RateLimiter } from "@nouride/rate-limit";
 import { pairMessage } from "@/modules/access/access.store.ts";
 import { pairAlert, pairButtons } from "@/modules/access/pair-asks.ts";
-import { senderIsAdmin } from "@/modules/people/match.ts";
+import { canonicalPersonId, idsOf, senderIsAdmin } from "@/modules/people/match.ts";
 import type { AgentMentionPolicy } from "@/modules/router/agent-mentions.ts";
 import { mentionedAgents } from "@/modules/router/index.ts";
 import {
@@ -42,6 +43,8 @@ export class Admission {
   private readonly toldSlowDown = rateLimiter([{ by: "sender", limit: 1, window: "1m" }]);
   /** A chat is told a message of theirs was dropped once per `DROP_NOTICE_THROTTLE_MS`. See `noticeDropped`. */
   private readonly dropNotices = rateLimiter([{ by: "chat", limit: 1, window: DROP_NOTICE_THROTTLE_MS }], { maxKeys: DROP_NOTICE_CAP });
+  /** A chat is told once a day why somebody whose name the platform keeps back gets no answer there. See `noticeHidden`. */
+  private readonly hiddenNotices = rateLimiter([{ by: "chat", limit: 1, window: "24h" }], { maxKeys: DROP_NOTICE_CAP });
   /**
    * Consecutive job wake-ups per conversation, with no person having spoken.
    *
@@ -198,7 +201,7 @@ export class Admission {
      */
     if (envelope.senderIsBot) return true;
 
-    const staticAllowlist = access.allowlist;
+    const staticAllowlist = this.listed(envelope.gatewayId, access.allowlist);
     const mode = this.modeFor(envelope.gatewayId, access.mode);
     const decision = this.deps.access.check({
       gatewayId: envelope.gatewayId,
@@ -209,6 +212,9 @@ export class Admission {
       // A stranger is paired only by the connection they spoke to. The rest of a room's connections are
       // handed the same message and answer it as the allowlist would: no code, no request, no alert.
       ...(mode === "pair" && !this.addressedHere(envelope) ? { quiet: true } : {}),
+      // And only there is it kept that they wrote, where nobody but who is let in is answered. An open agent that is off
+      // is not such a place: whoever finds a public bot meanwhile would wait on that page for a yes it does not need.
+      ...(mode === "allowlist" && this.addressedHere(envelope) && !isOpenAgent(this.ownerOf(envelope.gatewayId)) ? { keep: true } : {}),
       staticAllowlist,
       ...(envelope.senderAlso ? { alsoKnownAs: envelope.senderAlso } : {}),
     });
@@ -270,9 +276,12 @@ export class Admission {
    * behind a login or the control token, and a chat sender People names as the same person as an admin's account. A
    * run of fifty turns sent through the control API had forty refused at ten a minute; a stranger in a chat, and a
    * person whose account is not an admin's, are still held to it.
+   *
+   * Nor for an app, which is held to the same number before its message is taken (`mcp-server/conversations.ts`), and
+   * told so there: refused here, it would wait for an answer that no turn was ever going to write.
    */
   private operatorWrites(envelope: MessageEnvelope): boolean {
-    if (envelope.gatewayId === LOCAL_GATEWAY_ID) return true;
+    if (envelope.gatewayId === LOCAL_GATEWAY_ID || isAppChat(envelope)) return true;
     return senderIsAdmin(this.deps.config.people, envelope, (id) => this.deps.users?.byId(id)?.role);
   }
 
@@ -389,7 +398,7 @@ export class Admission {
     // a chat app's ids holds it. Without this an admin's `/mention` in a room made in the dashboard was refused.
     if (envelope.senderVerified === true) return true;
     const { gatewayId, senderId, chatId } = envelope;
-    const staticAllowlist = this.deps.config.security.access.allowlist;
+    const staticAllowlist = this.listed(gatewayId, this.deps.config.security.access.allowlist);
     return this.deps.access.check({ gatewayId, senderId, chatId, mode: "allowlist", staticAllowlist, ...(envelope.senderAlso ? { alsoKnownAs: envelope.senderAlso } : {}) }).action === "allow";
   }
 
@@ -399,15 +408,22 @@ export class Admission {
    * are an open agent's strangers, who have three commands and no more (`open-door.ts`). Asks the door nothing that
    * changes it: no pairing code is made for a press.
    */
-  takesCommandsFrom(who: { gatewayId: string; chatId: string; senderId: string }): boolean {
+  takesCommandsFrom(who: Pick<MessageEnvelope, "gatewayId" | "chatId" | "senderId" | "senderAlso">): boolean {
     return this.admitsByName(who as MessageEnvelope);
   }
 
+  /** Who a list kept in a file names on this connection, as messages there carry them (`listedOn`). */
+  private listed(gatewayId: string, entries: readonly string[]): string[] {
+    return entries.length === 0 ? [] : listedOn(gatewayId, entries, this.deps.config.gateways.map((one) => one.id));
+  }
+
   /**
-   * Agents may narrow the daemon allowlist further (§17.2 item 7), with the two spellings the daemon's
-   * own list takes (`matchesStatic` in `access.store.ts`): a bare id, or one qualified by the gateway
-   * it arrives on. Only the bare one matched here, so `telegram:nouva:123` — the spelling to use once
-   * a daemon runs bots on several platforms — refused the very person it named.
+   * Agents may narrow the daemon allowlist further (§17.2 item 7), with the spellings the daemon's own list takes
+   * (`listedOn`), and by any id of the sender's, as there. Only the bare id matched here, so `telegram:nouva:123` —
+   * the spelling to use once a daemon runs bots on several platforms — refused the very person it named.
+   *
+   * Whoever an app writes for is on the list by any account of theirs, however it is written there: the list says who
+   * may use the agent, and the account their connection was made with is not one they ever wrote to it from.
    */
   senderAuthorized(agent: LoadedAgent, envelope: MessageEnvelope): boolean {
     const allowlist = agent.config.senderAllowlist;
@@ -415,8 +431,15 @@ export class Admission {
     // The daemon's own events, for work a person started — a mission's turn, a job's end, an answered approval — are
     // `nouride:system`, on no allowlist: refused here, a mission stayed `running` for good and a job's report was lost.
     if (isSystemEvent(envelope)) return true;
-    const qualified = `${envelope.gatewayId}:${envelope.senderId}`;
-    return allowlist.some((entry) => entry === envelope.senderId || entry === qualified);
+    if (isAppChat(envelope)) {
+      const accounts = this.deps.config.people.map(idsOf).find((ids) => ids.includes(envelope.senderId)) ?? [envelope.senderId];
+      return accounts.some((account) => {
+        const at = account.indexOf(":");
+        return allowlist.some((entry) => canonicalPersonId(entry) === account) || this.listed(account.slice(0, at), allowlist).includes(account.slice(at + 1));
+      });
+    }
+    const named = this.listed(envelope.gatewayId, allowlist);
+    return [envelope.senderId, ...(envelope.senderAlso ?? [])].some((id) => named.includes(id));
   }
 
   /**
@@ -439,6 +462,15 @@ export class Admission {
     if (!text) return null;
 
     return this.dropNotices.check({ chat: `${envelope.gatewayId}:${envelope.chatId}` }).ok ? text : null;
+  }
+
+  /**
+   * What the chat is told where nobody can say who wrote a message (`MessageEnvelope.senderHidden`), and null where it
+   * was told today. By the platform's chat: each of our bots there has a copy, and one of them says it.
+   */
+  noticeHidden(envelope: MessageEnvelope): string | null {
+    if (!envelope.senderHidden) return null;
+    return this.hiddenNotices.check({ chat: `${envelope.gateway}:${envelope.chatId}` }).ok ? envelope.senderHidden : null;
   }
 }
 

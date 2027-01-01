@@ -17,11 +17,14 @@ import { AttachmentStore } from "@/modules/attachments/store.ts";
 import { ChatAttachmentIndex } from "@/modules/attachments/chat-attachments.store.ts";
 import { eventually } from "../wait.ts";
 import { messageText, type GatewayInstanceConfig, type ToolContext } from "@nouride/shared";
+import { UnderWayError } from "@nouride/gateways";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
+import { AppGateway } from "@/modules/gateways/app.ts";
 import { MissionGateway } from "@/modules/missions/gateway.ts";
 import { recordSaid } from "@/modules/pipeline/send-message.ts";
 import type { TurnContext } from "@/modules/pipeline/turn-context.ts";
 import { filesToSend } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { envelope, FakeGateway, sendTo } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
@@ -85,6 +88,24 @@ describe("send, end to end", () => {
     expect(whatsapp.sent.at(-1)?.text).toBe("Jam 7 malam, Mira.");
   });
 
+  // The agent was told it had not been sent, told the person so or sent it again, and the first arrived as well: twice in
+  // the group, and in its conversation there not once.
+  test("words held by a connection that is down are said to be waiting, and are that chat's once they land", async () => {
+    const { telegram, whatsapp, bench } = await setUp([{ text: "Halo semua!" }, { toolCalls: [{ id: "s1", name: "send", args: { to: "whatsapp:main:1203@g.us", text: "Rapat jam 7 malam." } }] }, { text: "Masih menunggu koneksi." }]);
+    whatsapp.receive(inGroup("halo nouva"));
+    await bench.pipeline.idle();
+    const back = whatsapp.away();
+    telegram.receive(envelope({ timestamp: Date.now(), senderId: "814", senderName: "Gading", chatId: "814", text: "kirim ke grup wa: rapat jam 7" }));
+    await bench.pipeline.idle();
+    expect(JSON.stringify(bench.requests.at(-1))).toContain("Not confirmed in the whatsapp group (Mira). The connection to whatsapp is down just now: the message goes out when it is back. Do not send it again before asking whether it arrived.");
+    const history = () => bench.sessions.load(GROUP).messages.map((message) => `${message.role}: ${messageText(message.content)}`);
+    expect(history()).toHaveLength(2);
+
+    await back();
+    expect(whatsapp.sent.at(-1)?.text).toBe("Rapat jam 7 malam.");
+    expect(history().slice(2)).toEqual([expect.stringContaining("You sent the message below into this chat with send"), "assistant: Rapat jam 7 malam."]);
+  });
+
   test("every chat an agent can send into, and what it is — a group by its people, a one-to-one by who is there (0.8.0)", async () => {
     const { telegram, whatsapp, bench } = await setUp([{ text: "Halo semua!" }, { text: "Halo Gading." }]);
     whatsapp.receive(inGroup("halo nouva"));
@@ -146,12 +167,12 @@ describe("send, end to end", () => {
     expect(bench.sessions.load(GROUP).messages.map((message) => messageText(message.content))).toEqual(["halo", "Halo semua!", "[system] a note", "Laporan harian."]);
   });
 
-  test("what it can reach: its conversations and its own connection's people — never another agent's bot, never a cron run, never a mission's own conversation", async () => {
+  test("what it can reach: its conversations and its own connection's people — never another agent's bot, a cron run, a mission's own conversation or an app's", async () => {
     const connection = (id: string, platform: "telegram" | "whatsapp", agent: string) =>
       ({ id, platform, name: id.split(":")[1], enabled: true, tokenSecret: "unused", agent }) as unknown as GatewayInstanceConfig;
     bench = await pipelineBench({
       agents: ["nouva", "nox"],
-      gateways: [new FakeGateway("telegram:main", "telegram"), new FakeGateway("telegram:nox", "telegram"), new FakeGateway("whatsapp:nouva", "whatsapp"), new MissionGateway()],
+      gateways: [new FakeGateway("telegram:main", "telegram"), new FakeGateway("telegram:nox", "telegram"), new FakeGateway("whatsapp:nouva", "whatsapp"), new MissionGateway(), new AppGateway()],
       configure: (config) => {
         config.gateways.push(connection("telegram:nox", "telegram", "nox"), connection("whatsapp:nouva", "whatsapp", "nouva"));
         config.people.push({ key: "mira", name: "Mira", ids: ["whatsapp:62811@s.whatsapp.net", "telegram:555"] });
@@ -164,6 +185,7 @@ describe("send, end to end", () => {
     talked("nouva", "telegram:main", "cron:job-1"); // a scheduled run's conversation, an address on no platform
     talked("nox", "telegram:main", "777"); // somebody else's conversation
     talked("nouva", "web:mission", "msn_0123456789abcdef0123"); // a mission's work log: nobody reads a message sent there
+    talked("nouva", "web:app", "mcp-0123456789ab-0123456789ab"); // an app's conversation: the app reads its answers, no message
 
     const ctx = { agentId: "nouva", gatewayId: "telegram:main", chatId: "814", gateway: "telegram", senderId: "814", chatType: "dm" } as ToolContext;
     const targets = bench.pipeline.messageSender().targets(ctx);
@@ -183,7 +205,7 @@ describe("send with a file, end to end", () => {
   const PDF = "%PDF-1.4 laporan bulanan";
   const send = (args: Record<string, unknown>) => ({ toolCalls: [{ id: "s1", name: "send", args: { to: "whatsapp:main:1203@g.us", ...args } }] });
 
-  async function setUpWithFiles(turns: Parameters<typeof setUp>[0]) {
+  async function setUpWithFiles(turns: Parameters<typeof setUp>[0], more: FakeGateway[] = []) {
     const telegram = new FakeGateway("telegram:main", "telegram");
     const whatsapp = new FakeGateway("whatsapp:main", "whatsapp");
     const dashboard = new FakeGateway("web:dashboard", "web");
@@ -193,7 +215,7 @@ describe("send with a file, end to end", () => {
       turns,
       agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send"]\n',
       config: { agents: { groups_require_mention: false } },
-      gateways: [telegram, whatsapp, dashboard],
+      gateways: [telegram, whatsapp, dashboard, ...more],
       deps: ({ db, dataDir }) => ({
         roomMessages: new RoomMessageStore(db),
         attachments: (store = new AttachmentStore({ rootDir: join(dataDir, "attachments"), maxBytes: 1_000_000 })),
@@ -322,6 +344,97 @@ describe("send with a file, end to end", () => {
     expect(made.sessions.load(GROUP).messages.length).toBe(before);
     expect(inGroupFiles()).toEqual([]);
   });
+
+  /** The first of a set lands and the platform refuses what follows, as `BaseGateway.send` tells it. */
+  function takesOne(gateway: FakeGateway) {
+    const really = gateway.send.bind(gateway);
+    gateway.send = async (msg) => {
+      const ids = await really(msg);
+      if ((msg.attachments?.length ?? 0) > 1) msg.onPartial?.({ ...msg, attachments: msg.attachments!.slice(1) }, "too big");
+      return ids;
+    };
+  }
+
+  test("a set of which only the first arrived: said so, and only that one is kept and named there", async () => {
+    const { whatsapp, made, ask, inGroupFiles } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Fotonya.", paths: ["laporan/satu.png", "laporan/dua.png"] }), { text: "Sebagian." }]);
+    takesOne(whatsapp);
+    await ask("kirim dua foto ke grup wa");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("in part. Only `satu.png` arrived. The platform refused the rest (`dua.png`): too big.");
+    expect(inGroupFiles().map((file) => file.name)).toEqual(["satu.png"]);
+  });
+
+  /** A file whose time ran out on its way, as the WhatsApp adapter says it. */
+  const stillUploading = () => new UnderWayError("whatsapp:main", "the file was still being uploaded. It may still arrive, so it was not sent again");
+
+  test("a file still on its way is said to be that, and goes through no second connection", async () => {
+    const own = new FakeGateway("whatsapp:nouva", "whatsapp");
+    const { whatsapp, made, ask } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Ini laporannya.", path: "laporan/laporan.pdf" }), { text: "Belum pasti." }], [own]);
+    made.config.gateways.push(...([{ id: "whatsapp:main", platform: "whatsapp", enabled: true }, { id: "whatsapp:nouva", platform: "whatsapp", agent: "nouva", enabled: true }] as GatewayInstanceConfig[]));
+    own.failSend = stillUploading();
+    await ask("kirim laporan ke grup wa");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Not confirmed in the whatsapp group (Mira). `laporan.pdf`: the file was still being uploaded. It may still arrive, so it was not sent again. Do not send it again before asking whether it arrived.");
+    expect(whatsapp.sent).toHaveLength(1);
+  });
+
+  test("a set whose second file is still on its way: the first is there, and the second is not called refused", async () => {
+    const { whatsapp, made, ask } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Fotonya.", paths: ["laporan/satu.png", "laporan/dua.png"] }), { text: "Sebagian." }]);
+    const really = whatsapp.send.bind(whatsapp);
+    whatsapp.send = async (msg) => {
+      const ids = await really(msg);
+      if ((msg.attachments?.length ?? 0) > 1) msg.onPartial?.({ ...msg, attachments: msg.attachments!.slice(1) }, stillUploading().reason, true);
+      return ids;
+    };
+    await ask("kirim dua foto ke grup wa");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Only `satu.png` arrived. `dua.png`: the file was still being uploaded.");
+  });
+
+  test("held by a connection that is down: the words and the file are waiting, and are the group's once they land", async () => {
+    const { whatsapp, made, ask, inGroupFiles } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Ini laporannya.", path: "laporan/laporan.pdf" }), { text: "Menunggu." }]);
+    const back = whatsapp.away();
+    await ask("kirim laporan ke grup wa");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Not confirmed in the whatsapp group (Mira). The connection to whatsapp is down just now: the message, with what it carries, goes out when it is back.");
+    expect([made.sessions.load(GROUP).messages.length, inGroupFiles()]).toEqual([2, []]);
+
+    await back();
+    await eventually(() => made.sessions.load(GROUP).messages.length === 4, 4_000, "the words in the group's conversation");
+    expect(inGroupFiles().map((file) => file.name)).toEqual(["laporan.pdf"]);
+    expect(messageText(made.sessions.load(GROUP).messages[2]!.content)).toContain("with the file `laporan.pdf` (ref `");
+  });
+
+  test("words too long for a caption, held: its file is not sent; the words there and the file held: the words are said once", async () => {
+    const long = "Ringkasan bulan ini. ".repeat(80).trim();
+    const first = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: long, path: "laporan/laporan.pdf" }), { text: "Menunggu." }]);
+    const landed = first.whatsapp.away();
+    await first.ask("kirim laporan ke grup wa");
+    expect(JSON.stringify(first.made.requests.at(-1))).toContain("the message goes out when it is back. Do not send it again before asking whether it arrived. Not sent at all: `laporan.pdf`.");
+    await landed();
+    expect(first.made.sessions.load(GROUP).messages.slice(2).map((message) => message.role)).toEqual(["user", "assistant"]);
+    first.made.dispose();
+
+    const second = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: long, path: "laporan/laporan.pdf" }), { text: "Menunggu." }]);
+    const really = second.whatsapp.send.bind(second.whatsapp);
+    let back: (() => Promise<void>) | undefined;
+    second.whatsapp.send = async (msg) => {
+      const ids = await really(msg);
+      back ??= second.whatsapp.away();
+      return ids;
+    };
+    await second.ask("kirim laporan ke grup wa");
+    expect(JSON.stringify(second.made.requests.at(-1))).toContain("The message arrived in the whatsapp group (Mira) and is in your conversation there. Not confirmed in the whatsapp group (Mira). The connection to whatsapp is down just now: what it carries goes out");
+    await back!();
+    await eventually(() => second.inGroupFiles().length === 1, 4_000, "the copy kept in the group");
+    expect(second.made.sessions.load(GROUP).messages.slice(2).map((message) => message.role)).toEqual(["user", "assistant"]);
+  });
+
+  test("the same into this chat: only the file that arrived is kept with the chat's files", async () => {
+    const { telegram, made, ask, index } = await setUpWithFiles([{ text: "Halo semua!" }, { toolCalls: [{ id: "h1", name: "send", args: { paths: ["laporan/satu.png", "laporan/dua.png"] } }] }, { text: "Sebagian." }]);
+    const port = (ctx: ToolContext, files: Parameters<typeof made.pipeline.sendAttachment>[1]) => made.pipeline.sendAttachment(ctx, files);
+    made.pipeline.setTools(new Map([["send", createSendTool({ send: port, sendTogether: port, maxBytes: 1_000_000 })]]));
+    takesOne(telegram);
+    await ask("kirim dua foto ke sini");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Only `satu.png` arrived.");
+    expect(index.recent({ gateway: "telegram", gatewayId: "telegram:main", chatId: "814", chatType: "dm" }, 10).map((file) => file.name)).toEqual(["satu.png"]);
+  });
 });
 
 describe("a line said for an agent outside any turn (0.8.23)", () => {
@@ -335,6 +448,16 @@ describe("a line said for an agent outside any turn (0.8.23)", () => {
     const history = bench.sessions.load({ agentId: "nouva", gatewayId: "telegram:main", chatId: "814" }).messages.map((message) => `${message.role}: ${messageText(message.content)}`);
     expect(history).toEqual(["user: [system] An admin answered about the document.", 'assistant: An admin added "Wifi" to House, so your agents can find it now.']);
     expect(await bench.pipeline.sayInChat({ ...chat, gatewayId: "discord:gone" }, "nowhere", "note")).toBe(false);
+  });
+
+  test("held by a connection that is down, it is in the conversation once it lands, and once", async () => {
+    const { telegram, bench } = await setUp([]);
+    const back = telegram.away();
+    expect(await bench.pipeline.sayInChat({ agentId: "nouva", gatewayId: "telegram:main", chatId: "814", chatType: "dm" }, "An admin added it.", "An admin answered.")).toBe(true);
+    const history = () => bench.sessions.load({ agentId: "nouva", gatewayId: "telegram:main", chatId: "814" }).messages.map((message) => messageText(message.content));
+    expect(history()).toEqual([]);
+    await back();
+    expect(history()).toEqual(["[system] An admin answered.", "An admin added it."]);
   });
 });
 

@@ -11,6 +11,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { RAIL_GROUP_GAP, railFits } from "../src/commons/hooks/use-rail-fits.ts";
+import { borrowedGlobals } from "./borrowed-globals.ts";
 import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -22,25 +23,19 @@ const TILE = 53;
 const [NINE, EIGHT] = [9 * TILE + RAIL_GROUP_GAP, 8 * TILE + RAIL_GROUP_GAP];
 
 let room = 0;
-const laid: [object, string, PropertyDescriptor | undefined][] = [];
+const laid = borrowedGlobals();
 /** The rail's pages given `height` to stand in, each tile `TILE` tall, until the test ends. */
 function railRoom(height: number): void {
   room = height;
-  if (laid.length > 0) return;
-  const stub = (proto: object, name: string, read: (element: Element) => number) => {
-    laid.push([proto, name, Object.getOwnPropertyDescriptor(proto, name)]);
-    Object.defineProperty(proto, name, { configurable: true, get(this: Element) { return read(this); } });
-  };
   const inRail = (element: Element) => element.matches('nav[aria-label="Menu"]') && element.closest("div.w-\\[5\\.5rem\\]") !== null;
-  stub(dom.window.HTMLElement.prototype, "clientHeight", (element) => (inRail(element) ? room : 0));
-  stub(dom.window.HTMLElement.prototype, "offsetHeight", (element) => (element.tagName === "A" && element.parentElement !== null && inRail(element.parentElement) ? TILE : 0));
+  laid.stub(dom.window.HTMLElement.prototype, {
+    get clientHeight() { return inRail(this) ? room : 0; },
+    get offsetHeight() { return this.tagName === "A" && this.parentElement !== null && inRail(this.parentElement) ? TILE : 0; },
+  });
 }
 
 afterEach(() => {
-  for (const [proto, name, was] of laid.splice(0)) {
-    if (was) Object.defineProperty(proto, name, was);
-    else delete (proto as Record<string, unknown>)[name];
-  }
+  laid.giveBack();
   dom.localStorage.removeItem("nouride-menu-folded");
   dom.happyDOM.setViewport({ width: 1024, height: 768 });
 });
@@ -197,7 +192,7 @@ describe("the folded menu", () => {
       expect(host.querySelector('nav[aria-label="Menu"] a[href="/dashboard/work"] [data-tile-count]')).not.toBeNull();
       await opened(host);
       const counts = [...menu()!.querySelectorAll<HTMLElement>("[role=menuitem]")].map((line) => [line.querySelector("span.truncate")?.textContent ?? line.textContent?.trim(), line.querySelector(".badge")?.textContent ?? null]);
-      expect(counts.slice(0, 5)).toEqual([["Skills", "99+"], ["Connectors", null], ["Memory", "2"], ["System", null], ["Settings", "1"]]);
+      expect(counts.slice(0, 5)).toEqual([["Skills", "99+"], ["Connectors", null], ["Memory", "4"], ["System", null], ["Settings", "1"]]);
     });
   });
 

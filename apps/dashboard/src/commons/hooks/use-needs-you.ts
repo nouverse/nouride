@@ -14,6 +14,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import type { MissionView } from "@nouride/wire";
+import { couldNotRead } from "@/commons/lib/held-read";
 import { waitsForReader } from "@/commons/lib/mission-waits";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { useOpenConnections } from "./use-open-connections";
@@ -32,6 +33,8 @@ export interface NeedsYou {
   /** Documents an agent saved for a collection, waiting to be added; each collection's, by its id. An operator's too. */
   documents: { collection: string; name: string; count: number }[];
   total: number;
+  /** Why one of these could not be read, where one could not: a total of none is then no "nothing waits". */
+  unread: unknown;
 }
 
 /** The week's missions, as Home and the count read them: under `["missions"]`, so a change to one refreshes it. */
@@ -51,7 +54,8 @@ export function useNeedsYou(): NeedsYou {
   const access = useQuery({ queryKey: ["access"], queryFn: () => api.access(), refetchInterval: 15_000, retry: false });
   // A request on an agent's connection that is open to everyone is not one: the Access page lists none of them, and a
   // count of them would point at a list that has nothing. Counted once it is known whose they are; every one, where that
-  // cannot be told, so a real request is never hidden.
+  // cannot be told, so a real request is never hidden. Nor is somebody who wrote where only who is let in is answered
+  // (`told`): they asked for nothing, and a locked door that counts each stranger is a badge nobody can keep clear.
   const opened = useOpenConnections();
   const drafts = useQuery({ queryKey: ["skill-drafts"], queryFn: api.skillDrafts, refetchInterval: 30_000, retry: false });
   const waitingSteps = useWaitingSteps();
@@ -77,13 +81,14 @@ export function useNeedsYou(): NeedsYou {
     approvals: approvals.data?.pending?.length ?? 0,
     missions: missionsWaiting(missions.data?.missions ?? []).length,
     steps: waitingSteps.data?.waiting.length ?? 0,
-    requests: opened.known || opened.failed ? (access.data?.senders ?? []).filter((sender) => sender.status === "pending" && !opened.onOpen(sender.gatewayId)).length : 0,
+    requests: opened.known || opened.failed ? (access.data?.senders ?? []).filter((sender) => sender.status === "pending" && sender.told && !opened.onOpen(sender.gatewayId)).length : 0,
     skills: drafts.data?.pending?.length ?? 0,
     facts: operator ? (proposals.data?.proposals.length ?? 0) : 0,
   };
   const waitingDocuments = operator ? documents : [];
   const total = counts.approvals + counts.missions + counts.steps + counts.requests + counts.skills + counts.facts + waitingDocuments.reduce((sum, one) => sum + one.count, 0);
-  return { ...counts, documents: waitingDocuments, total };
+  const unread = [approvals, missions, waitingSteps, access, drafts, proposals, knowledge, ...pending].find(couldNotRead)?.error ?? null;
+  return { ...counts, documents: waitingDocuments, total, unread };
 }
 
 /** A count as a badge and the browser's tab draw it: past 99 it is "99+", where three digits and more widened the badge over its icon. */

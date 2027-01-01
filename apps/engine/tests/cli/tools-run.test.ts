@@ -56,6 +56,10 @@ describe("nouride tools run", () => {
     }
   });
 
+  test("and a program with a name every object has by itself, which was run as an installer", () => {
+    for (const name of Object.getOwnPropertyNames(Object.prototype)) expect([name, notAnInstall([name, "x"]) ?? "run"]).toEqual([name, expect.stringContaining("runs an installer")]);
+  });
+
   test("refuses a flag that puts it elsewhere, and a path in place of a package's name", () => {
     for (const command of [
       ["npm", "i", "-g", "--prefix", "/srv/nouride/.nouride/agents/nix", "x"],

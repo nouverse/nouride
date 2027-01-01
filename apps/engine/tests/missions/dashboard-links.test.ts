@@ -102,7 +102,7 @@ describe("`mission` start: the page in what it answers", () => {
     const ask = async (args: Record<string, unknown>) => (await chat.execute(args, dm("8142"))).content;
     const drafted = await ask({ action: "start", title: "A test mission", goal: "count the lines", summary: "It counts the lines.", checks: ["true"] });
     expect(drafted).toStartWith("Drafted mission");
-    expect(drafted).toContain("Open, which leads to its page");
+    expect(drafted).toContain("Open page, which leads to its page");
     expect(drafted).not.toContain(BASE);
     // Asked for the link itself, the agent has it.
     const { id } = h.store.open().at(-1)!;

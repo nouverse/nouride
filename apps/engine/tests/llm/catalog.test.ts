@@ -183,6 +183,19 @@ describe("the windows kept across a restart", () => {
     expect(store.saves).toEqual([]);
   });
 
+  test("a listing cut short is a failed one: what was said before stays, and it is asked again in a minute", async () => {
+    const store = row({ nougate: { address: "https://gw.test/v1", windows: { "claudecode:claude-opus-5-5": 1_000_000 } } });
+    const cut = gateway(() => new Response('{"data":[{"id":"claudecode:claude-op'));
+    const clock = { at: 1_000_000 };
+    const c = new ModelCatalog({ endpointFor: () => ENDPOINT, fetchImpl: cut.fetchImpl, remembered: store.remembered, now: () => clock.at });
+    expect(await c.listing("nougate")).toBeNull();
+    expect(c.windowNow("nougate", "claude-opus-5-5")).toBe(1_000_000);
+    expect(store.saves).toEqual([]);
+    clock.at += 61_000;
+    await c.listing("nougate");
+    expect(cut.asked()).toBe(2);
+  });
+
   test("what the endpoint says now wins, and is kept in its place; the same answer again is not written again", async () => {
     const store = row({ nougate: { address: "https://gw.test/v1", windows: { "claudecode:claude-opus-5-5": 200_000 } } });
     const clock = { at: 1_000_000 };
@@ -206,6 +219,24 @@ describe("the windows kept across a restart", () => {
     same.forget("nougate");
     expect(same.windowNow("nougate", "claude-opus-5-5")).toBeNull();
     expect(store.kept()).toEqual({});
+  });
+
+  test("a listing on its way when the profile is moved is not taken for the new endpoint's, nor kept under its address", async () => {
+    const store = row();
+    const old = Promise.withResolvers<Response>();
+    const fetchImpl = (async (url: string) => (url.startsWith("https://old.test") ? await old.promise : Response.json({ data: listed }))) as unknown as typeof fetch;
+    let endpoint = { ...ENDPOINT, baseUrl: "https://old.test/v1" };
+    const c = new ModelCatalog({ endpointFor: () => endpoint, fetchImpl, remembered: store.remembered });
+    const before = c.listing("nougate");
+    endpoint = { ...ENDPOINT, baseUrl: "https://new.test/v1" };
+    c.forget("nougate");
+    const after = c.listing("nougate");
+    old.resolve(Response.json({ data: [{ id: "claudecode:claude-opus-5-5", context_window: 8_000 }] }));
+    await before;
+
+    expect((await after)?.get("claudecode:claude-opus-5-5")?.contextWindow).toBe(1_000_000);
+    expect(c.windowNow("nougate", "claude-opus-5-5")).toBe(1_000_000);
+    expect(store.kept().nougate).toMatchObject({ address: "https://new.test/v1", windows: { "claudecode:claude-opus-5-5": 1_000_000 } });
   });
 
   test("a profile that cannot be reached is answered from nothing kept, and nothing is written", async () => {

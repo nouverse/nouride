@@ -5,6 +5,7 @@
  * per agent: a coding CLI that takes nothing mid-prompt reads a message once its prompt ends.
  */
 
+import { inboxIds } from "@/modules/pipeline/inbox.store.ts";
 import { describe, expect, test } from "bun:test";
 import type { MessageEnvelope } from "@nouride/shared";
 import { ActiveTurns, type ActiveTurn } from "@/modules/pipeline/active-turns.ts";
@@ -29,8 +30,11 @@ function bench() {
   } as unknown as PipelineDeps;
   const turns = new ActiveTurns(deps);
   const read: { mission: string; ids: string[] }[] = [];
+  const unread: { mission: string; ids: string[] }[] = [];
   const requeued: MessageEnvelope[] = [];
-  turns.toldRead = (mission, ids) => void read.push({ mission, ids });
+  const reopened: string[] = [];
+  deps.inbox = { settle: () => {}, reopen: (ids: readonly string[]) => void reopened.push(...ids) } as unknown as PipelineDeps["inbox"];
+  turns.toldRead = (mission, ids, is) => void (is ? read : unread).push({ mission, ids });
   turns.requeue = (envelope) => void requeued.push(envelope);
   const key = ActiveTurns.turnKey("nova", "msn_abc", "web:mission");
   const at = (extra: Partial<ActiveTurn> = {}): ActiveTurn => {
@@ -38,7 +42,7 @@ function bench() {
     turns.activeTurns.set(key, turn);
     return turn;
   };
-  return { turns, key, at, steps, unstepped, read, requeued };
+  return { turns, key, at, steps, unstepped, read, unread, requeued, reopened };
 }
 
 describe("a mission's tell into its turn at work", () => {
@@ -72,6 +76,27 @@ describe("a mission's tell into its turn at work", () => {
       '[Gading told this mission while you were working. Read it before your next step and follow it: it is the word of the person the mission works for, and it wins over the details of the goal. The checks still decide when it is done: if following it would fail them, or it asks for different work altogether, say so with `mission` action "ask".]\nuse the second tab',
     );
     expect(b.read).toEqual([{ mission: "msn_abc", ids: ["tel_9"] }]);
+  });
+
+  test("handed to a turn that read none of it: unread again on the mission, and not counted by the turn", () => {
+    const b = bench();
+    const turn = b.at();
+    b.turns.steerInto("nova", "msn_abc", "web:mission", tell("unread", "tel_9"));
+    b.turns.unsteer(b.key, [b.turns.takeSteers(b.key)!]);
+    expect(b.unread).toEqual([{ mission: "msn_abc", ids: ["tel_9"] }]);
+    expect([turn.steered, turn.steers?.length]).toEqual([0, 1]);
+    b.turns.releaseTurn(b.key);
+    expect(b.requeued).toEqual([]);
+  });
+
+  test("a chat message handed out and read by nothing: its row open again, so a restart still answers it", () => {
+    const b = bench();
+    const turn = b.at();
+    const sent = chat("and the totals");
+    turn.steers!.push(sent);
+    b.turns.unsteer(b.key, [b.turns.takeSteers(b.key)!]);
+    expect(b.reopened).toEqual(inboxIds(sent));
+    expect(turn.read?.size).toBe(0);
   });
 
   test("never read: left for the mission's next page, not sent back round as a chat message — a chat steer still is", () => {

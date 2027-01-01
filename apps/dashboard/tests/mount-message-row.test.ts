@@ -349,6 +349,19 @@ describe("a finger held on a message", () => {
     });
   });
 
+  test("the finger lifted, the next press is heard, with no finger before it", async () => {
+    phone();
+    answer(chatPages({ turns: [exchange("t1", "is it green?", "It is.")] }));
+    await renderPage("/chat/ses_1", async (host) => {
+      await shows(host, "t1");
+      await hold(framed(host, "t1")!.querySelector("p")!);
+      let pressed = 0;
+      framed(host, "t1")!.addEventListener("click", () => (pressed += 1));
+      framed(host, "t1")!.querySelector("p")!.click();
+      expect(pressed).toBe(1);
+    });
+  });
+
   test("a message nothing can be done with has no row, and a finger held on it is the browser's own", async () => {
     phone();
     // Files alone, read by an account that only looks.

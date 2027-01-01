@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { AnthropicProvider } from "../src/anthropic.ts";
 import { OpenAIProvider } from "../src/openai.ts";
 import { parseSse } from "@nouride/shared";
 import { noSleep } from "./helpers.ts";
@@ -29,9 +30,8 @@ describe("request timeout", () => {
       http: { fetchImpl: hanging, sleep: noSleep, timeoutMs: 40, maxAttempts: 2 },
     });
 
-    await expect(
-      provider.chat({ model: "m", messages: [{ role: "user", content: "hi" }] }),
-    ).rejects.toThrow(/no response within 40ms/);
+    const first = provider.stream({ model: "m", messages: [{ role: "user", content: "hi" }] })[Symbol.asyncIterator]();
+    await expect(first.next()).rejects.toThrow(/no response within 40ms/);
 
     // Retried, because a provider that timed out once may answer the next attempt.
     expect(attempts).toBe(2);
@@ -129,6 +129,64 @@ describe("request deadline against a real server", () => {
     };
     await expect(drain()).rejects.toThrow(/no response within 150ms/);
     expect(asked).toBe(2);
+  });
+
+  /** An answer with streaming off: nothing comes until all of it is written, so two minutes for its headers were two minutes for it. */
+  describe("an answer in one piece", () => {
+    const ask = { model: "m", messages: [{ role: "user" as const, content: "hi" }] };
+
+    test("has ten minutes, and is not asked for again: that would be paid for twice", async () => {
+      const inits: RequestInit[] = [];
+      const silent = (async (_url: string, init: RequestInit) => {
+        inits.push(init);
+        return await new Promise<Response>((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+      }) as unknown as typeof fetch;
+      // Its clock runs ten thousand times as fast.
+      const { setTimeout: real } = globalThis;
+      const fast = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms = 0) => real(run, ms / 10_000)) as typeof setTimeout);
+      try {
+        const http = { fetchImpl: silent, sleep: noSleep };
+        for (const Provider of [OpenAIProvider, AnthropicProvider]) {
+          inits.length = 0;
+          await expect(new Provider({ baseUrl: "https://silent.test/v1", apiKey: "k", http }).chat(ask)).rejects.toThrow("no response within 600000ms");
+          // Bun ends a request by itself after five minutes without a byte, unless it is told not to.
+          expect(inits.map((init) => (init as { timeout?: unknown }).timeout)).toEqual([false]);
+        }
+      } finally {
+        fast.mockRestore();
+      }
+    });
+
+    test("is held to its deadline once its headers are in, too", async () => {
+      let asked = 0;
+      const url = await listen((res) => {
+        asked += 1;
+        res.writeHead(200, { "content-type": "application/json" }).write(" ");
+      });
+      const provider = new OpenAIProvider({ baseUrl: url, apiKey: "k", http: { sleep: noSleep, timeoutMs: 200, maxAttempts: 3 } });
+      await expect(provider.chat(ask)).rejects.toThrow("no response within 200ms");
+      expect(asked).toBe(1);
+    });
+
+    test("comes with what its headers say of it", async () => {
+      const url = await listen((res) => {
+        res.writeHead(200, { "content-type": "application/json", "x-nougate-provider": "alpha" }).write(" ");
+        setTimeout(() => res.end(JSON.stringify({ choices: [{ message: { content: "slow and whole" }, finish_reason: "stop" }] })), 80);
+      });
+      const answer = await new OpenAIProvider({ baseUrl: url, apiKey: "k", http: { sleep: noSleep, timeoutMs: 5_000 } }).chat(ask);
+      expect(answer).toMatchObject({ text: "slow and whole", usage: { attempts: 1, upstream: { provider: "alpha" } } });
+    });
+
+    test("that breaks off is not asked for again", async () => {
+      let asked = 0;
+      const url = await listen((res) => {
+        asked += 1;
+        res.writeHead(200, { "content-type": "application/json" }).write('{"choices":');
+        setTimeout(() => res.destroy(), 30);
+      });
+      await expect(new OpenAIProvider({ baseUrl: url, apiKey: "k", http: { sleep: noSleep, timeoutMs: 5_000 } }).chat(ask)).rejects.toThrow();
+      expect(asked).toBe(1);
+    });
   });
 });
 

@@ -17,8 +17,12 @@ const GATEWAY_FIELDS: Record<GatewayField, string> = {
   platform: "the chat app",
   name: "the connection's name",
   token: "the key",
+  tokenSecret: "the saved key's name",
   groupContextMessages: "the group context",
 };
+
+/** A name another connection has, in the words of the form that adds one. */
+const takenWords = (heldBy?: string) => `${heldBy ? `${heldBy} already has a connection with this name` : "There is a connection with this name already"}. Give this one another name.`;
 
 export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): void {
   control.get("/gateways", (c) => {
@@ -48,11 +52,13 @@ export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): v
     const result = await deps.settings.saveGateway({
       platform: String(body.platform ?? ""),
       name: String(body.name ?? ""),
-      enabled: body.enabled !== false,
+      ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
       actor: principal.actor,
       ...(typeof body.token === "string" ? { token: body.token } : {}),
+      ...(typeof body.tokenSecret === "string" ? { tokenSecret: body.tokenSecret } : {}),
       ...(typeof body.agent === "string" ? { agent: body.agent } : {}),
       ...(typeof body.sessionDir === "string" ? { sessionDir: body.sessionDir } : {}),
+      ...(body.adding === true ? { adding: true } : {}),
       // Passed through as-is rather than coerced: `Number("")` is 0, which is the off position, so a
       // form field that arrived empty would silently switch group context off for this connection.
       // `saveGateway` refuses anything that is not a whole number in range.
@@ -60,7 +66,7 @@ export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): v
         ? { groupContextMessages: body.groupContextMessages }
         : {}),
     });
-    return result.ok ? c.json(result satisfies { ok: true; restartRequired: boolean }) : c.json({ error: result.error, plain: notSaved(result.field && GATEWAY_FIELDS[result.field]) }, 400);
+    return result.ok ? c.json(result satisfies { ok: true; restartRequired: boolean }) : c.json({ error: result.error, plain: result.taken ? takenWords(result.heldBy) : notSaved(result.field && GATEWAY_FIELDS[result.field]) }, 400);
   });
 
   control.delete("/gateways/:id", async (c) => {
@@ -69,7 +75,7 @@ export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): v
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
 
     const result = await deps.settings.removeGateway(c.req.param("id"), principal.actor);
-    return result.ok ? c.json(result satisfies { ok: true; restartRequired?: boolean; stillOnThePhone?: boolean }) : c.json({ error: result.error, plain: NOT_CHANGED }, 400);
+    return result.ok ? c.json(result satisfies { ok: true; restartRequired?: boolean; stillOnThePhone?: boolean; stillNamed?: string[] }) : c.json({ error: result.error, plain: NOT_CHANGED }, 400);
   });
 
   /**
@@ -96,7 +102,8 @@ export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): v
       return c.json({ error: "this gateway does not pair with a code", plain: "This chat connection does not pair with a code." }, 400);
     }
 
-    const code = pairable.pairingCode();
+    // Whoever scans it links the number, so it is an admin's, as linking again is.
+    const code = atLeast(c.get("principal"), "admin") ? pairable.pairingCode() : null;
     return c.json({
       status: gateway.status,
       linked: pairable.isLinked?.() ?? false,

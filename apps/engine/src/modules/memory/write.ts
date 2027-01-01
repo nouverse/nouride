@@ -26,7 +26,8 @@ import { dropVersions, keepVersion, newestVersion, scrubVersions as scrubEach } 
 import { indexEpisode, indexProfile } from "./index-sync.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
-import { applyFacts, factsOf, readProfile, writeProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
+import { applyFacts, factsOf, readProfile, withoutLoneMarks, writeProfile, type Fact, type FactOperation, type Stamp } from "./profile.ts";
+import { textHash } from "./terms.ts";
 import { SHARED, subjectFile, type Vault } from "./vault.ts";
 
 /** What writing an episode needs: the vault, and the index it keeps true. */
@@ -95,13 +96,15 @@ export async function removeEpisode(deps: EpisodeWrites, id: string): Promise<vo
 
 // ─── profiles and shared.md ───
 
-export type ProfileWrite = { status: "written" | "unchanged"; changes: MemoryChange[] } | { status: "refused"; reason: string };
+/** `after`: the text a change left the file with, as `undoProfile` is asked to undo that change and no later one. */
+export type ProfileWrite = { status: "written" | "unchanged"; changes: MemoryChange[]; after?: string } | { status: "refused"; reason: string };
 
 /**
  * A profile or `shared.md`, changed under its lock: `rewrite` gets its text (`""` when there is none yet) and returns
  * the new text with what it changed about the facts, or `{ refused }` to write nothing. The text before is kept as a
  * version, then the file is indexed and the changes recorded. A rewrite that changes nothing writes nothing — no
- * empty version, no mtime moved for the index to read again.
+ * empty version, no mtime moved for the index to read again. A mark of doubt whose other fact went with the change goes
+ * too, whoever made it (`fact-marks.ts`).
  *
  * `keepVersion: false` is for a change that must not be undone: taking out what a deleted conversation taught. Kept,
  * the text before it was one Undo away from putting those facts back.
@@ -119,11 +122,12 @@ export async function rewriteProfile(
     if ("refused" in next) return { status: "refused", reason: next.refused };
     if (next.text === existing) return { status: "unchanged", changes: [] };
     if (existing && options.keepVersion !== false) await keepVersion(deps.vault, file, existing, deps.now());
-    await writeTextFileAtomic(file, next.text);
+    const text = withoutLoneMarks(subject, next.text);
+    await writeTextFileAtomic(file, text);
     await indexProfile(deps.vault, deps.index, subject);
     const changes = [...(next.changes ?? [])];
     deps.state.recordChanges(changes);
-    return { status: "written", changes };
+    return { status: "written", changes, after: textHash(text) };
   });
 }
 
@@ -136,9 +140,9 @@ export interface FactEdit {
   operations: readonly FactOperation[] | ((facts: readonly Fact[]) => readonly FactOperation[] | { refused: string });
   /**
    * Stamped on every line written: the conversation, and who may read it. A function is asked once the operations are
-   * found, for a stamp that goes by the fact being changed: a correction keeps what its fact was kept as.
+   * found, for each line, with the fact it replaces: a correction keeps what its fact was kept as.
    */
-  provenance?: Provenance | (() => Provenance);
+  provenance?: Stamp;
   cause: ChangeCause;
   /** Kept from a conversation the subject was not in: what someone else said about them. */
   secondhand?: boolean;
@@ -160,22 +164,27 @@ export async function editProfile(deps: ProfileWrites, subject: string, edit: Fa
     const facts = factsOf(profile.body);
     const operations = typeof edit.operations === "function" ? edit.operations(facts) : edit.operations;
     if ("refused" in operations) return operations;
-    const provenance = typeof edit.provenance === "function" ? edit.provenance() : edit.provenance;
-    const done = applyFacts(profile.body, operations, provenance);
+    const done = applyFacts(profile.body, operations, edit.provenance, subject);
     if (edit.whole && done.rejected.length) return { refused: done.rejected[0]!.reason };
     counted.applied = done.applied.length;
     counted.rejected = done.rejected.length;
     const front = Object.keys(profile.front).length ? profile.front : subject === SHARED ? { type: "shared" } : { type: "person", ...(edit.name ? { name: edit.name } : {}) };
-    const meta = { subject, cause: edit.cause, at: deps.now(), ...(provenance?.source ? { source: provenance.source } : {}), ...(edit.secondhand ? { secondhand: true } : {}) };
+    const source = (typeof edit.provenance === "function" ? edit.provenance() : edit.provenance)?.source;
+    const meta = { subject, cause: edit.cause, at: deps.now(), ...(source ? { source } : {}), ...(edit.secondhand ? { secondhand: true } : {}) };
     return { text: writeProfile({ front, body: done.body }), changes: changesOf(facts, done.applied, meta) };
   });
   return { ...written, ...counted };
 }
 
-/** Put back the version before the last change, and index it. False when there is nothing to go back to. */
-export async function undoProfile(deps: EpisodeWrites, subject: string): Promise<boolean> {
+/**
+ * Put back the version before the last change, and index it. False when there is nothing to go back to. `after` names
+ * the change to undo by the text it left (`ProfileWrite`): once anything else has changed the file, going a step back
+ * would undo that instead, and nothing is done.
+ */
+export async function undoProfile(deps: EpisodeWrites, subject: string, after?: string): Promise<boolean | { refused: string }> {
   const file = subjectFile(deps.vault, subject);
   return await withFileLock(file, async () => {
+    if (after !== undefined && textHash((await readTextFileIfExists(file)) ?? "") !== after) return { refused: "it has changed again since: nothing was undone" };
     const version = await newestVersion(deps.vault, file);
     if (version) {
       await writeTextFileAtomic(file, version.text);

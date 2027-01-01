@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { answer, errors, renderPage, useMountHarness } from "./mount-harness.ts";
-import { sleep } from "./wait.ts";
+import { eventually, sleep } from "./wait.ts";
 
 useMountHarness();
 
@@ -96,6 +96,32 @@ describe("Skills Explore", () => {
       // Not reached is not "nothing exists".
       expect(html).not.toContain("Nothing found");
       expect(html).toContain("Install from a repository or URL");
+    }
+  });
+
+  test("a second install started leaves the first one running: its button stays off until it answers", async () => {
+    const real = globalThis.fetch;
+    const held: (() => void)[] = [];
+    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+      if (!String(input).includes("/skills/hub/install")) return (real as typeof fetch)(input as RequestInfo, init);
+      return new Promise<Response>((done) => held.push(() => done(new Response(JSON.stringify({ ok: false, error: "no" }), { headers: { "content-type": "application/json" } }))));
+    }) as typeof fetch;
+    try {
+      await renderPage("/skills", async (host) => {
+        await clickText(host, '[role="tab"]', "Explore");
+        const buttons = () => [...host.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Install");
+        await eventually(() => buttons().length > 1, 3000, "two rows");
+        const [first, second] = buttons() as [HTMLButtonElement, HTMLButtonElement];
+        first.click();
+        await eventually(() => first.disabled && held.length === 1, 3000, "the first on its way");
+        second.click();
+        await eventually(() => second.disabled && held.length === 2, 3000, "the second on its way");
+        expect(first.disabled).toBe(true);
+        for (const release of held) release();
+        await eventually(() => !first.disabled && !second.disabled, 3000, "both answered");
+      });
+    } finally {
+      globalThis.fetch = real;
     }
   });
 });

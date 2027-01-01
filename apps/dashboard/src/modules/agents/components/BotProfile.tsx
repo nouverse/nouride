@@ -13,6 +13,7 @@ import { useAgentFace } from "@/commons/hooks/use-agent-face";
 import { useNow } from "@/commons/hooks/use-now";
 import { api } from "@/commons/lib/api";
 import { cn } from "@/commons/lib/utils";
+import { showsError } from "@/commons/lib/held-read";
 import { justUpdated, updatedWhen } from "./bot-profile";
 import { BotPicture } from "./BotPicture";
 import { BotProfileForm } from "./BotProfileForm";
@@ -64,7 +65,7 @@ export function BotProfile({ gateway, agentId, app, open, onToggle }: { gateway:
         <div id={body} hidden={!open} className="border-t border-base-content/[0.08] px-3.5 py-[1.125rem] @xl/profile:px-5 @xl/profile:pt-[1.375rem]">
           {profile.data && agent && look ? (
             <BotProfileForm key={profile.data.bot} gatewayId={gateway.id} app={app} agent={agent} look={look} profile={profile.data} />
-          ) : profile.error ? (
+          ) : showsError(profile) ? (
             <div className="space-y-3">
               <ErrorNote error={profile.error} />
               <button type="button" className="btn btn-sm min-h-11 sm:min-h-8" disabled={profile.isFetching} onClick={() => void profile.refetch()}>

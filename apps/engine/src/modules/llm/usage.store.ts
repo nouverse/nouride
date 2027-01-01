@@ -297,10 +297,11 @@ export class UsageStore {
   }
 
   /**
-   * Who spent the most since a moment: each agent and model, by dollars and then tokens — what a spend alert names, so
-   * the operator knows where to look without opening the dashboard. Of what the caps count: a CLI's prompts are not.
+   * Who spent the most since a moment: each agent and model, by dollars and then tokens, or by tokens alone for a cap
+   * said in tokens, where the biggest may cost nothing — what a spend alert names, so the operator knows where to look
+   * without opening the dashboard. Of what the caps count: a CLI's prompts are not.
    */
-  spenders(from: number, limit = 3): Spender[] {
+  spenders(from: number, limit = 3, by: "usd" | "tokens" = "usd"): Spender[] {
     return this.db
       .prepare<Spender>(
         `SELECT agent_id AS agentId, model,
@@ -309,10 +310,10 @@ export class UsageStore {
            FROM llm_usage
           WHERE timestamp >= ? AND basis IS NOT 'cli'
           GROUP BY agent_id, model
-          ORDER BY usd DESC, tokens DESC
+          ORDER BY CASE WHEN ? = 'usd' THEN usd END DESC, tokens DESC
           LIMIT ?`,
       )
-      .all(from, limit);
+      .all(from, by, limit);
   }
 
   /**
@@ -392,6 +393,16 @@ export class UsageStore {
         "SELECT COALESCE(SUM(input_tokens), 0) + COALESCE(SUM(output_tokens), 0) AS total FROM llm_usage WHERE session_id = ? AND purpose = 'helper' AND timestamp >= ?",
       )
       .get(sessionId, since);
+    return row?.total ?? 0;
+  }
+
+  /** Tokens one turn's own calls spent, as a finished turn counts them (helpers and summaries apart): what a turn that threw is charged with. */
+  turnTokens(sessionId: string, turnId: string): number {
+    const row = this.db
+      .prepare<{ total: number | null }>(
+        "SELECT COALESCE(SUM(input_tokens), 0) + COALESCE(SUM(output_tokens), 0) AS total FROM llm_usage WHERE session_id = ? AND turn_id = ? AND (purpose IS NULL OR purpose = 'turn')",
+      )
+      .get(sessionId, turnId);
     return row?.total ?? 0;
   }
 

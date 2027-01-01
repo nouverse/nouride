@@ -59,6 +59,18 @@ function serve(daemon: FakeDaemon): void {
   }) as typeof fetch;
 }
 
+/**
+ * From here on, no poll of the page's own schedule: a timer as long as its shortest interval is never reached. What is
+ * asked after that was asked at once. Timed by the clock instead, a machine busy with other work was late for both.
+ */
+function withoutSchedule(): () => void {
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = ((body: () => void, ms?: number) => real((ms ?? 0) >= 400 ? () => {} : body, ms)) as typeof setTimeout;
+  return () => {
+    globalThis.setTimeout = real;
+  };
+}
+
 describe("a message sent while the agent works", () => {
   test("is on screen one round trip after the send returns — not a poll interval later", async () => {
     const steps: TurnStep[] = [{ seq: 1, at: 1_100, kind: "tool", text: "web_search deepseek flash v4", ms: 100 }];
@@ -76,21 +88,20 @@ describe("a message sent while the agent works", () => {
     };
     serve(daemon);
     const view = await mount();
+    let schedule = () => {};
     try {
-      await eventually(() => view.latest()?.liveTurns[0]?.status === "running", 2_000);
-      // Between two polls, none in flight: the next one on the schedule is about 400ms away.
-      const calls = daemon.liveCalls;
-      await eventually(() => daemon.liveCalls > calls, 1_000);
-      await sleep(daemon.liveMs + 100);
+      await eventually(() => view.latest()?.liveTurns[0]?.status === "running", 10_000);
+      schedule = withoutSchedule();
 
       view.latest()!.send("cari juga haiku 5.5 deh");
       // The poll `send` wakes goes out before the daemon has the message, and is still out when the send
       // answers: that wake has to be kept, not dropped as a second loop.
-      await eventually(() => saidWhileWorking(view.latest()?.liveTurns[0]?.steps ?? []).length === 2, 350, "the steer shown before the next scheduled poll");
+      await eventually(() => saidWhileWorking(view.latest()?.liveTurns[0]?.steps ?? []).length === 2, 10_000, "the steer shown with no scheduled poll");
       expect(saidWhileWorking(view.latest()!.liveTurns[0]!.steps).map((step) => step.text)).toEqual(["cari juga haiku 5.5 deh", ACK]);
       // Drawn from the turn that read it, and no more as it was sent: it waits for no turn of its own.
       expect(view.waits()).toEqual([]);
     } finally {
+      schedule();
       view.unmount();
     }
   });

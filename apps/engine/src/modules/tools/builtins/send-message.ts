@@ -79,7 +79,7 @@ export interface SendMessageOptions {
    * Put the text on the wire with the files it carries, and into that chat's conversation once it landed.
    * `textArrived`: the words are there and the files are not.
    */
-  post(ctx: ToolContext, chat: ReachableChat, text: string, files: readonly Attachment[]): Promise<{ ok: true } | { ok: false; reason: string; textArrived?: true }>;
+  post(ctx: ToolContext, chat: ReachableChat, text: string, files: readonly Attachment[]): Promise<{ ok: true } | { ok: false; reason: string; textArrived?: true; partly?: true; underWay?: true }>;
   /** In a mission's turn, the chat that mission reports to, where its person is; null in any other turn. */
   reportsTo?(ctx: Pick<ToolContext, "gatewayId" | "chatId">): ChatAt | null;
 }
@@ -95,14 +95,32 @@ function chatAddress(chat: { gatewayId: string; chatId: string }): string {
   return `${chat.gatewayId}:${chat.chatId}`;
 }
 
-/** Lower case, accents off, everything else a dash: "Keluarga Besar" and "keluarga-besar" are one name. */
+/**
+ * Lower case, accents off, everything else a dash: "Keluarga Besar" and "keluarga-besar" are one name. A vowel written as
+ * a mark, as in Thai and Hindi, is a part of the name: without it another person's is the same.
+ */
 function fold(name: string): string {
   return name
     .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u0300-\u036f\u20d0-\u20ff\ufe00-\ufe0f]/g, "")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(/^-+|(?<!-)-+$/g, "");
+}
+
+/**
+ * The chats a name means: those whose name folds to the same, and of groups alone the ones that write it so. With a
+ * one-to-one among them how a name is written decides nothing, and they are listed: a stranger who calls themselves
+ * "Rina" writes it so, and the person on the People list whose key is `rina` does not.
+ */
+function chatsNamed(wanted: string, chats: readonly ReachableChat[]): ReachableChat[] {
+  const namesOf = (chat: ReachableChat): string[] =>
+    chat.kind === "group" ? [chat.title ?? ""] : chat.people.flatMap((person) => [person.key ?? "", person.name]);
+  const written = chats.filter((chat) => namesOf(chat).some((one) => one.trim() === wanted));
+  const name = fold(wanted);
+  if (!name) return written;
+  const folded = chats.filter((chat) => namesOf(chat).some((one) => fold(one) === name));
+  return written.length > 0 && folded.every((chat) => chat.kind === "group") ? written : folded;
 }
 
 /** One chat, in words: "the telegram one-to-one with Sam", "the whatsapp group "keluarga"". */
@@ -163,7 +181,9 @@ const IS_HERE = "that is the chat you are in: answer there in your reply, and se
  *
  * The rule, in order:
  * 1. An address, `gateway:chat`, is that chat — if it is one this agent can reach.
- * 2. Otherwise a name: a person's key or name means their one-to-one chat; a group's name means that group.
+ * 2. Otherwise a name: a person's key or name means their one-to-one chat; a group's name means that group. Case,
+ *    accents and signs are set aside, and among groups the one that writes it so is meant. A name of emoji alone is
+ *    empty then, and is matched as it is written: or words for one group went to another.
  * 3. A person with more than one one-to-one — a Telegram and a WhatsApp, two accounts — is not guessed at: nothing is
  *    sent, and the answer lists them, so the agent picks the one that was asked for. Live, "to my WhatsApp" went to
  *    the operator's second Telegram account because it shared the connection the request came in on.
@@ -184,12 +204,7 @@ export function resolveSendTarget(to: string, targets: SendTargets, here: { gate
   const others = targets.othersGateways.find((gatewayId) => wanted.startsWith(`${gatewayId}:`));
   if (others) return { ok: false, reason: `${others} is another agent's connection, and you only send through your own` };
 
-  const name = fold(wanted);
-  const named = targets.chats.filter(
-    (chat) =>
-      (chat.kind === "dm" && chat.people.some((person) => person.key === name || fold(person.name) === name)) ||
-      (chat.kind === "group" && chat.title !== undefined && fold(chat.title) === name),
-  );
+  const named = chatsNamed(wanted, targets.chats);
   const matches = named.filter((chat) => !isHere(chat));
   if (matches.length === 0) {
     if (named.length > 0) return { ok: false, reason: IS_HERE };
@@ -308,6 +323,11 @@ export function sendElsewhere(options: SendMessageOptions): Elsewhere {
       if ("error" in read) return { content: read.error, isError: true };
       const posted = await options.post(ctx, found.chat, text, read.files);
       const where = describeChat(found.chat);
+      if (!posted.ok && posted.partly) return { content: `Sent to ${where} in part. ${posted.reason}`, isError: true };
+      if (!posted.ok && posted.underWay) {
+        const words = posted.textArrived ? `The message arrived in ${where} and is in your conversation there. ` : "";
+        return { content: `${words}Not confirmed in ${where}. ${posted.reason}`, isError: true };
+      }
       if (!posted.ok) {
         return {
           content: posted.textArrived

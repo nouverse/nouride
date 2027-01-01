@@ -44,7 +44,7 @@
  */
 
 import { plural, type StopReason } from "@nouride/shared";
-import { OUT_OF_ROUNDS, OUT_OF_TIME, SAME_ANSWER } from "@/modules/llm/executor/settle.ts";
+import { DECLINED, OUT_OF_OUTPUT, OUT_OF_ROUNDS, OUT_OF_TIME, SAME_ANSWER } from "@/modules/llm/executor/settle.ts";
 
 /**
  * Tools whose calls mean "a file on disk is different now".
@@ -100,6 +100,8 @@ export interface HandoffSource {
     stopReason: StopReason;
     /** Why its last words were a wrap-up, when they were (`TurnResult.wrappedUp`). */
     wrappedUp?: string;
+    /** `text` is the daemon's sentence for a person, not the worker's (`TurnResult.wordless`): no report came. */
+    wordless?: true;
   };
   /** The run threw. Already shaped for a person by `toUserMessage` at the call site. */
   error?: string;
@@ -123,7 +125,10 @@ export function buildHandoff(source: HandoffSource): SubAgentHandoff {
     };
   }
 
-  const { text, conclusion, toolCalls, iterations, approvalsRefused, toolSteps, stopReason, wrappedUp } = source.result;
+  const { conclusion, toolCalls, iterations, approvalsRefused, toolSteps, stopReason, wrappedUp } = source.result;
+  // Asked twice for words and given none, it reported nothing. The daemon's own sentence for that ("ask me again and I
+  // will summarize it") was handed over as its report, as `success`, and there is nobody left to ask.
+  const summary = source.result.wordless ? "" : source.result.text.trim();
 
   // First touched wins the ordering, and a file edited three times appears once.
   const files: string[] = [];
@@ -140,13 +145,13 @@ export function buildHandoff(source: HandoffSource): SubAgentHandoff {
     stopReason,
     ...(wrappedUp ? { wrappedUp } : {}),
     error: source.error,
-    hasText: text.trim().length > 0,
+    hasText: summary.length > 0,
   });
 
   return {
     agentId: source.agentId,
     status,
-    summary: text.trim(),
+    summary,
     ...(conclusion ? { conclusion } : {}),
     files,
     spills,
@@ -175,6 +180,7 @@ function classify(input: {
   if (input.stopReason === "error") {
     return { status: "failed", reason: "the model call failed partway through" };
   }
+  if (input.wrappedUp === DECLINED) return { status: "failed", reason: "the provider declined to answer, so this was not done" };
   if (input.approvalsRefused > 0) {
     return {
       status: "requires_human",
@@ -185,6 +191,11 @@ function classify(input: {
     };
   }
   if (input.aborted) return { status: "incomplete", reason: input.why ?? "the turn was stopped before it finished" };
+  // Cut off while it thought, and again when it was asked once more: handed back as `success` where a closing call had
+  // got words out of it, though its work was half done.
+  if (input.wrappedUp === OUT_OF_OUTPUT || (input.stopReason === "max_tokens" && !input.hasText)) {
+    return { status: "incomplete", reason: "its replies reached the output limit while it was still thinking, so it stopped with work still to do. Give it a smaller piece" };
+  }
   if (input.stopReason === "max_tokens") {
     return { status: "incomplete", reason: "it ran out of output space mid-answer" };
   }

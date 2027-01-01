@@ -20,8 +20,8 @@ const log = createLogger("settings");
 /** Shorter than this guards nothing a snapshot on a lost drive needs guarding from. */
 const MIN_PASSPHRASE = 12;
 
-/** A seal set: the snapshot taken with it, or why none could be (a backup drive not mounted). */
-export type SealResult = SaveResult & { snapshot?: string; skipped?: string };
+/** A seal set: the snapshot taken with it, or why none was (a backup drive not mounted), or that taking it failed. */
+export type SealResult = SaveResult & { snapshot?: string; skipped?: string; failed?: true };
 
 export async function setBackupSeal(deps: SettingsDeps, params: { passphrase: string | null; actor?: string }): Promise<SealResult> {
   if (params.passphrase !== null && params.passphrase.length < MIN_PASSPHRASE) {
@@ -41,5 +41,6 @@ export async function setBackupSeal(deps: SettingsDeps, params: { passphrase: st
   const where = backupDirFor(daemon);
   if ("missing" in where) return { ok: true, restartRequired: false, skipped: missingBackupDir(where.missing) };
   const taken = backupConfig({ configPath: deps.configPath, agentsDir: daemon.agentsDir, dataDir: daemon.dataDir, backupDir: where.dir, keep: daemon.backupKeep, seal: value, secrets: () => deps.secrets.sealedCopyText() });
-  return { ok: true, restartRequired: false, ...(taken.path ? { snapshot: taken.path } : {}) };
+  // `backupConfig` logs its failure and never throws: unsaid, the person was told a backup had just been taken.
+  return { ok: true, restartRequired: false, ...(taken.path ? { snapshot: taken.path } : { failed: true }) };
 }

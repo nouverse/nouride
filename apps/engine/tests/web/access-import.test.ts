@@ -56,7 +56,7 @@ beforeEach(async () => {
     c.set("principal", { kind: "user", actor: "gading", role });
     await next();
   });
-  registerAccessRoutes(app as never, { access, audit, ctx: { gateways, config: { security: { access: { mode: "pair", allowlist: [] } } } } } as never);
+  registerAccessRoutes(app as never, { access, audit, ctx: { gateways, config: { gateways: [], security: { access: { mode: "pair", allowlist: [] } } } } } as never);
 });
 
 afterEach(() => {
@@ -103,9 +103,9 @@ describe("a list of numbers, on WhatsApp", () => {
 
     await imported({ gateway: WA, senders: ["+62 812-3456-7890"] });
     expect(door(WA, LID, [NUMBER])).toBe("allow");
-    // Let in by their number, the code they asked for under the hidden id waits for nobody: it is gone.
-    expect(access.get(WA, LID)).toBeNull();
-    expect(access.list("pending")).toEqual([]);
+    // Let in by their number, the code they asked for under the hidden id waits for nobody: it is one row, and that is in.
+    expect(access.get(WA, LID)).toMatchObject({ status: "approved", code: null, knownAs: "+6281234567890" });
+    expect(access.list()).toHaveLength(1);
     expect(door(WA, LID, [NUMBER], "allowlist")).toBe("allow");
     // Under the number itself, as WhatsApp still delivers some.
     expect(door(WA, NUMBER)).toBe("allow");
@@ -117,14 +117,14 @@ describe("a list of numbers, on WhatsApp", () => {
     expect(access.get(WA, NUMBER)!.senderName).toBe("Mira");
   });
 
-  test("a block on either id keeps them out, and a number written in config.toml lets its hidden id in", async () => {
+  test("a block on either id keeps them out, and a number on config.toml's list lets its hidden id in", async () => {
     await imported({ gateway: WA, senders: ["6281234567890"] });
     access.block(WA, LID, "gading");
     expect(door(WA, LID, [NUMBER])).toBe("ignore");
     access.unblock(WA, LID, "gading");
     access.block(WA, NUMBER, "gading");
     expect(door(WA, LID, [NUMBER])).toBe("ignore");
-    expect(access.check({ gatewayId: WA, senderId: "100000000000009@lid", chatId: "x", mode: "allowlist", staticAllowlist: [`${WA}:6287700000000@s.whatsapp.net`], alsoKnownAs: ["6287700000000@s.whatsapp.net"] }).action).toBe("allow");
+    expect(access.check({ gatewayId: WA, senderId: "100000000000009@lid", chatId: "x", mode: "allowlist", staticAllowlist: ["6287700000000@s.whatsapp.net"], alsoKnownAs: ["6287700000000@s.whatsapp.net"] }).action).toBe("allow");
   });
 
   test("a dry run counts and writes nothing; a second run finds them in already; a blocked one stays out", async () => {

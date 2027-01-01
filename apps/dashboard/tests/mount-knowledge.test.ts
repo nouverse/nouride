@@ -199,6 +199,50 @@ describe("the Knowledge tab", () => {
   });
 });
 
+describe("a collection's settings", () => {
+  test("whether it goes into groups is asked of whoever it is kept for, and of an admin; another operator finds no such choice", async () => {
+    const listing = WIRE["/knowledge"] as { collections: Record<string, unknown>[] };
+    const kept = (people: string[]) => ({ "/knowledge": ok({ collections: listing.collections.map((one) => (one.id === "house" ? { ...one, readers: { kind: "people", people } } : one)) }) });
+    const chooses = async (answers: Parameters<typeof answer>[0]) => {
+      answer({ "/people/me": ok({ person: { key: "gading", name: "Gading" } }), ...answers });
+      let there = false;
+      await renderPage("/memories", async () => {
+        await open("House");
+        const settings = () => [...body().querySelectorAll("button")].filter((one) => one.textContent?.trim() === "Settings" && one.getAttribute("role") !== "tab");
+        await eventually(() => settings().length > 0, 3_000, "its Settings button");
+        settings().at(-1)!.click();
+        await shows("Which agents look in it", "the settings");
+        there = body().querySelector('select[aria-label="In a group"]') !== null;
+      });
+      return there;
+    };
+    expect(await chooses({ ...asOperator, ...kept(["gading"]) })).toBe(true);
+    expect(await chooses({ ...asOperator, ...kept(["sam"]) })).toBe(false);
+    expect(await chooses(kept(["sam"]))).toBe(true);
+  });
+
+  test("saved after another admin narrowed its readers: only what was changed here is sent", async () => {
+    const listing = WIRE["/knowledge"] as { collections: Record<string, unknown>[] };
+    const house = listing.collections.find((collection) => collection.id === "house")!;
+    const sent = watch({ "PATCH /knowledge/house": ok({ collection: null }) });
+    await renderPage("/memories", async (_host, app) => {
+      await open("House");
+      const settings = () => [...body().querySelectorAll("button")].filter((one) => one.textContent?.trim() === "Settings" && one.getAttribute("role") !== "tab");
+      await eventually(() => settings().length > 0, 3_000, "its Settings button");
+      settings().at(-1)!.click();
+      const dialog = () => body().querySelector('[role="dialog"][aria-label="Settings of House"]') as HTMLElement;
+      await eventually(() => dialog() !== null, 2_000, "the settings");
+      answer({ "/knowledge": ok({ collections: listing.collections.map((one) => (one === house ? { ...house, readers: { kind: "admins" } } : one)) }) });
+      await app.queryClient.invalidateQueries({ queryKey: ["knowledge"] });
+      await shows("answer only the admins from it", "the narrowed readers read, on the page behind the form");
+      type(dialog().querySelectorAll<HTMLInputElement>("input.input")[1]!, "The router and the boiler");
+      click("Save");
+      await eventually(() => sent.some((request) => request.method === "PATCH"), 2_000, "the save");
+    });
+    expect(sent.find((request) => request.method === "PATCH")?.body).toEqual({ description: "The router and the boiler" });
+  });
+});
+
 describe("documents", () => {
   test("files dropped on a card are added, being read until they are, then said", async () => {
     let release!: () => void;
@@ -402,6 +446,30 @@ describe("documents", () => {
       await shows("Bins saved to House");
     });
     expect(sent.filter((request) => request.method === "POST")).toEqual([{ method: "POST", path: "/knowledge/house/documents", query: "", body: { name: "Bins", text: "# Bins\nOut on Tuesday." } }]);
+  });
+
+  test("while it is being saved nothing more is typed into it: the dialog closes on what was sent", async () => {
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    watch({ "POST /knowledge/house/documents": { status: 201, body: { saved: [{ path: "Bins.md", status: "indexed" }] }, hold } });
+    const locked: boolean[][] = [];
+    await renderPage("/memories", async () => {
+      await open("House");
+      await pressWhenShown("Write a document");
+      await shows("Headings split it into the sections search finds.");
+      const title = () => body().querySelector('input[placeholder="How to reset the router"]') as HTMLInputElement;
+      const words = () => body().querySelector('textarea[aria-label="The document"]') as HTMLTextAreaElement;
+      type(title(), "Bins");
+      type(words(), "Out on Tuesday.");
+      await eventually(() => button("Save")?.disabled === false, 2_000, "Save enabled");
+      locked.push([title().readOnly, words().readOnly]);
+      click("Save");
+      await eventually(() => words().readOnly, 2_000, "held while it is saved");
+      locked.push([title().readOnly, words().readOnly]);
+      release();
+      await shows("Bins saved to House");
+    });
+    expect(locked).toEqual([[false, false], [true, true]]);
   });
 });
 

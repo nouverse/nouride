@@ -6,7 +6,7 @@
  * message as a grid.
  */
 
-import type { Attachment } from "@nouride/shared";
+import { startOf, type Attachment } from "@nouride/shared";
 
 /** How many files Discord takes in one message. */
 const FILES_A_MESSAGE = 10;
@@ -21,7 +21,7 @@ export function discordAlbumRun(left: readonly Attachment[]): number {
 /** The one message a set is: every file, and the caption of the first as its words. */
 export function discordAlbumMessage(files: readonly Attachment[], captionMax: number): { content?: string; files: { attachment: Buffer; name: string }[]; allowedMentions: { parse: "users"[]; repliedUser: boolean } } {
   return {
-    ...(files[0]?.caption ? { content: files[0].caption.slice(0, captionMax) } : {}),
+    ...(files[0]?.caption ? { content: startOf(files[0].caption, captionMax) } : {}),
     files: files.map((file) => ({ attachment: Buffer.from(file.buffer!), name: file.filename ?? "file" })),
     allowedMentions: { parse: ["users"], repliedUser: true },
   };

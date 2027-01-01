@@ -168,6 +168,23 @@ describe("the semantic lint", () => {
     expect(lintConfig(base({ gateways, alerts: { gateway: "telegram:nouva", chat_id: "1" } })).some((l) => l.message.includes("[alerts]"))).toBe(false);
   });
 
+  test("an id on the access list that nobody who writes here can be is said, with what to write; one that can be is not", () => {
+    const gateways = { whatsapp: { main: { enabled: true, session_dir: "./data/whatsapp" } }, telegram: { nouva: { enabled: true, token: "telegram_nouva" } } };
+    const said = (allowlist: string[]) => lintConfig(base({ gateways, security: { access: { allowlist } } })).filter((lint) => lint.message.includes("allowlist"));
+    const [local, ...rest] = said(["0812-3456-7890", "whatsapp:main:+62 812 3456 7890", "6281234567890", "telegram:nouva:5550001111", "whatsapp:old:0812"]);
+    expect(rest).toEqual([]);
+    expect(local).toMatchObject({ level: "warn", message: '[security.access] allowlist has "0812-3456-7890", which nobody who writes here can be: it lets nobody in' });
+    expect(local?.hint).toContain("with its country code (+62 812 3456 7890)");
+  });
+
+  test("an account under People that cannot be anybody's is said, with what to write, and the person loads", () => {
+    const config = base({ people: [{ key: "mira", name: "Mira", ids: ["whatsapp:0812-3456-7890", "whatsapp:+62 812-3456-7890", "web:usr_1"] }] });
+    expect(config.people).toEqual([{ key: "mira", name: "Mira", ids: ["whatsapp:0812-3456-7890", "whatsapp:6281234567890@s.whatsapp.net", "web:usr_1"] }]);
+    expect(lintConfig(config).filter((lint) => lint.message.startsWith("People:"))).toEqual([
+      { level: "warn", message: 'People: "whatsapp:0812-3456-7890" cannot be anybody\'s account, so Mira is not recognised by it', hint: '"0812-3456-7890" has no country code. Write the number with it, as in +62 812 3456 7890.' },
+    ]);
+  });
+
   test("a private search endpoint without the flag is the headline case", () => {
     // Boots fine, then refuses every request. The RFC's own example configuration.
     const lints = lintConfig(

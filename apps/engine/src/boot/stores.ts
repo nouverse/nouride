@@ -30,6 +30,7 @@ import { CronStore } from "@/modules/cron/cron.store.ts";
 import { WatchStore } from "@/modules/cron/watch.store.ts";
 import { EventStore } from "@/modules/events/events.store.ts";
 import { EventedTurnStore } from "@/modules/events/turn-events.store.ts";
+import { jobSettings } from "@/modules/jobs/job-spawn.ts";
 import { JobStore } from "@/modules/jobs/jobs.store.ts";
 import { JobWakeStore } from "@/modules/jobs/wakes.store.ts";
 import { ProviderRegistry } from "@/modules/llm/providers.ts";
@@ -38,6 +39,9 @@ import { UsageStore } from "@/modules/llm/usage.store.ts";
 import { NotesStore } from "@/modules/notes/store.ts";
 import { chatKind } from "@/modules/pipeline/known-rooms.ts";
 import { DraftStore } from "@/modules/reflection/index.ts";
+import { accountOf } from "@/modules/mcp-server/app-person.ts";
+import { SessionKeyStore } from "@/modules/mcp-server/session-keys.store.ts";
+import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { AutoApprove } from "@/modules/tools/auto-approve.store.ts";
@@ -46,6 +50,7 @@ import { setSecretFields } from "@/modules/tools/exec-secrets.ts";
 import { GrantStore } from "@/modules/tools/grants.store.ts";
 import { ToolGrantStore } from "@/modules/tools/tool-grants.store.ts";
 import { SignInStore } from "@/modules/setup/sign-ins.store.ts";
+import { workFrom } from "@/modules/transfer/held.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
 import { UploadStore } from "@/modules/web/control/uploads.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
@@ -118,7 +123,7 @@ export async function openStores(input: {
   // The windows each endpoint last stated, kept so the first turns after this boot are budgeted by them (`llm/catalog.ts`).
   // What they leave unsaid is looked up in Nouverse's list of models, the last copy kept beside them (`llm/public-models.ts`).
   const publicModels = publicModelsFromEnvironment(process.env, { kept: publicModelsState(state) });
-  const providers = new ProviderRegistry(config.providers, secrets, undefined, knownSecrets, modelWindowsState(state), publicModels);
+  const providers = new ProviderRegistry(config.providers, secrets, undefined, knownSecrets, modelWindowsState(state), publicModels, () => config.llm.streaming.enabled);
   const sessions = new SessionStore(db);
   /**
    * What each turn did — steps, timings, and the answer as it is written.
@@ -150,6 +155,7 @@ export async function openStores(input: {
     turns,
     isRoom: (gatewayId, chatId) => chatKind({ rooms, roomMessages }, gatewayId, chatId) === "group",
     maxTurns: config.security.maxConversationTurns,
+    workFrom: workFrom(state),
   });
   /**
    * Swept here, reported much later.
@@ -230,6 +236,7 @@ export async function openStores(input: {
 
   const { codeTtlMs, notifyCooldownMs, denyCooldownMs } = config.security.access;
   const access = new AccessStore({ db, audit, codeTtlMs, notifyCooldownMs, denyCooldownMs });
+  access.readAsSent();
   const openDoor = new OpenDoorStore(db);
   // An install that held `open` for everyone: who already talks to it is let in by name, then the file says `pair`.
   await bringOpenModeForward({ configPath: input.configPath, config, source: (await readTextFileIfExists(input.configPath)) ?? "", senders: new OpenModeStore(db), access });
@@ -237,7 +244,7 @@ export async function openStores(input: {
   // Constructed before the pipeline, and given its wake-up callback afterwards: the job store needs to
   // reach the pipeline, and the pipeline needs the job store for `exec background: true`.
   const jobWakes = new JobWakeStore(db);
-  const jobs = new JobStore({ db, logDir: kept.jobs, audit, maxConcurrentPerAgent: 4, secrets: childEnv, limits: () => config.security.exec, maxMs: () => config.security.jobMaxMs });
+  const jobs = new JobStore({ db, logDir: kept.jobs, audit, maxConcurrentPerAgent: 4, secrets: childEnv, ...jobSettings(config) });
 
   /**
    * Where the dashboard's files land on the way to becoming attachments.
@@ -279,5 +286,7 @@ export async function openStores(input: {
     events, turns, durable, chatEvents, rooms, roomMessages, attachmentIndex, recoveredTurns, orphanedTurns, usage,
     integrity, audit, credentialsDir, keptFolders: kept, childEnv, cron, watch, logs, logStore, attachments, access, openDoor, jobWakes, jobs, uploads, spill,
     notes, accounts, drafts, autoApprove, grants, toolGrants, signIns: new SignInStore(db),
+    mcpTokens: new McpTokenStore(db, (person) => accountOf(config.people, person, (id) => accounts.byId(id) !== null)),
+    sessionKeys: new SessionKeyStore(db),
   };
 }

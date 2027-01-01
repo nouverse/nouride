@@ -43,6 +43,16 @@ describe("a suggested change", () => {
     expect(seen.editable).toBe(true);
   });
 
+  test("one asked for through a connected app names it in the banner", async () => {
+    answer({ [PAGE]: detail(current, [], { ...change, proposal: { ...change.proposal!, app: "Claude Code" } }) });
+    let text = "";
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host);
+      text = banner(host)?.textContent ?? "";
+    });
+    expect(text).toContain("of the ones it runs now. Asked for Claude Code, a connected app. Nothing changes until you accept it.");
+  });
+
   test("Suggested draws the steps as they would be, the new one marked, and only to be read", async () => {
     answer({ [PAGE]: detail(current, [], change) });
     const seen = { order: [] as string[], tags: {} as Record<string, string>, added: "", words: "", edits: -1, pressed: [] as (string | null)[], back: [] as string[] };

@@ -139,6 +139,24 @@ function validateTrustedProxies(proxies: readonly unknown[]): void {
   }
 }
 
+/**
+ * The limits where zero says something, off or never, so each is a whole number from zero up and not a positive one. A
+ * negative ceiling would read as "off" through the `> 0` guard that asks it, and be a typo nobody saw.
+ */
+function validateFromZero({ llm, mcpServer, queue, security }: GlobalConfig): void {
+  const fromZero = (value: number, most = Infinity) => Number.isInteger(value) && value >= 0 && value <= most;
+  const { maxDailyTokens } = llm.limits;
+  if (!fromZero(maxDailyTokens)) throw new ConfigError(`[llm.limits] max_daily_tokens must be a whole number of tokens (0 for no cap), got ${maxDailyTokens}`);
+  const { maxWaitSeconds } = mcpServer;
+  if (!fromZero(maxWaitSeconds, 3_600)) throw new ConfigError(`[mcp_server] max_wait_seconds must be a whole number of seconds from 0 (never wait) to 3600, got ${maxWaitSeconds}`);
+  const { maxConcurrentTurns } = queue;
+  if (!fromZero(maxConcurrentTurns)) throw new ConfigError(`[queue] max_concurrent_turns must be a whole number (0 lifts the ceiling), got ${maxConcurrentTurns}`);
+  // The ceiling is a timer's: one set past 2^31 - 1 ms fires at once rather than never, so a value meant as "practically
+  // never" would stop every job the moment it started.
+  const { jobMaxMs } = security;
+  if (!fromZero(jobMaxMs, MAX_TIMER_MS)) throw new ConfigError(`[security] job_max_ms must be 0 (never stop a job) or a whole number of milliseconds up to ${MAX_TIMER_MS}, about 24 days (got ${jobMaxMs})`);
+}
+
 export function validate(config: GlobalConfig): void {
   // At load, because the failure is otherwise invisible from both ends: a string or a negative here
   // resolves to 0 in `resolveGroupContextLimit`, which is the off position — the operator would see a
@@ -332,31 +350,13 @@ export function validate(config: GlobalConfig): void {
     );
     if (refusal) throw new ConfigError(refusal);
   }
-  // Zero is the off position, so this is the non-negative check and not `positiveInt`. A negative
-  // ceiling would read as "off" through the `> 0` guard in `checkBudget` and be a typo nobody saw.
-  if (!Number.isInteger(config.llm.limits.maxDailyTokens) || config.llm.limits.maxDailyTokens < 0) {
-    throw new ConfigError(
-      `[llm.limits] max_daily_tokens must be a whole number of tokens (0 for no cap), got ${config.llm.limits.maxDailyTokens}`,
-    );
-  }
-  // Zero is off. The ceiling is a timer's: one set past 2^31 - 1 ms fires at once rather than never, so a value meant
-  // as "practically never" would stop every job the moment it started.
-  if (!Number.isInteger(config.security.jobMaxMs) || config.security.jobMaxMs < 0 || config.security.jobMaxMs > MAX_TIMER_MS) {
-    throw new ConfigError(
-      `[security] job_max_ms must be 0 (never stop a job) or a whole number of milliseconds up to ${MAX_TIMER_MS}, about 24 days (got ${config.security.jobMaxMs})`,
-    );
-  }
+  validateFromZero(config);
   // Zero is off; the ceiling is the most one agent may run at once, whatever it asks for (`MAX_BACKGROUND_HELPERS`).
   // Unset follows the machine (`commons/machine.ts`).
   const helpers = config.delegate.maxBackground === undefined ? null : maxBackgroundRefusal(config.delegate.maxBackground, "[delegate] max_background");
   if (helpers) throw new ConfigError(helpers);
   positiveInt(config.queue.maxQueueDepth, "[queue] max_queue_depth");
   positiveInt(config.queue.steerReplyTimeoutMs, "[queue] steer_reply_timeout_ms");
-  if (!Number.isInteger(config.queue.maxConcurrentTurns) || config.queue.maxConcurrentTurns < 0) {
-    throw new ConfigError(
-      `[queue] max_concurrent_turns must be a whole number (0 lifts the ceiling), got ${config.queue.maxConcurrentTurns}`,
-    );
-  }
   positiveInt(config.queue.queueTimeoutMs, "[queue] queue_timeout_ms");
   positiveInt(config.daemon.shutdownTimeoutMs, "[daemon] shutdown_timeout_ms");
 

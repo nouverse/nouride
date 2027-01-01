@@ -291,7 +291,7 @@ describe("an effort picked for a mission, on a model", () => {
     expect(edited).toMatchObject({ isError: false, content: expect.stringContaining("works on the effort `medium` now.") });
     expect(d.works(id)).toMatchObject({ model: "picked-model", effort: "medium" });
     // Back to what it takes by itself, by the word the tool's own fields give for it.
-    expect((await d.tool({ action: "edit", id, model: "default" })).content).toContain("works on the model it takes by itself now.");
+    expect((await d.tool({ action: "edit", id, model: "Default" })).content).toContain("works on the model it takes by itself now.");
     expect(d.works(id)).toMatchObject({ model: "strong-model", stronger: true, effort: "medium" });
 
     const refused = await d.tool({ action: "edit", id, effort: "ultra" });

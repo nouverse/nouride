@@ -224,7 +224,11 @@ export class CronScheduler {
 
     this.catchUp();
 
-    this.options.store.onScheduleChange(() => this.arm());
+    this.options.store.onScheduleChange(() => {
+      // The step at work of a removed job is stopped, not left to finish what nobody wants any more.
+      for (const [id, controller] of this.inFlight) if (!this.options.store.get(id)) controller.abort();
+      this.arm();
+    });
     this.arm();
 
     log.info("scheduler started", { jobs: this.options.store.list().length, max_sleep_ms: this.options.maxSleepMs ?? MAX_SLEEP_MS });
@@ -354,8 +358,9 @@ export class CronScheduler {
       if (this.inFlight.has(job.id)) continue;
       // A job changed while its run waits is given a time again (`CronStore.update`), and would be found due here
       // every second for as long as the wait lasts, a day or more. Its time is taken back: its run gives it one.
-      if (this.stepRuns.waitingOf(job.id)) {
-        this.options.store.claim(job);
+      const waiting = this.stepRuns.waitingOf(job.id);
+      if (waiting) {
+        if (this.options.store.claim(job) && job.trigger.kind === "at") this.missed(job, waiting.wait.kind === "mission" ? "a mission" : "a person's answer");
         continue;
       }
       if (!this.options.store.claim(job)) continue;
@@ -370,14 +375,34 @@ export class CronScheduler {
     }
   }
 
+  /**
+   * A one-time job whose time came while an earlier run of it, started by hand, still waited. Nothing gives it that time
+   * again, so it is written down and turned off: left on, it read as one that would still run.
+   */
+  private missed(job: Job, waitsFor: string): void {
+    this.options.store.finishRun(this.options.store.startRun(job.id).id, { status: "skipped", result: `missed: an earlier run of it still waited for ${waitsFor} when its time came` });
+    this.options.store.turnOff(job.id, "missed");
+    log.warn("one-shot job missed its time", { job: job.id, name: job.name });
+  }
+
   /** What the quiet hours keep now (`Keeper.kept`): what a page says is waiting, and until when. */
   kept(): { jobIds: string[]; until: number } | null {
     return this.keeper?.kept() ?? null;
   }
 
-  /** Whether a run of this job is going now — what `runNow` would refuse a second start for. */
-  isRunning(id: string): boolean {
-    return this.inFlight.has(id) || this.stepRuns.waitingOf(id) !== null;
+  /**
+   * Why a run of this job would not be started now, or null. `runNow` refuses by it, and the webhook route asks it before
+   * it answers: a delivery accepted and then refused is recorded nowhere, and its sender never sends it again.
+   */
+  refusal(id: string): { result: string; notLive?: true } | null {
+    if (this.options.held?.()) return { result: "this install was imported and has not gone live: automations wait for Go live", notLive: true };
+    // One run at a time, and a run that waits is still its job's run.
+    const waiting = this.stepRuns.waitingOf(id);
+    if (waiting) return { result: `its last run is still waiting for ${waiting.wait.kind === "mission" ? `mission ${waiting.wait.missionId}` : "a person's answer"}` };
+    // Also the whole of a webhook's abuse story. A public endpoint that starts a provider call per
+    // request is a bill waiting to happen; one that refuses while its own last run is still going
+    // cannot be made to run more often than it can finish.
+    return this.inFlight.has(id) ? { result: "that job is already running" } : null;
   }
 
   /** A person's answer to a step that waits for one, from a chat's button or the dashboard. */
@@ -404,14 +429,9 @@ export class CronScheduler {
     trigger?: TriggerContext,
   ): Promise<RunOutcome | Parked | { status: "unavailable"; result: string }> {
     const job = this.options.store.get(id);
-    if (!job || this.options.held?.()) return { status: "unavailable", result: job ? "this install was imported and has not gone live: automations wait for Go live" : "no such job" };
-    // One run at a time, and a run that waits is still its job's run.
-    const waiting = this.stepRuns.waitingOf(job.id);
-    if (waiting) return { status: "unavailable", result: `its last run is still waiting for ${waiting.wait.kind === "mission" ? `mission ${waiting.wait.missionId}` : "a person's answer"}` };
-    // Also the whole of a webhook's abuse story. A public endpoint that starts a provider call per
-    // request is a bill waiting to happen; one that refuses while its own last run is still going
-    // cannot be made to run more often than it can finish.
-    if (this.inFlight.has(job.id)) return { status: "unavailable", result: "that job is already running" };
+    if (!job) return { status: "unavailable", result: "no such job" };
+    const refused = this.refusal(job.id);
+    if (refused) return { status: "unavailable", result: refused.result };
 
     this.options.audit?.record({
       action: trigger ? "cron_run_webhook" : "cron_run_now",
@@ -473,13 +493,15 @@ export class CronScheduler {
   /** A run over, at once or after it waited: written down, its job settled when the run counts for it, a failure told. */
   private async finish(job: Job, runId: string, outcome: RunOutcome, how: { settles: boolean; byHand: boolean; cause: string; startedAt: number }): Promise<void> {
     this.options.store.finishRun(runId, outcome);
-    if (how.settles) this.options.store.settle(job, outcome);
+    if (how.settles) this.options.store.settle(job, outcome, { keptToSay: this.options.watch?.holdingFor(job.id), since: how.startedAt });
     // What its marked steps said is what the next run compares with, once this one ended well: a run that failed before
     // anybody heard keeps nothing, so the next one says it. A person's no, or nobody's answer, was heard.
     if (outcome.said && (outcome.status === "success" || outcome.status === "skipped")) this.options.watch?.keepSaid(job.id, outcome.said);
     // Set to tell once, and it told: off, with why. Held for the quiet hours counts, or the morning would hear it from
     // every run of the night. Not a run by hand: a person trying it out has not been told what it watches for.
-    if (job.delivery.once && job.delivery.mode !== "none" && !how.byHand && outcome.status === "success" && outcome.told) {
+    // Not a one-time job that `settle` left on: it was given another time while this ran, and that one is still to come.
+    const movedOn = job.trigger.kind === "at" && this.options.store.get(job.id)?.enabled === true;
+    if (job.delivery.once && job.delivery.mode !== "none" && !how.byHand && !movedOn && outcome.status === "success" && outcome.told) {
       this.options.store.turnOff(job.id, TOLD);
       log.info("a job set to tell once told, and turned itself off", { job: job.id, name: job.name });
     }
@@ -498,7 +520,8 @@ export class CronScheduler {
 
     // A failed unattended run has to reach a person. The chat the job points at is the one place
     // the operator is already looking, and it is where the successful runs would have gone.
-    if (outcome.status !== "error") return;
+    // Nor one of a job removed meanwhile, which stopping its work may well have failed.
+    if (outcome.status !== "error" || !this.options.store.get(job.id)) return;
     // Inside the quiet hours the failure is kept with the rest and said first when they end: nothing can be done about
     // it at three in the morning. One whose chat is the problem goes to the alert channel as it always did.
     if (!outcome.unreachable && this.keeper?.keep(job, how.byHand, { runId, kind: "failed", text: outcome.result.slice(0, 1000) })) return;
@@ -570,19 +593,7 @@ export class CronScheduler {
           return this.intoChat(job, prompt, outside);
         }
 
-        const result = await this.runTurn(job, prompt, job.payload.model, signal, kept, outside);
-        // What its guards held goes on the run however it ended, for a person to allow always (0.8.0).
-        const held = result.held?.length ? { held: result.held } : {};
-        if (result.skipped) return { status: "skipped", result: result.skipped, ...held };
-        if (result.interrupted) return { status: "interrupted", result: result.interrupted, ...held };
-        if (result.error) return { status: "error", result: result.error, ...held };
-        if (!result.text.trim()) {
-          return { status: "success", result: "the agent had nothing to report", ...held };
-        }
-        const delivered = await this.say(job, how.run.id, result.text, how.byHand);
-        return delivered.ok
-          ? { status: "success", result: result.text.slice(0, 2000), ...held, ...told }
-          : { ...undelivered(delivered), ...held };
+        return await this.ended(job, how, await this.runTurn(job, prompt, job.payload.model, signal, kept, outside));
       }
 
       case "steps":
@@ -637,16 +648,21 @@ export class CronScheduler {
         if (job.delivery.mode === "announce" && runsOnChatHistory(job) && !kept) {
           return this.intoChat(job, commandTurnMessage(job, output));
         }
-        const turn = await this.runTurn(job, commandTurnMessage(job, output), undefined, signal, kept);
-        const held = turn.held?.length ? { held: turn.held } : {};
-        if (turn.error) return { status: "error", result: turn.error, ...held };
-        if (!turn.text.trim()) return { status: "success", result: "the agent had nothing to report", ...held };
-        const delivered = await this.say(job, how.run.id, turn.text, how.byHand);
-        return delivered.ok
-          ? { status: "success", result: turn.text.slice(0, 2000), ...held, ...told }
-          : { ...undelivered(delivered), ...held };
+        return await this.ended(job, how, await this.runTurn(job, commandTurnMessage(job, output), undefined, signal, kept));
       }
     }
+  }
+
+  /** What a turn run here came to, whatever its agent was handed, with its words sent to where the job reports. */
+  private async ended(job: Job, how: { run: Pick<JobRun, "id">; byHand: boolean }, turn: JobTurnResult): Promise<RunOutcome> {
+    // What its guards held goes on the run however it ended, for a person to allow always (0.8.0).
+    const held = turn.held?.length ? { held: turn.held } : {};
+    if (turn.skipped) return { status: "skipped", result: turn.skipped, ...held };
+    if (turn.interrupted) return { status: "interrupted", result: turn.interrupted, ...held };
+    if (turn.error) return { status: "error", result: turn.error, ...held };
+    if (!turn.text.trim()) return { status: "success", result: "the agent had nothing to report", ...held };
+    const delivered = await this.say(job, how.run.id, turn.text, how.byHand);
+    return delivered.ok ? { status: "success", result: turn.text.slice(0, 2000), ...held, told: true } : { ...undelivered(delivered), ...held };
   }
 
   /** A turn put into its job's chat, where it answers by itself, and what the run says of it. */
@@ -683,6 +699,7 @@ export class CronScheduler {
       },
       progress: (outcomes) => this.options.store.progressRun(runId, outcomes),
       stopping: () => this.stopping || signal.aborted,
+      removed: () => this.options.store.get(job.id) === null,
       now: () => this.now,
     };
   }

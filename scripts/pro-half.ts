@@ -42,8 +42,11 @@ interface Read {
 function read(root: string, file: string): Read {
   const path = join(root, file);
   // Without its first line where that names an interpreter: the transpiler refuses one, and a script that starts
-  // with it was then read as naming `internals` whatever it held, its own imports never followed.
-  const text = readFileSync(path, "utf8").replace(/^#![^\n]*/, "");
+  // with it was then read as naming `internals` whatever it held, its own imports never followed. And a macro's import
+  // as any other: the transpiler runs a macro, cannot find one from a text alone, and refuses the whole file.
+  const text = readFileSync(path, "utf8")
+    .replace(/^#![^\n]*/, "")
+    .replace(/(\bfrom\s*["'][^"'\n]+["'])\s*with\s*\{\s*type:\s*["']macro["']\s*,?\s*\}/g, "$1");
   if (!SOURCE.test(file)) return { names: /\binternals\b/.test(text), imports: [] };
   const transpiler = /x$/.test(file) ? transpilers.tsx : transpilers.ts;
   try {

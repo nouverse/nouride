@@ -3,8 +3,8 @@ import { openLinePrompt, resolve } from "@nouride/runtime";
 import { createApprovalPoller } from "../approvals.ts";
 import { MARKS, followChat } from "../chat-follow.ts";
 import { formatActivityLine } from "../activity-view.ts";
-import { LOCAL_GATEWAY_ID } from "@nouride/shared";
-import { renderPreview } from "../preview-view.ts";
+import { LOCAL_GATEWAY_ID, writtenOnOneLine } from "@nouride/shared";
+import { renderAsking } from "../preview-view.ts";
 import { BOLD, CYAN, DIM, GREEN, RESET, YELLOW, fail, say, usageError } from "@nouride/cli-kit";
 import { decisionFromAnswer } from "./approvals.ts";
 
@@ -73,15 +73,11 @@ export async function chat(client: Client, args: string[]): Promise<void> {
       const data = await client.softGet<ApprovalsResponse>("/approvals").catch(() => null);
       return data?.pending ?? null;
     },
-    ask: async (request) => {
+    ask: async (request, signal) => {
 
       finishCurrentLine();
       say();
-      say(`${YELLOW}⚠ approval needed${RESET} ${BOLD}${request.tool}${RESET} ${DIM}(${request.id})${RESET}`);
-      if (request.reason) say(`${DIM}  ${request.reason}${RESET}`);
-      // A summary, not the arguments. Printing a `write`'s content meant a whole file scrolled past and
-      // the operator answered without reading it — a gate nobody reads is a gate that is off.
-      for (const line of renderPreview(request.preview, request.params)) say(line);
+      for (const line of renderAsking(request)) say(line);
 
       if (!interactive || closed) {
         // Left pending on purpose: it will time out as a denial, which is the safe default, and
@@ -95,19 +91,16 @@ export async function chat(client: Client, args: string[]): Promise<void> {
         // `a` is offered only when it would do something. A prompt that lists an option the
         // daemon will silently downgrade teaches the operator that the prompt lies.
         const options = request.grantable ? "[y]es / [a]lways / [N]o" : "[y]es / [N]o";
-        answer = await rl.ask(`${YELLOW}approve? ${options} ${RESET}`);
+        answer = await rl.ask(`${YELLOW}approve? ${options} ${RESET}`, { signal });
       } catch {
+        if (signal.aborted) return sayCalledOff(request.id, signal.reason);
         // stdin ended while we were asking. Leaving the request pending is correct — it expires
         // as a denial rather than being approved by an absent human.
         say(`${DIM}  input closed; left pending${RESET}`);
         return;
       }
 
-      const decision = decisionFromAnswer(answer, request.grantable === true);
-      await client.post(`/approvals/${request.id}/${decision}`);
-      if (decision === "allow-always") {
-        say(`${DIM}  remembered (nouride grants to review)${RESET}`);
-      }
+      await answerApproval(client, request.id, decisionFromAnswer(answer, request.grantable === true));
     },
   });
   const handleApprovals = () => approvals.poll();
@@ -137,9 +130,11 @@ export async function chat(client: Client, args: string[]): Promise<void> {
       const settled = how === "said";
       const mark = `${DIM}${how === "said" ? "·" : how === "thinking" ? "│" : "▸"}${RESET}`;
       finishCurrentLine();
+      // A command or a file's name is in it: a return or an escape sequence there would draw over the screen.
+      const text = writtenOnOneLine(event.text);
       // Both already carry everything they have to say, so neither is timed again here.
-      current = settled ? null : { prefix: `  ${mark} `, text: event.text, since: Date.now() };
-      process.stdout.write(`  ${mark} ${DIM}${event.text}${RESET}`);
+      current = settled ? null : { prefix: `  ${mark} `, text, since: Date.now() };
+      process.stdout.write(`  ${mark} ${DIM}${text}${RESET}`);
       if (current === null) process.stdout.write("\n");
     },
   });
@@ -189,9 +184,7 @@ export async function chat(client: Client, args: string[]): Promise<void> {
     //
     // This is what `nouride chat` in `docs/CLI.md` has claimed all along — piped mode prints approvals
     // instead of prompting — and the gate meant it printed nothing at all.
-    // Same reasoning, and this one can genuinely reject: answering an approval POSTs to the daemon, and
-    // a connection that drops mid-answer throws out of the poll. The request stays pending and expires
-    // as a denial, which is the safe outcome; killing the CLI over it is not.
+    // Same reasoning: a pass that rejects is said, not thrown.
     void handleApprovals().catch((err: unknown) => {
       say(`${DIM}  approval poll failed: ${String(err)}${RESET}`);
     });
@@ -228,15 +221,12 @@ export async function chat(client: Client, args: string[]): Promise<void> {
 
       awaiting = true;
       const started = Date.now();
-      let result: MessageResponse;
+      let result: MessageResponse | Error;
       try {
-        result = await client.post<MessageResponse>("/message", {
-        ...body,
-        chatId,
-        ...(agent ? { agent } : {}),
-      });
+        result = await send(client, { ...body, chatId, ...(agent ? { agent } : {}) }, interactive);
       } finally {
         awaiting = false;
+        await approvals.callOff();
         // What the turn did in its last moment, drawn above its answer rather than under the next prompt.
         settling = true;
         await activity.settle().catch(() => {});
@@ -246,6 +236,10 @@ export async function chat(client: Client, args: string[]): Promise<void> {
         finishCurrentLine();
       }
 
+      if (result instanceof Error) {
+        sayUnsent(result);
+        continue;
+      }
       const elapsed = ((Date.now() - started) / 1000).toFixed(1);
       for (const reply of result.replies ?? []) {
         say(`${GREEN}${BOLD}‹${RESET} ${reply}`);
@@ -259,6 +253,35 @@ export async function chat(client: Client, args: string[]): Promise<void> {
     activity.stop();
     rl.close();
   }
+}
+
+/** The line under a question nobody is asked any more, on a line of its own: the question's is still open. */
+function sayCalledOff(id: string, why: unknown): void {
+  say();
+  say(why === "gone" ? `${DIM}  no longer waiting: it was answered somewhere else, or its time ran out${RESET}` : `${DIM}  the turn is over; answer it with: nouride approvals allow-once ${id}${RESET}`);
+}
+
+/** Not `post`, which exits on a refusal and takes the reply being waited for with it. */
+async function answerApproval(client: Client, id: string, decision: string): Promise<void> {
+  try {
+    await client.softPost(`/approvals/${id}/${decision}`);
+  } catch (err) {
+    say(`${DIM}  your answer did not go through: ${(err as Error).message}${RESET}`);
+    return;
+  }
+  if (decision === "allow-always") say(`${DIM}  remembered (nouride grants to review)${RESET}`);
+}
+
+/** A script's failed send ends it with exit 1; a person is given the failure and the prompt, so a restart does not end the chat. */
+async function send(client: Client, message: object, interactive: boolean): Promise<MessageResponse | Error> {
+  if (!interactive) return client.post<MessageResponse>("/message", message, { wait: true });
+  return client.softPost<MessageResponse>("/message", message, { wait: true }).catch((err: Error) => err);
+}
+
+function sayUnsent(err: Error & { hint?: string }): void {
+  say(`${YELLOW}!${RESET} ${err.message}`);
+  if (err.hint) say(`${DIM}  ${err.hint}${RESET}`);
+  say();
 }
 
 /** Enough to tell the daemon what kind of file it is; anything else goes as a document. */

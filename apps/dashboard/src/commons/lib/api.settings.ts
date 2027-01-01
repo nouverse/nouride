@@ -59,12 +59,14 @@ export const settingsApi = {
     agent?: string;
     sessionDir?: string;
     groupContextMessages?: number;
+    /** A new connection: a name that is taken is refused rather than changed. */
+    adding?: boolean;
   }) => post<{ ok: true; restartRequired: boolean }>(`${control}/gateways`, input),
 
   deleteGateway: (id: string) =>
     // `restartRequired` unless the daemon could take the connection down itself.
     // `stillOnThePhone` where the number's phone was not told: it may still list the device.
-    request<{ ok: true; restartRequired?: boolean; stillOnThePhone?: boolean }>(`${control}/gateways/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    request<{ ok: true; restartRequired?: boolean; stillOnThePhone?: boolean; stillNamed?: string[] }>(`${control}/gateways/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   /** The profile of a connection's bot: what its chat app shows now, what each field may hold, and what was last set. */
   gatewayProfile: (id: string) => request<ConnectionProfile>(`${control}/gateways/${encodeURIComponent(id)}/profile`),
@@ -86,6 +88,8 @@ export const settingsApi = {
     request<{ providers: ProviderProfileView[]; editable: boolean }>(`${control}/providers`),
 
   saveProviderProfile: (input: {
+    /** A new profile: a name that is taken is refused rather than changed. */
+    adding?: boolean;
     name: string;
     kind: string;
     baseUrl: string;
@@ -95,7 +99,8 @@ export const settingsApi = {
   }) => post<{ ok: true; restartRequired: boolean }>(`${control}/providers`, input),
 
   deleteProvider: (name: string) =>
-    request<{ ok: true }>(`${control}/providers/${encodeURIComponent(name)}`, { method: "DELETE" }),
+    // `keyStays`: its saved key was not deleted, because something else names it or because the deletion failed.
+    request<{ ok: true; credentialRemoved?: boolean; keyStays?: "used" | "failed"; secret?: string }>(`${control}/providers/${encodeURIComponent(name)}`, { method: "DELETE" }),
 
   /**
    * The provider form's Test Connection, with what the form holds: `headers` as a save sends them, and `name` where it
@@ -105,8 +110,9 @@ export const settingsApi = {
   probe: (input: { kind: string; baseUrl: string; apiKey: string; name?: string; headers?: Record<string, string | null> }) =>
     post<{ ok: boolean; models: string[]; error?: string; plain?: string }>(`${control}/providers/probe`, input),
 
+  /** A service that does not answer is given 15 seconds, and then said by name: waited for past that. */
   providerModels: (name: string) =>
-    request<{ ok: boolean; models: string[]; error?: string; plain?: string }>(`${control}/providers/${encodeURIComponent(name)}/models`),
+    request<{ ok: boolean; models: string[]; error?: string; plain?: string }>(`${control}/providers/${encodeURIComponent(name)}/models`, { timeoutMs: 30_000 }),
 
   /**
    * Answers at once; the daemon restarts once nothing is running — or at once, with `now`. Followed back by `restart.ts`.

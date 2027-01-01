@@ -6,11 +6,13 @@
  * the file but still holding a socket is a connection nothing can account for.
  */
 
+import { assertSecretName } from "@nouride/secrets";
 import { createLogger } from "@nouride/shared";
 import { GROUP_CONTEXT_MAX, type ConfigurableGatewayName } from "@nouride/shared";
 import { holdsMoreThanLogin, removeWhatsAppLogin } from "@nouride/gateways";
 import { isAbsolute, join, randomBytes, statFile } from "@nouride/runtime";
-import { removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
+import { removeTomlKey, removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
+import { editPackFile } from "@/modules/config/config-file.ts";
 import { readConfigText } from "@/modules/config/global/index.ts";
 import { editConfigFile } from "./file.ts";
 import {
@@ -20,11 +22,12 @@ import {
   type SaveResult,
   type SettingsDeps,
 } from "./types.ts";
+import { secretInventory } from "./secrets.ts";
 
 const log = createLogger("settings");
 
 /** A field of a connection's form a refusal names (0.8.23): the chat app, its name, its key, its own group context. */
-export type GatewayField = "platform" | "name" | "token" | "groupContextMessages";
+export type GatewayField = "platform" | "name" | "token" | "tokenSecret" | "groupContextMessages";
 
 export function gateways(deps: SettingsDeps): GatewayView[] {
   const live = deps.gatewayStatus();
@@ -64,12 +67,17 @@ function notForALogin(folder: string): string | null {
 export async function saveGateway(deps: SettingsDeps, input: {
   platform: string;
   name: string;
-  enabled: boolean;
+  /** Omitted leaves a connection as it is; a new one is on. */
+  enabled?: boolean;
   token?: string;
+  /** A stored secret to use as the token, in place of the one named for the connection. */
+  tokenSecret?: string;
   agent?: string;
   actor: string;
   /** WhatsApp only; ignored elsewhere. */
   sessionDir?: string;
+  /** A new one, as the dashboard's form adds it: a name a connection has already is refused, so its key is never replaced. */
+  adding?: boolean;
   /**
    * Per-connection override for `[agents] group_context_messages`.
    *
@@ -78,7 +86,7 @@ export async function saveGateway(deps: SettingsDeps, input: {
    * every gateway table would grow a line restating a setting nobody changed.
    */
   groupContextMessages?: number;
-}): Promise<SaveResult<GatewayField>> {
+}): Promise<SaveResult<GatewayField> & { heldBy?: string }> {
   const platform = input.platform as ConfigurableGatewayName;
   if (!GATEWAY_PLATFORMS.includes(platform)) {
     return { ok: false, field: "platform", error: `unknown platform "${input.platform}"` };
@@ -105,12 +113,17 @@ export async function saveGateway(deps: SettingsDeps, input: {
    * then could not start.
    */
   const pairs = platform === "whatsapp";
+  const named = input.tokenSecret?.trim();
+  if (named !== undefined) {
+    const refused = refusedTokenSecret(deps, named, pairs, Boolean(input.token?.trim()));
+    if (refused) return { ok: false, field: "tokenSecret", error: refused };
+  }
   const secretName = pairs
     ? (existing?.encryptionKeySecret ?? `${platform}-${name}-key`)
-    : (existing?.tokenSecret ?? `${platform}-${name}`);
+    : (named ?? existing?.tokenSecret ?? `${platform}-${name}`);
 
   let token = input.token?.trim();
-  if (!token && !existing) {
+  if (!token && !named && !existing) {
     if (!pairs) return { ok: false, field: "token", error: "a token is required to add a gateway" };
     // Generated once, at creation, and kept. Nobody should have to run `openssl rand -hex 32` to
     // add a gateway — and generating it per boot instead would lock you out of your own session,
@@ -151,7 +164,7 @@ export async function saveGateway(deps: SettingsDeps, input: {
       : undefined;
 
   const values: Record<string, string | number | boolean> = {
-    enabled: input.enabled,
+    ...(input.enabled === undefined && existing ? {} : { enabled: input.enabled ?? true }),
     // The NAME of the secret. If this line ever renders a credential, the bug is here.
     ...(pairs ? { encryption_key: secretName } : { token: secretName }),
   };
@@ -183,8 +196,14 @@ export async function saveGateway(deps: SettingsDeps, input: {
   // is under the save's lock, not of the running copy: two saves at once each passed a check of the list as it was
   // before either landed, and the whole-file editor's save is the next boot's, which the running copy does not follow.
   const held: { id?: string } = {};
+  let taken: { heldBy?: string } | undefined;
   const saved = await editConfigFile(deps, (source) => {
     const there = readConfigText(source, deps.configPath).gateways;
+    const named = input.adding ? there.find((gateway) => gateway.id === id) : undefined;
+    if (named) {
+      taken = { ...(named.agent ? { heldBy: named.agent } : {}) };
+      return { refused: `there is a connection ${id} already` };
+    }
     if (agent && there.find((gateway) => gateway.id === id)?.agent !== agent) {
       held.id = there.find((gateway) => gateway.platform === platform && gateway.agent === agent)?.id;
       if (held.id) return { refused: `${agent} already has ${held.id}` };
@@ -197,6 +216,7 @@ export async function saveGateway(deps: SettingsDeps, input: {
     const refused = folder === undefined || folder === folderIn(there) ? null : notForALogin(folder);
     return refused ? { refused } : next;
   });
+  if (taken) return { ok: false, field: "name", taken: true, ...taken, error: `there is a connection ${id} already` };
   if (held.id) {
     return {
       ok: false,
@@ -209,14 +229,28 @@ export async function saveGateway(deps: SettingsDeps, input: {
   // working token with the new one all the same.
   if (token) await deps.secrets.set(secretName, token);
 
-  log.info("gateway saved", { id, enabled: input.enabled, actor: input.actor });
+  const enabled = input.enabled ?? existing?.enabled ?? true;
+  log.info("gateway saved", { id, enabled, actor: input.actor });
   deps.audit?.record({
     action: "gateway_configured",
     actor: input.actor,
-    details: { id, enabled: input.enabled, credentialChanged: Boolean(token) },
+    details: { id, enabled, credentialChanged: Boolean(token) },
   });
 
   return { ok: true, restartRequired: true };
+}
+
+/** Why a connection cannot take the stored secret `name` as its token, or null. */
+function refusedTokenSecret(deps: SettingsDeps, name: string, pairs: boolean, withToken: boolean): string | null {
+  if (pairs) return "a WhatsApp connection has no token: it is linked by scanning a code";
+  if (withToken) return "give a token or the name of a saved one, not both";
+  try {
+    // Never the value in the message: what was typed here may be the token itself.
+    assertSecretName(name, "the token's secret name");
+  } catch (err) {
+    return (err as Error).message;
+  }
+  return deps.secrets.has(name) ? null : `no secret "${name}" is saved: nouride secret set ${name} --stdin`;
 }
 
 /**
@@ -254,13 +288,12 @@ export async function removeGateway(deps: SettingsDeps, id: string, actor: strin
   const saved = await editConfigFile(deps, (source) => removeTomlTable(source, `gateways.${existing.platform}.${existing.name}`));
   if (!saved.ok) return saved;
   deps.forgetGateway?.(id);
+  const channels = await dropChannels(deps, id);
 
   // Read off the running config, which is the file's list now: a second connection a hand edit pointed at the same
   // secret is in it, restarted or not, and keeps its credential.
   const secretName = existing.encryptionKeySecret ?? existing.tokenSecret;
-  const stillUsed = deps.config.gateways.some(
-    (gateway) => (gateway.encryptionKeySecret ?? gateway.tokenSecret) === secretName,
-  );
+  const stillUsed = secretInventory(deps).some((entry) => entry.name === secretName && entry.usedBy.length > 0);
   let credentialRemoved = false;
   // `keepToken`, for a connection that goes with its deleted agent: a token a person obtained stays in Secrets, where
   // they can delete it or name it in another connection. A session key the daemon made itself goes as it always did.
@@ -307,6 +340,7 @@ export async function removeGateway(deps: SettingsDeps, id: string, actor: strin
       sessionRemoved,
       stopped: retired?.stopped ?? false,
       loggedOut: retired?.loggedOut ?? false,
+      ...(channels.changed.length > 0 ? { agents: channels.changed } : {}),
     },
   });
 
@@ -314,5 +348,25 @@ export async function removeGateway(deps: SettingsDeps, id: string, actor: strin
   // the connection is already down and its files are gone sends the operator to do nothing.
   // A number removed without its phone being told is still listed there: said, as the place to finish removing it.
   const stillOnThePhone = hadLogin && sessionRemoved && retired?.loggedOut !== true;
-  return { ok: true, restartRequired: !retired?.stopped, ...(stillOnThePhone ? { stillOnThePhone: true as const } : {}) };
+  return {
+    ok: true,
+    restartRequired: !retired?.stopped,
+    ...(stillOnThePhone ? { stillOnThePhone: true as const } : {}),
+    ...(channels.kept.length > 0 ? { stillNamed: channels.kept } : {}),
+  };
+}
+
+/** A removed connection's `[channels]` line out of every pack: a pack naming a connection that is gone does not load. */
+async function dropChannels(deps: SettingsDeps, id: string): Promise<{ changed: string[]; kept: string[] }> {
+  const changed: string[] = [];
+  const kept: string[] = [];
+  for (const pack of deps.packs?.() ?? []) {
+    const saved = await editPackFile({ path: pack.configPath, reload: pack.reload, edit: (text) => removeTomlKey(text, "channels", id) })
+      .catch((err: unknown) => ({ ok: false as const, error: String(err) }));
+    if (!saved.ok) {
+      kept.push(pack.agentId);
+      log.warn("a removed connection is still named in an agent's [channels]", { id, agent: pack.agentId, error: saved.error });
+    } else if (saved.changed) changed.push(pack.agentId);
+  }
+  return { changed, kept };
 }

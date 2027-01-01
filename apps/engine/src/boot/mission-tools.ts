@@ -11,6 +11,7 @@ import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import { personFor } from "@/modules/pipeline/known-rooms.ts";
+import type { PlaceForApp } from "@/modules/tools/app-place.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { FileChecks } from "@/modules/tools/builtins/local-file.ts";
@@ -28,6 +29,7 @@ export function missionTools(
     jobs: JobsPort;
     approvals: () => Pick<ApprovalGate, "pending"> & Pick<SqliteApprovalGate, "settled" | "get">;
     linkFor?: LinkFor;
+    forApp?: PlaceForApp;
     audit?: Pick<AuditPort, "record">;
     fileChecks: () => FileChecks;
   },
@@ -38,6 +40,7 @@ export function missionTools(
     // `mission`, an agent's own missions among its actions, answered from the daemon's table.
     ...createMissionTools(missions, {
       ...link,
+      ...(params.forApp ? { forApp: params.forApp } : {}),
       ...(params.audit ? { audit: params.audit } : {}),
       files: {
         find: (ctx, ref) => late()?.files?.find(ctx, ref) ?? null,

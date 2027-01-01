@@ -12,7 +12,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
-import { canElevate, runCommand, whichBinary } from "../src/process.ts";
+import { canElevate, runCommand, spawnInteractive, spawnLongLived, whichBinary } from "../src/process.ts";
 import { eventually } from "./wait.ts";
 
 // `env: {}` and not the daemon's own: the environment holds every API key and a sandboxed command
@@ -28,6 +28,31 @@ describe("stdin", () => {
     expect(result.stdout.trim()).toBe("sk-not-a-real-token");
     expect(result.exitCode).toBe(0);
     expect(result.timedOut).toBe(false);
+  });
+
+  test("a command that ends without reading a large one leaves nothing unhandled", async () => {
+    // The runner fails a test a rejection escapes from.
+    const result = await runCommand(["true"], { ...sandbox, stdin: "x".repeat(5_000_000) });
+    expect(result.exitCode).toBe(0);
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+
+  test("a long line to a program that ends without reading it leaves nothing unhandled", async () => {
+    const program = spawnLongLived(["true"], { env: {} });
+    program.writeLine("x".repeat(5_000_000));
+    await program.exited;
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+
+  test("a line to a program that has ended, or whose input was closed, goes nowhere and breaks nothing", async () => {
+    const program = spawnLongLived(["cat"], { env: {} });
+    program.endInput();
+    program.writeLine("after its input was closed");
+    await program.exited;
+    program.writeLine("after its end");
+    const session = spawnInteractive(["true"], { env: {} });
+    await session.exited;
+    session.write("typed after its end\n");
   });
 
   test("an empty string is still a value, and still closes", async () => {
@@ -212,4 +237,41 @@ test("a command that exits without reading its stdin answers with its own exit, 
     const out = await runCommand(["/bin/sh", "-c", "echo refused >&2; exit 1"], { cwd: tmpdir(), env: { PATH: "/usr/bin:/bin" }, timeoutMs: 10_000, maxOutputBytes: 1024, stdin });
     expect({ exitCode: out.exitCode, stderr: out.stderr.trim() }).toEqual({ exitCode: 1, stderr: "refused" });
   }
+});
+
+/** More than a pipe holds, so the write is under way for as long as nobody reads it. */
+describe("a long input its command does not read", () => {
+  const long = { cwd: tmpdir(), env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, timeoutMs: 4_000, maxOutputBytes: 4096, stdin: new Uint8Array(1 << 20) };
+  /** How long the call took, in seconds, beside what it answered. */
+  const timed = async (cmd: string[], over: Partial<typeof long> & { signal?: AbortSignal } = {}) => {
+    const from = performance.now();
+    const out = await runCommand(cmd, { ...long, ...over });
+    return { ...out, seconds: (performance.now() - from) / 1000 };
+  };
+
+  test("its time limit ends it all the same", async () => {
+    const out = await timed(["sleep", "4"], { timeoutMs: 200 });
+    expect(out).toMatchObject({ timedOut: true, exitCode: null });
+    expect(out.seconds).toBeLessThan(3);
+  });
+
+  test("so does whoever asked for it giving up", async () => {
+    const giveUp = new AbortController();
+    const running = timed(["sh", "-c", "echo begun; exec sleep 4"], { signal: giveUp.signal });
+    setTimeout(() => giveUp.abort(), 200);
+    const out = await running;
+    expect(out).toMatchObject({ aborted: true, timedOut: false, stdout: "begun\n" });
+    expect(out.seconds).toBeLessThan(3);
+  });
+
+  test("a program it leaves running with the input still open does not hold the call", async () => {
+    const out = await timed(["sh", "-c", "exec 3<&0; sleep 4 <&3 >/dev/null 2>&1 & echo started"]);
+    expect(out).toMatchObject({ exitCode: 0, timedOut: false, stdout: "started\n" });
+    expect(out.seconds).toBeLessThan(3);
+  });
+
+  test("one that does read it, and says it back, gets the whole of it", async () => {
+    const out = await timed(["wc", "-c"]);
+    expect(out).toMatchObject({ exitCode: 0, stdout: `${1 << 20}\n` });
+  });
 });

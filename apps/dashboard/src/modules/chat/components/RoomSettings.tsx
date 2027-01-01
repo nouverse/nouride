@@ -24,6 +24,7 @@ import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { kindOf, type RoomKind } from "../lib/topics";
+import { composing } from "@/commons/lib/enter-sends";
 
 /** As the daemon holds a name to. */
 const NAME_MAX = 100;
@@ -169,6 +170,7 @@ function RoomName({ room, open, emptied, refresh }: { room: OpenRoom; open: bool
         onChange={(event) => setTyped(event.target.value)}
         onBlur={save}
         onKeyDown={(event) => {
+          if (composing(event)) return;
           if (event.key === "Enter") save();
           if (event.key !== "Escape" || typed === null) return;
           // The field's own: the settings close on the next one.

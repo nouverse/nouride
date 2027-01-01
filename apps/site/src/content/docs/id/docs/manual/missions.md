@@ -26,19 +26,23 @@ Draft, not started
 
 RFC-nya disesuaikan dengan jawabanmu hari ini, bagian per bagian, dengan satu baris di tiap bagian tentang yang berubah.
 
-[Open]
+[Start it] [Drop it]
+[Open page]
 ```
 
-**Open** membuka halaman misinya: goal, brief, cek dan siapa yang mengesahkannya dibaca di sana, dan **Start it** juga ada
-di sana. Di chat dashboard halaman itu terbuka di samping percakapan, seperti artifact; di aplikasi chat ia terbuka di
-browser. Isi kartunya ringkasan brief dari agent, dalam bahasamu.
+Isi kartunya ringkasan brief dari agent, dalam bahasamu. **Start it** memulainya, **Drop it** membuangnya, dan kartunya
+lalu bilang yang mana, dan oleh siapa (0.8.74). **Open page** membuka halaman misinya di browser: goal, brief, cek dan
+siapa yang mengesahkannya dibaca di sana, dan misinya juga bisa dimulai dari sana. Di chat yang tidak menggambar tombol
+(WhatsApp), kartunya memuat alamat halaman itu dan minta dibalas di situ: bilang "mulai" atau "buang" dengan
+kata-katamu sendiri, dan agent meneruskannya. Di chat dashboard kartunya cuma punya **Open**: halamannya terbuka di
+samping percakapan, seperti artifact, dengan **Start it** di sana.
 
 Aplikasi chat yang tidak bisa membuka halaman itu (alamat publiknya belum diatur, atau kamu tidak punya akun dashboard:
 [Link dari chat](/id/docs/manual/dashboard/#link-dari-chat)) mendapat notifikasi dalam kata-kata, dengan perintah untuk
 menjawabnya:
 
 ```text
-📝 Draft msn_3f2a91 · nix: Revise the RFC
+📝 Draft msn_3f2a91 · Nix: Revise the RFC
 
 Revise the RFC to the owner's answers of today, section by section, and say what changed in each.
 
@@ -66,9 +70,10 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
 - **Ubah dulu** kalau belum pas: bilang ke agent ("cek-nya cuma grep, tambahkan yang menjalankan test") dan ia mengubah
   draft-nya, lalu notifikasinya bilang apa yang berubah; atau ubah di halaman misi di dashboard. Setelah jalan, goal-nya
   tetap, dan cek-nya juga, kecuali kamu setuju dengan [cek yang lebih benar](#cek-yang-salah).
-- **Mulai** di halamannya, dengan tombol di bawah notifikasi yang berupa kata-kata, dengan `/mission accept <id>`, atau
-  dengan bilang ke agent untuk jalan; ia meneruskan kata-katamu, dan kata-kata itu disimpan bersama mulainya. **Drop it** membuangnya, beserta
-  foldernya, begitu juga **Delete** di halamannya: draft langsung hilang, karena belum ada yang dijalankan.
+- **Mulai** dengan tombol di bawah notifikasinya, di halamannya, dengan `/mission accept <id>`, atau dengan bilang ke
+  agent untuk jalan; ia meneruskan kata-katamu, dan kata-kata itu disimpan bersama mulainya. **Drop it** membuangnya,
+  beserta foldernya, begitu juga **Delete** di halamannya: draft langsung hilang, karena belum ada yang dijalankan. Di
+  grup, yang bisa menekannya adalah yang memintanya dan admin.
 - **Siapa yang mengesahkan** tertulis di draft: cek-nya, lalu pemeriksa, kecuali agent tidak memakainya karena kamu
   mengikuti kerjanya di chat. Misi tanpa cek selalu memakai pemeriksa. Itu bisa kamu ubah di draft
   ([Selesai berarti sudah dicek](#selesai-berarti-sudah-dicek)).
@@ -79,9 +84,10 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   halamannya.
 - Draft yang tidak dimulai siapa pun tetap ada di Backlog papan, sampai ada yang memulai atau membuangnya, berapa pun
   lamanya: draft tidak pernah kedaluwarsa. Ia tidak dihitung sebagai yang butuh kamu, dan kamu tidak diingatkan soal itu.
-- **Notice sebuah draft itu satu pesan.** Kalau agent mengubah draft-nya, pesan itu ditulis ulang di tempatnya,
-  yang ada di bawahnya tetap, di aplikasi chat yang bisa menulis ulang pesan (Telegram, Discord). Di tempat lain satu baris
-  bilang apa yang berubah. Dulu seluruh draft dikirim lagi tiap kali berubah.
+- **Notifikasi sebuah draft itu satu pesan.** Kalau agent mengubah draft-nya, pesan itu ditulis ulang di tempatnya,
+  tombolnya tetap ada, di aplikasi chat yang bisa menulis ulang pesan (Telegram, Discord); kalau misinya dimulai atau
+  dibuang dari tempat lain, pesan itu juga bilang begitu. Di tempat lain satu baris bilang apa yang berubah. Dulu seluruh
+  draft dikirim lagi tiap kali berubah.
 
 Bilang "kerjain sekarang, gw tidur dulu"? Setiap misi yang dimulai agent selalu jadi draft dulu (0.8.40): ia membuat
 draft-nya dan bilang begitu, lalu kamu yang memulainya, atau kamu suruh jalan dan ia memulai draft-nya atas kata-katamu.
@@ -123,7 +129,7 @@ draft, dan menunggu "ya" dari kamu.
 ## Yang kamu dengar
 
 Chat tetap sepi. Yang dikabarkan misi di sana berupa kartu (0.8.73): namanya, bagaimana keadaannya, beberapa kata, dan
-**Open** yang membuka halamannya. Ia bilang:
+**Open page** (**Open** di chat dashboard) yang membuka halamannya. Ia bilang:
 
 - bahwa ia **mulai**, dengan model yang ia pakai (0.8.62), dan tentang apa misinya kalau kamu belum membaca draft-nya;
 - bahwa ia **butuh kamu** (approval, pertanyaan, batas yang tercapai), dengan satu tombol per pilihan di pertanyaannya,
@@ -218,7 +224,7 @@ dengan misinya, dan tiga tab:
 Halamannya terbuka di Follow-up kalau ada yang menunggu kamu. Pertanyaan yang datang waktu kamu membaca tab lain gak
 memindahkanmu: angka di Follow-up bertambah, dan satu baris di atas Progress mengantarmu ke sana. Stop, Pause, Continue
 dan **Accept as it is** ada di atas kalau berlaku. Halaman draft gak punya tab: isinya brief-nya, apa yang
-menentukan ia selesai dan batasnya, dan **Change the draft** mengubahnya sebelum ia dimulai.
+menentukan ia selesai dan batasnya, dan **Change the draft** di bagian atas mengubahnya sebelum ia dimulai.
 
 **Yang menunggu kamu bilang apa yang ditunggu** (0.8.39), di Home, di Work dan di daftar: pertanyaan dengan
 pertanyaannya, hasil yang perlu diterima, batas yang tercapai. Misi yang bertanya sambil
@@ -449,12 +455,16 @@ dibagikan oleh misi induknya, dan bagian yang dibagikan dari dalam sebuah misi g
 
 ## Pertanyaannya
 
+Kalau mentok di hal yang mungkin diketahui agent kamu yang lain, misi bertanya ke agent itu dulu, dan baru ke kamu kalau
+belum terjawab juga (0.8.74). Yang memang keputusan kamu langsung ditanyakan ke kamu: izin, biaya, data orang, rilis.
+
 Misi bertanya lewat pertanyaannya sendiri, bukan lewat pesan yang ia kirim. Pertanyaan sampai ke chat tempat misi itu
 melapor, dengan satu tombol per pilihan, dan dijawab di sana dengan kata-katamu sendiri, dengan tombol, dengan
 `/mission answer <id> <jawaban>`, di halaman misinya, atau dengan bilang ke agent-nya. Agent menaruh yang perlu ia tahu di
 baris pertama dan penjelasannya sesudahnya (0.8.73). Di halamannya kamu bisa memilih satu pilihan dan menambahkan kata-kata,
 dan jawaban untuk pertanyaan yang sudah bukan yang terbuka ditolak di sana, dengan alasannya, bukan dipakai untuk
-pertanyaan berikutnya.
+pertanyaan berikutnya. Kalau dijawab di luar chat itu, pertanyaan di sana menampilkan jawabannya dan tombolnya hilang
+(0.8.74).
 
 Pesan yang dikirim misi sendiri tetap pesan biasa, dan jawaban atas pesan itu gak kembali ke misinya. Karena itu chat
 tempat misi melapor ada di urutan pertama daftar chat yang bisa dikirimi agent, dan ditandai sebagai milik misi itu
@@ -466,6 +476,15 @@ Misi gak berhenti di satu pertanyaan. Panggilan yang butuh approval kamu **dipar
 misi jalan terus dengan apa pun yang gak bergantung padanya, dan jawaban kamu (kapan pun dalam sehari) jadi giliran
 berikutnya. Ia menunggu kamu begitu satu giliran gak menyelesaikan satu langkah pun (mengecek approval bukan kemajuan), dan misi
 yang berakhir menarik apa yang ia parkir. Ia jalan di level approval kamu, atas nama kamu.
+
+Pertanyaan soal sebuah perintah punya satu tombol lagi, **Approve similar from this mission**: ya untuk perintah ini dan
+yang sejenis, khusus misi itu, sampai misinya berakhir. Pertanyaannya bilang apa saja yang tercakup: misalnya `bun test`
+untuk file lain mana pun, atau semua perintah yang cuma membaca. Mulai 0.8.74 ini berlaku untuk satu baris utuh, jadi
+`cd site && bun test a.test.ts | tail` adalah ya yang sama dengan `bun test b.test.ts` di sana. Perintah di belakang sebuah
+`export` tercakup di belakang `export` yang sama itu, bukan kalau berdiri sendiri. Di baris yang berisi perintah lain,
+perintah yang menghapus, mengirim atau memasang sesuatu cuma tercakup persis seperti yang tertulis, dan baris yang berisi
+variabel, loop atau file yang ditulisi ditanyakan setiap kali. Ya yang sama juga menjawab pertanyaan sejenis dari misi itu
+yang sudah menunggu, dan menyebut ada berapa.
 
 ## Batas
 
@@ -479,7 +498,9 @@ yang berakhir menarik apa yang ia parkir. Ia jalan di level approval kamu, atas 
 
 Semuanya ada di `[missions]` di `config.toml`, dan di **Limits** pada halaman Missions di dashboard, tanpa restart. Misi mengambil batasnya saat dibuat: perubahan
 berlaku untuk misi yang dimulai atau dibuat draft-nya setelah itu. Misi yang menunggu kamu gak memakai slot; yang
-berikutnya menunggu di antrean dan bilang sedang menunggu apa. Sebelum 0.8.46 tiga batas itu 8 jam, 100 giliran dan
+berikutnya menunggu di antrean dan bilang sedang menunggu apa. Begitu kamu menjawabnya, ia langsung lanjut, juga kalau
+semua slot sudah dipakai misi lain: sampai salah satunya selesai atau menunggu, yang bekerja satu lebih banyak dari
+angkanya. Sebelum 0.8.46 tiga batas itu 8 jam, 100 giliran dan
 100.000.000 token, dan sebelum 0.8.73 gilirannya 250, maksimal 1.000. Nilai yang kamu isi sendiri tetap dipakai.
 
 **Batas milik satu misi** (0.8.46) gak mengubah setelan di atas. Agent mengisinya di draft (`limit_hours`,
@@ -491,13 +512,13 @@ ke agent lain, dan langkah misi di sebuah automation, mulai tanpa ada yang bilan
 yang ditinggal sebuah automation sebagai draft juga memakai setelan, dan kamu mengubahnya di form draft-nya sebelum
 memulainya.
 
-**Batas misi yang sudah jalan** (0.8.73) diubah di halamannya: **Change limits**, di bawah meterannya, selama misi itu
-antre, jalan, dijeda atau menunggu. Angka barunya berlaku sejak pengecekan batas berikutnya, dan giliran yang sedang
-jalan gak diputus. Angka yang sama dengan atau di bawah yang sudah terpakai ditolak, dengan keterangan minimal berapa.
-Misi yang menunggu di batasnya lanjut sendiri begitu gak ada batas yang masih kena, jadi gak perlu menekan apa pun lagi;
-**Continue** tetap menambah sebesar setelannya. Misi yang dikerjakan coding CLI gak punya **Turns** di situ, karena gak
-ada batas giliran untuknya. Cuma kamu atau admin yang bisa: agent gak bisa mengubah batas misi yang sudah mulai,
-termasuk misinya sendiri.
+**Batas misi yang sudah jalan** (0.8.73) diubah di halamannya: **Change limits**, di kanan tab-nya (di HP, ikon
+penggeser di situ), selama misi itu antre, jalan, dijeda atau menunggu. Angka barunya berlaku sejak pengecekan batas
+berikutnya, dan giliran yang sedang jalan gak diputus. Angka yang sama dengan atau di bawah yang sudah terpakai ditolak,
+dengan keterangan minimal berapa. Misi yang menunggu di batasnya lanjut sendiri begitu gak ada batas yang masih kena,
+jadi gak perlu menekan apa pun lagi; **Continue** tetap menambah sebesar setelannya. Misi yang dikerjakan coding CLI gak
+punya **Turns** di situ, karena gak ada batas giliran untuknya. Cuma kamu atau admin yang bisa: agent gak bisa mengubah
+batas misi yang sudah mulai, termasuk misinya sendiri.
 
 **Jumlah misi bersamaan untuk satu agent** diatur di halaman Settings agent itu, **Missions at once**, atau
 `[missions] per_agent` di `config.toml` miliknya sendiri: tiga untuk agent yang mengerjakan pekerjaan panjang, satu

@@ -76,7 +76,7 @@ export function setup(options: { publicUrl?: string; known?: Record<string, stri
   const record = (row: { action: string; details?: Record<string, unknown> }) => void audited.push(row);
   const how = { db, dataDir: join(root, "data"), now: () => clock, hash: options.hash ?? ((password: string) => hashPassword(password, { memoryCost: 1024, timeCost: 1 })), ...(options.caps ? { caps: options.caps } : {}) };
   // With a secret store, as boot starts them: its values are looked for in the live copies now, and each one it comes to hold after.
-  const shares = options.secrets ? startShares(how, { agentThere: (id) => agents[id] !== undefined, timers, secrets: options.secrets, audit: { record } }) : new ArtifactShareStore(how);
+  const shares = options.secrets ? startShares(how, { agentsThere: () => new Set(Object.keys(agents)), timers, secrets: options.secrets, audit: { record } }) : new ArtifactShareStore(how);
   const waited: number[] = [];
   const person: { role: Role } = { role: "admin" };
   const control = new Hono<{ Variables: { principal: unknown } }>();
@@ -84,7 +84,7 @@ export function setup(options: { publicUrl?: string; known?: Record<string, stri
     c.set("principal", { kind: "user", actor: person.role, role: person.role, user: { id: "u-1", username: person.role === "admin" ? "gading" : "mira", displayName: "x" } });
     await next();
   });
-  const config = { people: [], daemon: { dataDir: join(root, "data") }, dashboard: { publicUrl: options.publicUrl ?? PUBLIC } };
+  const config = { people: [], daemon: { dataDir: join(root, "data"), workspaceDir: join(root, "workspace") }, dashboard: { publicUrl: options.publicUrl ?? PUBLIC } };
   const deps = {
     registry: { get: (id: string) => agents[id] },
     secrets: options.secrets ?? { knownValues: () => options.known ?? {} },

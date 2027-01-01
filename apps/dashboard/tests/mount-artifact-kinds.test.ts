@@ -7,6 +7,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { rendersSettled } from "./borrowed-globals.ts";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -90,6 +91,68 @@ describe("a markdown page", () => {
     expect(record.posts.filter((post) => post.path === "/artifacts/text")).toEqual([{ path: "/artifacts/text", body: { agent: "nouva", path: NOTE, text: "# Catatan ujian\n\nSelasa jam 10.\n", sha256: "s1" } }]);
   });
 
+  test("a draft not saved is asked about before the pane goes to another page or closes; kept, the page stays", async () => {
+    answer(NOTE_OPEN);
+    const seen = { asked: "", kept: "", pane: "", closed: false };
+    const press = (label: string) => ([...dom.document.querySelectorAll("dialog[open] button")].find((button) => button.textContent?.trim() === label) as unknown as HTMLElement).click();
+    const asked = () => dom.document.querySelector("dialog[open] h3")?.textContent ?? "";
+    await renderPage(beside(NOTE), async (_host, app) => {
+      await eventually(() => one('[data-mode="edit"]') !== null && !(one('[data-mode="edit"]') as HTMLButtonElement).disabled, 3_000, "Edit");
+      one('[data-mode="edit"]')!.click();
+      await eventually(() => one("[data-artifact-text]") !== null, 2_000, "the text in a field");
+      type(one("[data-artifact-text]") as HTMLTextAreaElement, "punyaku\n");
+      await eventually(() => one("[data-save]") !== null, 2_000, "Save");
+      one("[data-pane-next]")!.click();
+      await eventually(() => asked() !== "", 2_000, "the question");
+      seen.asked = asked();
+      press("Cancel");
+      await eventually(() => asked() === "", 2_000, "answered");
+      seen.kept = (one("[data-artifact-text]") as HTMLTextAreaElement).value;
+      seen.pane = String(app.search().pane);
+      one("[data-pane] [data-close]")!.click();
+      await eventually(() => asked() !== "", 2_000, "asked again on Close");
+      press("Discard");
+      await eventually(() => one("[data-pane]") === null, 3_000, "closed");
+      seen.closed = app.search().pane === undefined;
+    });
+    expect(seen).toEqual({ asked: "Discard your changes?", kept: "punyaku\n", pane: `artifact:nouva/${NOTE}`, closed: true });
+  });
+
+  test("a draft stays under a read that fails, and under a page deleted meanwhile; with nothing unsaved the page is said to be gone", async () => {
+    answer(NOTE_OPEN);
+    const field = () => (one("[data-artifact-text]") as HTMLTextAreaElement | null)?.value ?? null;
+    const seen = { cut: "" as string | null, back: "" as string | null, deleted: "" as string | null, gone: "", field: "" as string | null };
+    await renderPage(beside(NOTE), async (_host, app) => {
+      const read = () => app.queryClient.refetchQueries({ queryKey: ["artifact-about"] });
+      await eventually(() => one('[data-mode="edit"]') !== null && !(one('[data-mode="edit"]') as HTMLButtonElement).disabled, 3_000, "Edit");
+      one('[data-mode="edit"]')!.click();
+      await eventually(() => field() !== null, 2_000, "the text in a field");
+      type(one("[data-artifact-text]") as HTMLTextAreaElement, "punyaku\n");
+      await eventually(() => one("[data-save]") !== null, 2_000, "Save");
+      // A restart of the daemon, or a line that was cut, under the page's own clock.
+      answer({ ...NOTE_OPEN, "/artifacts/about": { status: 502, body: { error: "bad gateway" } } });
+      await read();
+      await rendersSettled();
+      seen.cut = field();
+      answer(NOTE_OPEN);
+      await read();
+      await rendersSettled();
+      seen.back = field();
+      answer({ ...NOTE_OPEN, "/artifacts/about": { status: 404, body: { error: "not there", plain: "This page is not there any more." } } });
+      await read();
+      await rendersSettled();
+      seen.deleted = field();
+      one("[data-discard]")!.click();
+      await eventually(() => one("[data-save]") === null, 2_000, "nothing unsaved");
+      await read();
+      await eventually(() => one('[data-artifact-gone="gone"]') !== null, 2_000, "said to be gone");
+      seen.gone = text('[data-artifact-gone="gone"]');
+      seen.field = field();
+    });
+    expect(seen).toMatchObject({ cut: "punyaku\n", back: "punyaku\n", deleted: "punyaku\n", field: null });
+    expect(seen.gone).toContain("This page is not there any more.");
+  });
+
   test("a save the daemon refuses keeps the person's text in the field, and says why", async () => {
     answer(NOTE_OPEN);
     const refused = "The agent changed this page meanwhile. Nothing was saved: discard to see what it says now.";
@@ -127,6 +190,22 @@ describe("a markdown page", () => {
       seen.saveOff = (one("[data-save]") as HTMLButtonElement).disabled;
     });
     expect(seen).toEqual({ field: "punyaku\n", told: "Nouva changed this page while you were editing. Copy what you want to keep, then Discard to see it.", saveOff: true });
+  });
+
+  test("the agent wrote the page under a draft and the new read fails: the draft stays on show", async () => {
+    answer(NOTE_OPEN);
+    let field = "";
+    await renderPage(beside(NOTE), async (_, app) => {
+      await eventually(() => one('[data-mode="edit"]:not([disabled])') !== null, 2_000, "Edit");
+      one('[data-mode="edit"]')!.click();
+      await eventually(() => one("[data-artifact-text]") !== null, 2_000, "the text in a field");
+      type(one("[data-artifact-text]") as HTMLTextAreaElement, "punyaku\n");
+      answer({ ...NOTE_OPEN, "/artifacts/about": about("markdown", { title: "Catatan baru", sha256: "bbb" }), "/artifacts/text": { status: 500, body: { error: "unreadable", plain: "The page could not be read." } } });
+      await app.queryClient.invalidateQueries({ queryKey: ["artifact-about"] });
+      await eventually(() => page().body.textContent?.includes("The page could not be read.") === true, 3_000, "the failed read");
+      field = (one("[data-artifact-text]") as HTMLTextAreaElement | null)?.value ?? "gone";
+    });
+    expect(field).toBe("punyaku\n");
   });
 
   test("a page that holds a hidden secret is read, never edited by hand; who only reads has no Edit and no Ask", async () => {

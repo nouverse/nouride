@@ -11,7 +11,7 @@
  * by itself when the agent writes its file.
  */
 
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import type { ArtifactPageKind } from "@nouride/wire";
@@ -27,6 +27,7 @@ import type { BarActions } from "./ArtifactBar";
 import { ArtifactShell, PageNotes } from "./ArtifactShell";
 import { folderName, type ArtifactAt } from "./beside";
 import { SharePanel } from "./SharePanel";
+import { useLeaveAsks } from "./use-leave-asks";
 import { SourcesPanel } from "./SourcesPanel";
 import { useShares } from "./use-shares";
 import { useShownPage } from "./use-shown-page";
@@ -70,10 +71,11 @@ function Drawn({ kind, name, title, page }: { kind: ShownKind; name: string; tit
     </a>
   );
   if (kind === "markdown" || kind === "table") {
-    if (!page.text) return page.failed ? null : <span className={WAITS} />;
+    // Before the file's text: a new read of it that fails must not take the person's own words off the page.
     if (page.draft) {
       return <textarea className="textarea h-full min-h-0 w-full flex-1 resize-none rounded-none border-0 bg-base-100 p-4 font-mono text-base leading-relaxed focus:outline-none sm:text-sm" value={page.draft.text} onChange={(event) => page.draft?.type(event.target.value)} disabled={page.draft.saving} spellCheck={false} aria-label={`The text of ${title}`} data-artifact-text />;
     }
+    if (!page.text) return page.failed ? null : <span className={WAITS} />;
     if (kind === "table") {
       return (
         <div className="flex min-h-0 w-full flex-1 flex-col p-3" data-artifact-words={kind} data-version={page.version}>
@@ -98,13 +100,14 @@ function Drawn({ kind, name, title, page }: { kind: ShownKind; name: string; tit
   );
 }
 
-export function ArtifactShown({ at, kind, mode, from, agentName, pages }: { at: ArtifactAt; kind: ShownKind; mode: "beside" | "full"; from?: string | undefined; agentName?: string | undefined; /** The pages of its artifact, by path. */ pages: readonly string[] }) {
+export function ArtifactShown({ at, kind, mode, from, agentName, pages, unsaved }: { at: ArtifactAt; kind: ShownKind; mode: "beside" | "full"; from?: string | undefined; agentName?: string | undefined; /** The pages of its artifact, by path. */ pages: readonly string[]; unsaved: RefObject<boolean> }) {
   const { agentId, path } = at;
   const me = useMe();
   const writer = canWrite(me.data ?? null);
   const [error, setError] = useState<unknown>(null);
   const page = useShownPage({ agentId, path, words: kind === "markdown" || kind === "table", onError: setError });
   const asks = useChatAsks(from);
+  const leaving = useLeaveAsks(Boolean(page.draft?.changed), unsaved);
   const chatted = mode === "full" && Boolean(from) && writer;
   const [chatState, setChatState] = usePageChatState();
   const [foot, setFoot] = useState<ChatFoot | null>(null);
@@ -146,6 +149,7 @@ export function ArtifactShown({ at, kind, mode, from, agentName, pages }: { at: 
   return (
     <ArtifactShell at={at} mode={mode} from={from} title={title} who={who} working={working} changedAt={page.changedAt} actions={actions} pages={pages} chat={chatted && chatState === "closed" ? { who, unseen, onOpen: () => setChatState("floating") } : undefined}>
       {page.draft ? <TextEditBar who={who} draft={page.draft} /> : null}
+      {leaving}
       <PageNotes error={error ?? page.failed} findings={check.data?.findings ?? []} />
       <div className="flex min-h-0 flex-1 max-lg:flex-col" data-side-row="">
         <div className="relative flex min-h-0 min-w-0 flex-1 justify-center" {...(under > 0 ? { style: { paddingBottom: under } } : {})} data-frame-room={under}>

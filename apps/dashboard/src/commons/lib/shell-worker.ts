@@ -11,7 +11,7 @@
  */
 
 import { reloadForNewBuild, tabStorage } from "./new-build";
-import { holdsUnsaved } from "./unsaved";
+import { holdsText, holdsTyped, holdsUnsaved } from "./unsaved";
 
 const BASE = "/dashboard/";
 /** How often a tab on screen asks for the worker again: one conditional request, answered 304 until a new build. */
@@ -22,22 +22,12 @@ export function pageBuild(doc: Pick<Document, "querySelector">): string | null {
   return doc.querySelector('meta[name="nouride-build"]')?.getAttribute("content") ?? null;
 }
 
-/** A field a person writes in, holding something. */
-function holdsText(element: Element | null): boolean {
-  if (!element) return false;
-  // By tag rather than `instanceof`: a field inside a frame has that frame's classes.
-  const field = element as Partial<HTMLInputElement> & Element;
-  if (element.tagName === "TEXTAREA") return (field.value ?? "").trim() !== "";
-  if (element.tagName === "INPUT") return /^(text|search|email|url|tel|password|number|)$/.test(field.type ?? "") && (field.value ?? "").trim() !== "";
-  return (element as Partial<HTMLElement>).isContentEditable === true && (element.textContent ?? "").trim() !== "";
-}
-
 /**
- * Whether a reload now would take something the person is writing: the field they are in holds text, a chat's composer
- * does (focused or not), or a page says it holds unsaved edits (`unsaved.ts`).
+ * Whether a reload now would take something the person is writing: the field they are in holds text, or one they typed
+ * in before does, a chat's composer does (focused or not), or a page says it holds unsaved edits (`unsaved.ts`).
  */
 export function typing(doc: Document): boolean {
-  if (holdsUnsaved() || holdsText(doc.activeElement)) return true;
+  if (holdsUnsaved() || holdsText(doc.activeElement) || holdsTyped(doc)) return true;
   return Array.from(doc.querySelectorAll("textarea[data-composer]")).some(holdsText);
 }
 
@@ -74,6 +64,16 @@ export function onBuildMessage(build: string | null, own: string | null, doc: Do
 }
 
 /**
+ * A file of the build this tab started with, gone since an upgrade and failing as Vite preloads it: a reload into the
+ * new build, once. Not while somebody is writing: a code block in the chat's answer asked for such a file, and the form
+ * the chat stood over went with the reload. Left alone, the part that wanted the file does without it, and a page that
+ * cannot be drawn says so and reloads (`RouteError`).
+ */
+export function onFileGone(event: Pick<Event, "preventDefault">, doc: Document, reload: () => void, storage = tabStorage()): void {
+  if (!typing(doc) && reloadForNewBuild(storage, reload)) event.preventDefault();
+}
+
+/**
  * Asks the browser for the worker again, which installs a new one when the build changed. The worker checks at every
  * opening; a tab left open opens nothing, so it asks when it comes back to the screen and every few minutes on it.
  */
@@ -83,6 +83,24 @@ export function watchForNewBuild(registration: Pick<ServiceWorkerRegistration, "
   };
   doc.addEventListener("visibilitychange", ask);
   every(ask, CHECK_MS);
+}
+
+/**
+ * A notification shown by the worker, for a browser that makes none from a page. Nothing where no worker is registered:
+ * the page has said the same in a toast. `page` is where a tap on it leads, an address of the router's.
+ */
+export async function notifyThroughWorker(title: string, words: { body: string; tag: string }, page: string): Promise<void> {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  await registration?.showNotification(title, { ...words, data: { page } });
+}
+
+/** A tap on one of those, which the worker tells the tab it brings to the front (`worker.ts`). */
+export function onNotificationTap(open: (page: string) => void): () => void {
+  const listen = (event: MessageEvent<{ type?: string; page?: string }>) => {
+    if (event.data?.type === "nouride-open" && event.data.page) open(event.data.page);
+  };
+  navigator.serviceWorker?.addEventListener("message", listen);
+  return () => navigator.serviceWorker?.removeEventListener("message", listen);
 }
 
 /** Registers the worker, where the browser has them and the page came from a build. */

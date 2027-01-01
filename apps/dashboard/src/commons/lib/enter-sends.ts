@@ -10,6 +10,14 @@ export function enterSends(event: { key: string; shiftKey: boolean }, coarse: bo
   return event.key === "Enter" && !event.shiftKey && !coarse;
 }
 
+/**
+ * A key pressed while an input method composes (Japanese, Chinese, Korean) is its own, not the field's: the Enter that
+ * takes a candidate sent the message half written. Safari says that Enter ends no composition, and gives it code 229.
+ */
+export function composing(event: { keyCode: number; nativeEvent: { isComposing: boolean } }): boolean {
+  return event.nativeEvent.isComposing || event.keyCode === 229;
+}
+
 function fingerPointer(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 }

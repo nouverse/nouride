@@ -20,8 +20,9 @@ import { ensureDir, join, linkTarget, listDir, openFileWriter, proxyAgentFor, re
 import { parseKey, useEncryptedAuthState, type EncryptedAuthState } from "./auth.ts";
 import { heldRef, HeldFiles, type Held } from "./held.ts";
 import { idToSend, sentBefore, sentHere } from "./sent-here.ts";
+import { Quotes } from "./quotes.ts";
 import { editEvent, extensionFor, incoming, incomingEdit, mediaSize, messageEvent, selfIdsOf } from "./message.ts";
-import { BRIDGE_PROTOCOL_VERSION } from "./protocol.ts";
+import { BRIDGE_PROTOCOL_VERSION, type BridgeEvent } from "./protocol.ts";
 import { ClientVersions } from "./client-version.ts";
 import type { Speaker } from "./say.ts";
 import { Membership, takePeopleChange } from "./groups.ts";
@@ -131,6 +132,8 @@ export class Connection {
   private held: HeldFiles | null = null;
   /** The version each socket names, and those WhatsApp refused this number (`client-version.ts`) — across reconnects. */
   private readonly versions = new ClientVersions((message, detail) => this.say.note(message, detail));
+  /** What came in lately, so that a reply can quote it (`quotes.ts`). */
+  private readonly quotes = new Quotes();
   /** Groups' subjects, for the `message` event's `chatTitle` — across reconnects: a group keeps its name. */
   private readonly subjects = new GroupSubjects();
   /** The groups this number is in (`groups.ts`): what the daemon routes a group's message by, with two numbers. */
@@ -141,6 +144,11 @@ export class Connection {
   /** The socket, while there is one. */
   currentSocket(): WASocket | null {
     return this.socket;
+  }
+
+  /** A message that came in lately, as a reply quotes it. */
+  quoted(chatId: string, id: string): WAMessage | undefined {
+    return this.quotes.of(chatId, id);
   }
 
   /** Whether WhatsApp has accepted the login on the current socket. */
@@ -509,7 +517,8 @@ export class Connection {
       socket.ev.on("messages.upsert", (upsert) => {
         try {
           if (mine !== this.generation) return;
-          if (upsert.type !== "notify") return;
+          // `append` too: what was sent while the number was not connected comes as that, its receipt already given, so
+          // WhatsApp never hands it over again. History of a new link comes on another event, never on this one.
           void Promise.all(
             upsert.messages.map((message) =>
               this.forward(message).catch((err) => this.say.note("could not forward a message", String(err))),
@@ -630,9 +639,10 @@ export class Connection {
     if (edited) return this.say.emit(editEvent(message, edited, selfIdsOf(this.socket?.user)));
     const found = incoming(message);
     if (!found) return;
+    this.quotes.keep(message.key, found.text.trim() ? found.text : `[${found.media?.kind}]`);
 
     // Its file is named and held, not downloaded: the daemon asks for it once it has let the sender in.
-    let media: { path: string; mimeType: string; kind: string; caption?: string; fileName?: string; held: string; size?: number } | undefined;
+    let media: Extract<BridgeEvent, { type: "message" }>["media"];
     if (found.media) {
       const ref = heldRef(message.key.id);
       this.hold(ref, { message, at: Date.now(), mimeType: found.media.mimeType, ...(found.media.fileName ? { fileName: found.media.fileName } : {}) });
@@ -645,6 +655,7 @@ export class Connection {
         ...(size === undefined ? {} : { size }),
         ...(found.text.trim() ? { caption: found.text } : {}),
         ...(found.media.fileName ? { fileName: found.media.fileName } : {}),
+        ...(found.media.recorded ? { recorded: true as const } : {}),
       };
     }
 

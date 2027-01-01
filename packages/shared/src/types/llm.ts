@@ -252,7 +252,7 @@ export function modelNamed(value: unknown): { model: string | null } | { refused
   if (value !== null && typeof value !== "string") return { refused: "not-text" };
   const model = (value ?? "").trim();
   if (model.length > MODEL_NAME_MAX || /\s/.test(model)) return { refused: "not-one-word" };
-  return { model: model === "" || model === "default" || model === "reset" ? null : model };
+  return { model: ["", "default", "reset"].includes(model.toLowerCase()) ? null : model };
 }
 
 /**
@@ -410,8 +410,9 @@ export interface TokenUsage {
    * Carried with the usage because usage is what every caller records (`llm_usage.stop_reason`).
    *
    * Absent when the provider said nothing — a stream that ended on `[DONE]` alone — or said something none of these
-   * is (`content_filter`, `refusal`): never a guess. "Cut at the output limit" is read here, not inferred from an
-   * output count that stopped at 8192 (2026-10-20).
+   * is: never a guess. A reply the provider declined (`content_filter`, `refusal`) is one of those: its call is counted,
+   * and it fails. "Cut at the output limit" is read here, not inferred from an output count that stopped at 8192
+   * (2026-10-20).
    */
   stopReason?: StopReason;
   /**

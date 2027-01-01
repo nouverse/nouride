@@ -115,6 +115,47 @@ describe("parseFrontmatter", () => {
     expect(fields.name).toBe("quoted");
   });
 
+  test("a description written as a block or over several lines is read as one line", () => {
+    for (const indicator of [">", ">-", "|", "|+", ">2-"]) {
+      const { fields } = parseFrontmatter(`---\ndescription: ${indicator}\n  Deploy the site.\n\n  Use: after a merge.\nrequires: curl\n---\n`);
+      expect(fields).toEqual({ description: "Deploy the site. Use: after a merge.", requires: "curl" });
+    }
+    expect(parseFrontmatter("---\ndescription: Deploy the site\n  after a merge.\n---\n").fields.description).toBe("Deploy the site after a merge.");
+    expect(parseFrontmatter("---\ndescription:\n  Deploy the site\n  after a merge.\n---\n").fields.description).toBe("Deploy the site after a merge.");
+    expect(parseFrontmatter('---\ndescription: "Deploy the site.\n  Use: after a merge."\n---\n').fields).toEqual({ description: "Deploy the site. Use: after a merge." });
+  });
+
+  test("a list of names in brackets, or with a remark behind it, is its names alone", () => {
+    const { fields } = parseFrontmatter("---\nagents: [nova, \"nox\"]\nrequires: [sh, ls] # both are everywhere\nneeds_tools: [exec,\n  send]\nname: ship\n---\n");
+    expect(fields).toEqual({ agents: "nova, nox", requires: "sh, ls", needs_tools: "exec, send", name: "ship" });
+    expect(parseFrontmatter("---\nagents:\n  - nova # hers\n  # - nox\n  - claude\nrequires: []\n---\n").fields).toEqual({ agents: "nova, claude", requires: "[]" });
+    expect(parseFrontmatter("---\nagents: nova nox\nneeds_tools: exec, send\ndescription: Issue #4, [in] brackets\n---\n").fields).toEqual({ agents: "nova nox", needs_tools: "exec, send", description: "Issue #4, [in] brackets" });
+  });
+
+  test("a list of names written one to a line is the same as one written with commas", () => {
+    const { fields } = parseFrontmatter("---\nagents:\n  - nova\n  - \"nox\"\nneeds_tools:\n- exec\n- send\nname: ship\n---\n");
+    expect(fields).toEqual({ agents: "nova, nox", needs_tools: "exec, send", name: "ship" });
+  });
+
+  test("an empty line or a remark leaves a list of names whole", () => {
+    expect(parseFrontmatter("---\nagents:\n  - nova\n\n  - claude\n\nname: ship\n---\n").fields).toEqual({ agents: "nova, claude", name: "ship" });
+    expect(parseFrontmatter("---\nagents: # who\n- nova\nname: ship\n---\n").fields).toEqual({ agents: "nova", name: "ship" });
+    // Written on a line of their own, below an empty one: read as no names, the skill was on for every agent.
+    expect(parseFrontmatter("---\nagents:\n\n  nova, claude\nrequires:\n\n  [dot]\nneeds_tools:\n  # none yet\n---\n").fields).toEqual({ agents: "nova, claude", requires: "dot", needs_tools: "" });
+  });
+
+  test("a remark on a line of its own is no part of a name or a description; in quotes it is", () => {
+    expect(parseFrontmatter("---\nname: ship\n  # to the shop\ndescription:\n  # why\n  Ship it\n  # and more\n  today\n---\n").fields).toEqual({ name: "ship", description: "Ship it today" });
+    expect(parseFrontmatter('---\ndescription: "Ship\n  #4 today"\n---\n').fields.description).toBe("Ship #4 today");
+  });
+
+  test("a key under another is read where the skill does not say it itself, and never names, describes or signs the skill", () => {
+    const { fields } = parseFrontmatter('---\nname: ship\nrequires: git\nmetadata: # theirs\n  name: Shipping\n  author: Ada\n  description: "Theirs"\n  requires: curl\n  version: 2\nauthor: nova\n---\n');
+    expect(fields).toEqual({ name: "ship", requires: "git", metadata: "", version: "2", author: "nova" });
+    expect(parseFrontmatter("---\nmetadata:\n  requires: curl\nrequires: git\n---\n").fields.requires).toBe("git");
+    expect(parseFrontmatter("---\nname: ship\n  description: Ship it\ntags:\n  - one\n---\n").fields).toEqual({ name: "ship", description: "Ship it", tags: "" });
+  });
+
   test("returns the whole source when there is no frontmatter", () => {
     expect(parseFrontmatter("# Just markdown\n")).toEqual({
       fields: {},

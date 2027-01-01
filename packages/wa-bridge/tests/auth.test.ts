@@ -59,6 +59,14 @@ describe("round trip", () => {
     expect(second.state.creds.noiseKey.private).toEqual(first.state.creds.noiseKey.private);
   });
 
+  test("a file of the sign-in's own is read however long it is: one passed over would ask for a new QR", async () => {
+    const first = await useEncryptedAuthState(dir, KEY);
+    const long = "7".repeat(17 * 1024 * 1024);
+    Object.assign(first.state.creds, { platform: long });
+    await first.saveCreds();
+    expect((await useEncryptedAuthState(dir, KEY)).state.creds.platform === long).toBe(true);
+  });
+
   test("signal keys survive too, as Buffers rather than JSON objects", async () => {
     const auth = await useEncryptedAuthState(dir, KEY);
     await auth.state.keys.set({

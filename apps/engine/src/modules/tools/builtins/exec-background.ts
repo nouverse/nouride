@@ -11,6 +11,7 @@
  * see `waitSeconds`.
  */
 
+import { holdsInOrder } from "@/commons/in-order.ts";
 import { FOREGROUND_MAX_MS } from "./exec-timeout.ts";
 
 /**
@@ -103,16 +104,6 @@ const LONG_RUNNING_ARGV_PREFIXES = [
 const SHELL_LONG_RUNNING = [
   /\bgit\s+clone\b/,
   /\bgh\s+repo\s+clone\b/,
-  /\b(curl|wget)\b[\s\S]*\b(tar|unzip)\b/,
-  /**
-   * An installer script fetched and run in one go — `curl … | bash`, `bash <(curl …)`,
-   * `sh -c "$(curl …)"`. It prints nothing while it downloads, and what it downloads is large.
-   * Live, 2026-10-12: Claude Code's installer fetched 257 MB at 1.9 MB/s, was killed at 30 s, then at
-   * 60 s under `bash -x`, and only finished the third time, in the background. `curl … | head` is not
-   * one of these and stays in the foreground.
-   */
-  /\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b/,
-  /\b(ba|z|da)?sh\b[^;&|]*<\(\s*(curl|wget)\b/,
   /\b(ba|z|da)?sh\s+-c\s+["']?\$\(\s*(curl|wget)\b/,
   /\b(bun|npm|pnpm|yarn)\s+(ci|install|i|add|test)\b/,
   /\b(pytest|python3?\s+-m\s+pytest)\b/,
@@ -129,6 +120,25 @@ const SHELL_LONG_RUNNING = [
   /\b(python|python3)\s+-m\s+pip\s+install\b/,
   /\bnix\s+(build|develop)\b/,
 ];
+
+const FETCHES = /\b(?:curl|wget)\b/;
+
+/**
+ * An archive fetched and unpacked, or an installer script fetched and run in one go — `curl … | bash`, `bash <(curl …)`,
+ * `sh -c "$(curl …)"` above. It prints nothing while it downloads, and what it downloads is large. Live, 2026-10-12:
+ * Claude Code's installer fetched 257 MB at 1.9 MB/s, was killed at 30 s, then at 60 s under `bash -x`, and only finished
+ * the third time, in the background. `curl … | head` is not one of these and stays in the foreground.
+ */
+function fetchesAndRuns(script: string): boolean {
+  if (holdsInOrder(script, FETCHES, /\b(?:tar|unzip)\b/)) return true;
+  // Each command of the line, and between two of them the sign that joins them.
+  const line = script.split(/([;&|])/);
+  return line.some(
+    (command, at) =>
+      holdsInOrder(command, /\b(?:ba|z|da)?sh\b/, /<\(\s*(?:curl|wget)\b/) ||
+      (line[at + 1] === "|" && FETCHES.test(command) && /^\s*(?:sudo\s+)?(?:ba|z|da)?sh\b/.test(line[at + 2]!)),
+  );
+}
 
 /**
  * Long-running work belongs in the job store, not in a foreground turn.
@@ -216,7 +226,7 @@ export function waitSeconds(argv: string[]): number {
   let total = 0;
   // Only at a command position — after a separator, or at the start. Inside quotes it is a string
   // somebody is searching for, not a wait, and the same grep goes through a shell often enough.
-  for (const match of scriptToRun(argv).matchAll(/(?:^|[;&|\n(])\s*sleep\s+([^\s;&|)]+)/g)) {
+  for (const match of scriptToRun(argv).matchAll(/(?:^|[;&|\n(])[^\S\n]*sleep\s+([^\s;&|)]+)/g)) {
     total += parseSleep(match[1] ?? "");
   }
   return total;
@@ -260,7 +270,7 @@ function scriptToRun(argv: string[]): string {
 function isShellLongRunning(argv: string[]): boolean {
   if (!isShellScript(argv)) return false;
   const script = scriptToRun(argv).trim();
-  return script !== "" && SHELL_LONG_RUNNING.some((pattern) => pattern.test(script));
+  return script !== "" && (SHELL_LONG_RUNNING.some((pattern) => pattern.test(script)) || fetchesAndRuns(script));
 }
 
 /**
@@ -307,12 +317,11 @@ const SERVICE_PATTERNS = [
   /\b(next\s+(dev|start)|astro\s+(dev|preview)|nuxt\s+dev|http-server|live-server)\b/,
   /\bcloudflared\s+tunnel\b/,
   // With the app it serves (`main:app`), so `pip install uvicorn fastapi` is an install, not a server.
-  /\b(uvicorn|gunicorn|hypercorn)\s+(-\S+\s+)*[\w.]+:[\w.()]+/,
+  /\b(uvicorn|gunicorn|hypercorn)\s+(-\S+\s+){0,30}[\w.]+:[\w.()]+/,
   /\bflask\s+run\b/,
   /\brails\s+(s|server)\b/,
   /\bphp\s+-S\b/,
   /\b(hugo|jekyll)\s+(server|serve)\b/,
-  /\b(docker|podman)(\s+compose|-compose)\s+up\b(?![^;&|]*\s(-d|--detach)\b)/,
 ];
 
 /**
@@ -330,11 +339,19 @@ const DETACHED = [
   /\bStart-Process\b/i,
   /\bstart\s+(""\s+)?\/b\b/i,
   /\b(nohup|setsid|disown|schtasks)\b/,
-  /\b(screen\s+-d?m|tmux\s+new(-session)?\b[^\n;&|]*\s-d)\b/,
+  /\bscreen\s+-d?m\b/,
 ];
+
+/** `docker compose up` that stays: without the option that lets go of it, in its own command. */
+function composeStays(command: string): boolean {
+  const last = [...command.matchAll(/\b(?:docker|podman)(?:\s+compose|-compose)\s+up\b/g)].at(-1);
+  return last !== undefined && !/\s(?:-d|--detach)\b/.test(command.slice(last.index));
+}
 
 export function isService(argv: string[]): boolean {
   const text = isShellScript(argv) ? scriptToRun(argv) : argv.join(" ");
-  return SERVICE_PATTERNS.some((pattern) => pattern.test(text)) && !DETACHED.some((pattern) => pattern.test(text));
+  const commands = text.split(/[;&|]/);
+  if (!SERVICE_PATTERNS.some((pattern) => pattern.test(text)) && !commands.some(composeStays)) return false;
+  return !DETACHED.some((pattern) => pattern.test(text)) && !commands.some((command) => command.split("\n").some((line) => holdsInOrder(line, /\btmux\s+new(?:-session)?\b/, /\s-d\b/)));
 }
 

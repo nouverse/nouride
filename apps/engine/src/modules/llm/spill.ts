@@ -31,8 +31,8 @@
  * this one caps what enters, that one moves out what is still there later.
  */
 
-import { agentReadableMode, createHash, ensureDir, fileExistsSync, join, listDir, realPath, removePath, setFileMode, sha256File, sha256Text, statFile, writeBytesSync, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
-import { createLogger, rootSessionOf, type ChatMessage, type SpooledOutput } from "@nouride/shared";
+import { agentReadableMode, createHash, ensureDir, fileExistsSync, join, listDir, randomHex, realPath, removePath, renamePath, setFileMode, sha256InPieces, sha256Text, statFile, writeBytesSync, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
+import { createLogger, plural, rootSessionOf, type ChatMessage, type SpooledOutput } from "@nouride/shared";
 import type { KeepCleared, KeptToolOutput } from "./context.ts";
 
 const log = createLogger("llm.spill");
@@ -58,7 +58,7 @@ export interface SpillRequest {
   agentId: string;
   /** Scopes the file, so a `/new` or a retention sweep can reason about one conversation. */
   sessionId: string;
-  /** The provider's tool-call id — unique within a turn, so two big results never collide. */
+  /** The provider's tool-call id — unique within a turn. */
   callId: string;
   toolName: string;
   content: string;
@@ -79,6 +79,21 @@ export interface SpillOutcome {
   content: string;
   /** Absolute path written, or null when the content fit and nothing was written. */
   path: string | null;
+}
+
+/**
+ * Under its name whole or not at all, as `keep` writes: a disk that filled left half a file there, which the next trim
+ * took for the whole result and named to the model.
+ */
+function writeWhole(path: string, bytes: Uint8Array): void {
+  const tmp = `${path}.${randomHex(6)}.tmp`;
+  try {
+    writeBytesSync(tmp, bytes, agentReadableMode());
+    renamePath(tmp, path);
+  } catch (error) {
+    removePath(tmp);
+    throw error;
+  }
 }
 
 /** Who a spill directory belongs to. */
@@ -134,9 +149,12 @@ export class ToolOutputSpill {
     return this.keepsNothingFor(scope.agentId) ? [] : [this.rootFor(scope)];
   }
 
-  /** Where one call's full output goes. Only a path; nothing is created until someone writes it. */
+  /**
+   * Where one call's full output goes, new at each asking: a call id is unique within a turn only, and a later turn's
+   * `call_0` wrote over the file an earlier result still names. Only a path; nothing is created until someone writes it.
+   */
   pathFor(scope: SpillScope & { callId: string }): string {
-    return join(this.rootFor(scope), `${safeSegment(scope.callId)}.txt`);
+    return join(this.rootFor(scope), `${safeSegment(scope.callId)}-${randomHex(4)}.txt`);
   }
 
   /**
@@ -210,7 +228,7 @@ export class ToolOutputSpill {
     try {
       const path = join(this.rootFor(scope), `cleared-${safeSegment(scope.callId)}-${sha256Text(content).slice(0, 12)}.txt`);
       // Same mode as a spilled result: it holds whatever the tool read.
-      if (!fileExistsSync(path)) writeBytesSync(path, new TextEncoder().encode(content), agentReadableMode());
+      if (!fileExistsSync(path)) writeWhole(path, new TextEncoder().encode(content));
       return { path, lines, kb };
     } catch (error) {
       log.warn("could not keep a cleared tool result, so it is dropped from the context with nothing kept", {
@@ -239,7 +257,7 @@ export class ToolOutputSpill {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     try {
       const path = join(this.rootFor(scope), `picture-${sha256}.${safeSegment(extension)}`);
-      if (sha256File(path) !== sha256) await writeFileAtomic(path, bytes, { mode: agentReadableMode() });
+      if ((await sha256InPieces(path, bytes.byteLength)) !== sha256) await writeFileAtomic(path, bytes, { mode: agentReadableMode() });
       // As the kernel has it: a request opens the copy as exactly this file (`openExactly`).
       return { path: realPath(path), sha256 };
     } catch (error) {
@@ -262,7 +280,7 @@ export class ToolOutputSpill {
    * excerpt must not have the marker point somewhere else.
    */
   private spilledIn(content: string): KeptToolOutput | null {
-    const header = /^\[output too large for the context(?::| —) (\d+) lines, ~(\d+)KB\./.exec(content); // em-dash-ok: 0.8.15 and older wrote " — ", kept in stored conversations
+    const header = /^\[output too large for the context(?::| —) (\d+) lines?, ~(\d+)KB\./.exec(content); // em-dash-ok: 0.8.15 and older wrote " — ", kept in stored conversations
     const path = /^Full output: (.+)$/m.exec(content)?.[1]?.trim();
     if (!header || !path || !path.startsWith(`${this.dir}/`) || path.includes("/../") || !fileExistsSync(path)) return null;
     return { path, lines: Number(header[1]), kb: Number(header[2]) };
@@ -363,7 +381,7 @@ function render(
   const hidden = Math.max(0, totalLines - head.count - tail.count);
 
   const header =
-    `[output too large for the context: ${totalLines} lines, ~${kb}KB. ` +
+    `[output too large for the context: ${totalLines} ${plural(totalLines, "line")}, ~${kb}KB. ` +
     `The first ${head.count} and last ${tail.count} lines are below; ${hidden} in the middle are not.` +
     (head.cut || tail.cut ? " A line too long to show whole is cut and marked." : "") +
     "]";
@@ -383,10 +401,10 @@ function render(
     header,
     ...where,
     "",
-    `--- first ${head.count} lines ---`,
+    `--- first ${head.count} ${plural(head.count, "line")} ---`,
     head.text,
     "",
-    `--- last ${tail.count} lines ---`,
+    `--- last ${tail.count} ${plural(tail.count, "line")} ---`,
     tail.text,
   ].join("\n");
 }

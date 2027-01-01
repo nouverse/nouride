@@ -12,6 +12,7 @@ import {
   contained,
   GatewayAuthError,
   GatewayError,
+  startOf,
   type Attachment,
   type AttachmentStream,
   type GatewayResilienceConfig,
@@ -23,13 +24,13 @@ import {
 import { openDownload } from "../../commons/download.ts";
 import { Pacer, type Rate } from "../../commons/pace.ts";
 import { BaseGateway, type GatewayIdentity, deliverInParts } from "../../commons/resilience.ts";
-import { chunkRendered, sendsText, withLinkLines } from "../../commons/text.ts";
+import { chunkRendered, sendsText, wholeCharacters, withLinkLines } from "../../commons/text.ts";
 import { parseMarkdown, toPlainText } from "../../commons/markdown.ts";
 import { toTelegramHtml } from "./html.ts";
 import { sendTelegramAlbum, telegramAlbumRun } from "./album.ts";
 import { foldChatId, telegramEdit, telegramEnvelope, telegramRoomTitle, topicNameOf, TopicNames } from "./envelope.ts";
 import { inlineKeyboard, NO_BUTTONS, refusedLinkButton, telegramPress } from "./presses.ts";
-import { readTelegramProfile, writeTelegramProfile } from "./profile.ts";
+import { readTelegramProfile, within, writeTelegramProfile } from "./profile.ts";
 import { CutPause, sayingWhyItWaits, untilStarted } from "./waits.ts";
 
 /** Telegram rejects anything longer; we split rather than let the send fail. */
@@ -60,7 +61,7 @@ export function retryAfterSeconds(err: unknown): number | null {
 export function telegramRefusal(err: unknown): string | null {
   if (!(err instanceof GrammyError)) return null;
   if (err.error_code === 403) return err.description;
-  const gone = /chat not found|user not found|PEER_ID_INVALID|bot was kicked|not enough rights|have no rights|CHAT_WRITE_FORBIDDEN|need administrator rights|TOPIC_CLOSED|upgraded to a supergroup/i;
+  const gone = /chat not found|user not found|PEER_ID_INVALID|bot was kicked|not enough rights|have no rights|CHAT_WRITE_FORBIDDEN|need administrator rights|TOPIC_CLOSED|message thread not found|upgraded to a supergroup/i;
   return err.error_code === 400 && gone.test(err.description) ? err.description : null;
 }
 
@@ -84,6 +85,15 @@ const POLL_TIMEOUT_SECONDS = 50;
 export const POLL_PROVES_ALIVE_MS = 2 * POLL_TIMEOUT_SECONDS * 1000;
 
 /**
+ * How long a stop waits for Telegram to hear how far was read.
+ *
+ * `bot.stop()` ends with one more `getUpdates`, which says so. Unanswered, it held a shutdown for the whole time a
+ * shutdown has: the daemon was gone half a minute and its clean ending was skipped. Going without the answer costs
+ * little: the last messages come once more after the restart, and the engine's inbox answers each once.
+ */
+const LAST_POLL_MS = 3_000;
+
+/**
  * How long to wait before re-polling after a 409.
  *
  * Telegram keeps a `getUpdates` session open **server-side** for up to about thirty seconds after the
@@ -97,6 +107,7 @@ export const POLL_PROVES_ALIVE_MS = 2 * POLL_TIMEOUT_SECONDS * 1000;
 const CONFLICT_SETTLE_MS = 35_000;
 
 export interface TelegramGatewayOptions extends GatewayIdentity {
+  /** Asked for at each connect: one stored since is taken up by a restart of the connection. */
   token: string;
   mode: "polling" | "webhook";
   resilience?: Partial<GatewayResilienceConfig>;
@@ -108,17 +119,6 @@ export class TelegramGateway extends BaseGateway {
   readonly editsMessages = true;
   readonly maxMessageChars = MAX_MESSAGE_CHARS;
 
-  /**
-   * A Telegram account as a person writes it: its numeric id as it is, or its username (`@name`, `name`,
-   * `t.me/name`) as `@name` in lower case, which is what a message from it carries beside the id. Not a phone number:
-   * Telegram shows a bot nobody's.
-   */
-  senderIdOf(written: string): string | null {
-    const said = written.trim();
-    if (/^\d{1,20}$/.test(said)) return said;
-    const name = /^(?:@|(?:https?:\/\/)?t\.me\/)?([A-Za-z][A-Za-z0-9_]{3,31})$/.exec(said)?.[1];
-    return name ? `@${name.toLowerCase()}` : null;
-  }
   /** What the agent is told about writing here — `Gateway.formatting`: converted markdown, a phone, no tables. */
   readonly formatting =
     "Formatting: write normal markdown; it is converted before sending. Headings become bold. This is usually read on a phone, so do not use tables; write short labelled lines instead. A table you send anyway is flattened into one, which will not be the layout you intended.";
@@ -191,8 +191,9 @@ export class TelegramGateway extends BaseGateway {
     });
     this.lastPollAt = 0;
     // Every `getUpdates` that answers, empty or not, is the platform saying the connection works — see `alive`.
+    // The loop's own each carry a signal. The one that does not is the last, from `bot.stop()`, and gets an end here.
     bot.api.config.use(async (prev, method, payload, signal) => {
-      const result = await prev(method, payload, signal);
+      const result = await prev(method, wholeCharacters(payload), method === "getUpdates" ? (signal ?? within(LAST_POLL_MS)) : signal);
       if (method === "getUpdates" && this.bot === bot) this.lastPollAt = Date.now();
       return result;
     });
@@ -229,7 +230,7 @@ export class TelegramGateway extends BaseGateway {
         const press = telegramPress(ctx.callbackQuery, this.id);
         const answer = press ? await this.answerPress(press) : {};
         await ctx
-          .answerCallbackQuery(answer.notice ? { text: answer.notice.slice(0, MAX_PRESS_NOTICE_CHARS) } : undefined)
+          .answerCallbackQuery(answer.notice ? { text: startOf(answer.notice, MAX_PRESS_NOTICE_CHARS) } : undefined)
           .catch((err: unknown) => this.log.debug("could not answer a press", { error: String(err) }));
         if (press && answer.settled) await this.settleButtons(press.chatId, press.messageId, answer.settled, [], answer.links);
       }),
@@ -264,6 +265,8 @@ export class TelegramGateway extends BaseGateway {
     try {
       // Asked again here where its start has to wait, at this connection's own pace and not the library's (`waits.ts`).
       await untilStarted(() => bot.init(), () => this.starting === bot, this.startPause, (attempt) => backoffDelay(attempt, this.resilience));
+      // Given up while Telegram was answering: polling now would take messages in for a connection nothing can stop.
+      if (this.starting !== bot) throw new Error("the connect was given up before Telegram answered");
     } catch (err) {
       // 401, or 404 for a token Telegram cannot even read: the token, not the network — given up on, not retried.
       if (err instanceof GrammyError && (err.error_code === 401 || err.error_code === 404)) {
@@ -346,9 +349,9 @@ export class TelegramGateway extends BaseGateway {
       // so the next poll does not start beside one that is still open.
       await bot.stop();
     } catch (err) {
-      // grammY throws when the bot is not running, which is the ordinary case here: the poll usually
-      // ended by rejecting, and that rejection is what brought us to a teardown in the first place.
-      this.log.debug("bot was already stopped", { error: String(err) });
+      // The bot has stopped all the same. Telegram did not hear how far was read: it could not be reached, or did not
+      // answer within `LAST_POLL_MS`.
+      this.log.debug("stopped without Telegram hearing how far was read", { error: String(err) });
     }
   }
 
@@ -359,13 +362,13 @@ export class TelegramGateway extends BaseGateway {
    * and running it through the markdown pipeline only creates ways for an unclosed tag to make
    * Telegram reject the edit. Nothing here is worth that risk.
    */
-  override async editMessage(rawChatId: string, messageId: string, text: string): Promise<boolean> {
+  override async editMessage(rawChatId: string, messageId: string, text: string, options: { closing?: boolean } = {}): Promise<boolean> {
     const bot = this.bot;
     if (!bot) return false;
     const { chatId } = splitChatId(rawChatId);
 
     try {
-      await bot.api.editMessageText(chatId, Number(messageId), text.slice(0, MAX_MESSAGE_CHARS), {
+      await bot.api.editMessageText(chatId, Number(messageId), startOf(text, MAX_MESSAGE_CHARS), {
         // Always, for edits: the only thing this daemon edits is a status line.
         link_preview_options: { is_disabled: true },
       });
@@ -375,8 +378,19 @@ export class TelegramGateway extends BaseGateway {
       // there, and a progress line that has not changed hits that every time. Never worth a warning,
       // and never worth failing a turn over.
       this.log.debug("edit failed", { chat_id: rawChatId, error: String(err) });
+      const seconds = retryAfterSeconds(err);
+      // Given up on, a progress line's closing edit leaves it saying "running" for good.
+      if (seconds !== null && options.closing) this.editLater(seconds, rawChatId, messageId, text);
       return false;
     }
+  }
+
+  /** An edit made once more after the time Telegram named: not `closing` this time, so it is tried that once. */
+  private editLater(seconds: number, chatId: string, messageId: string, text: string): void {
+    setTimeout(
+      contained(this.log, "could not make an edit that waited", async () => void (await this.editMessage(chatId, messageId, text))),
+      seconds * 1_000,
+    ).unref?.();
   }
 
   /**
@@ -400,7 +414,7 @@ export class TelegramGateway extends BaseGateway {
     const bot = this.bot;
     if (!bot) return false;
     const { chatId } = splitChatId(rawChatId);
-    const nodes = parseMarkdown(text.slice(0, MAX_MESSAGE_CHARS));
+    const nodes = parseMarkdown(startOf(text, MAX_MESSAGE_CHARS));
     const options = { reply_markup: keep.length + links.length > 0 ? inlineKeyboard(keep, false, links) : NO_BUTTONS, link_preview_options: { is_disabled: true } };
     try {
       await bot.api.editMessageText(chatId, Number(messageId), toTelegramHtml(nodes), { ...options, parse_mode: "HTML" });
@@ -493,7 +507,7 @@ export class TelegramGateway extends BaseGateway {
       album: {
         take: telegramAlbumRun,
         send: async (files, ids) =>
-          void ids.push(...(await sendTelegramAlbum(files, { api: bot.api, chatId, threadId, captionMax: MAX_CAPTION_CHARS, retry: (call) => this.afterRetryAfter(call), refused: (err) => telegramRefusal(err) !== null, one: (file) => this.deliverAttachment(file, chatId, threadId), log: this.log }))),
+          sendTelegramAlbum(files, ids, { api: bot.api, chatId, threadId, captionMax: MAX_CAPTION_CHARS, retry: (call) => this.afterRetryAfter(call), refused: (err) => telegramRefusal(err) !== null, one: (file) => this.deliverAttachment(file, chatId, threadId), log: this.log }),
       },
     }, () => this.pacer.take(chatId));
   }
@@ -539,7 +553,7 @@ export class TelegramGateway extends BaseGateway {
       ...(threadId ? { message_thread_id: threadId } : {}),
       // Telegram caps a caption at 1024 characters and rejects the whole send past it, so a long
       // caption would lose the file it belongs to.
-      ...(attachment.caption ? { caption: attachment.caption.slice(0, MAX_CAPTION_CHARS) } : {}),
+      ...(attachment.caption ? { caption: startOf(attachment.caption, MAX_CAPTION_CHARS) } : {}),
     };
     const api = this.requireBot().api;
 
@@ -599,16 +613,16 @@ export class TelegramGateway extends BaseGateway {
    * itself, so a larger file fails here no matter what our own limit says.
    */
   override async fetchAttachment(attachment: Attachment, signal?: AbortSignal): Promise<AttachmentStream | null> {
-    const fileId = attachment.url;
-    if (!fileId) return null;
+    if (!attachment.url) return null;
 
     try {
       // Both requests under the engine's deadline: a `getFile` that hangs is as stuck as a download that does.
       // grammY types the signal as its Node shim's; at run time it only listens for "abort", as on any signal.
-      const file = await this.requireBot().api.getFile(fileId, signal as Parameters<Bot["api"]["getFile"]>[1]);
+      const bot = this.requireBot();
+      const file = await bot.api.getFile(attachment.url, signal as Parameters<Bot["api"]["getFile"]>[1]);
       if (!file.file_path) return null;
 
-      const download = await openDownload(`https://api.telegram.org/file/bot${this.options.token}/${file.file_path}`, signal);
+      const download = await openDownload(`https://api.telegram.org/file/bot${bot.token}/${file.file_path}`, signal);
       if ("status" in download) {
         this.log.warn("attachment download failed", { status: download.status });
         return null;

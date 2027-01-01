@@ -83,12 +83,12 @@ function unreachable(error: unknown): boolean {
 }
 
 /**
- * The pages drawn without the layout: the sign-in, the setup, the welcome and an MCP server's login coming back. They
- * are never drawn from the last session, which would send a sign-in page on to the dashboard before `/auth/me` said
- * whether the session still holds.
+ * The pages drawn without the layout: the sign-in, the setup, the welcome, an app that asks to be let in, and an MCP
+ * server's login coming back. They are never drawn from the last session, which would send a sign-in page on to the
+ * dashboard before `/auth/me` said whether the session still holds.
  */
 export function chromelessPath(pathname: string): boolean {
-  return ["/login", "/setup", "/welcome", MCP_LOGIN_CALLBACK].some((start) => pathname.startsWith(start));
+  return ["/login", "/setup", "/welcome", "/let-in", MCP_LOGIN_CALLBACK].some((start) => pathname.startsWith(start));
 }
 
 export function useGate(pathname: string, search = ""): Gate {

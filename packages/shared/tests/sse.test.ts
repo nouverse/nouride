@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { eventJson, parseSse } from "../src/sse.ts";
+import { eventually } from "./wait.ts";
 
 function streamOf(...chunks: string[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
@@ -53,6 +54,49 @@ describe("parseSse", () => {
   test("emits a trailing event with no terminating blank line", async () => {
     const events = await collect(streamOf("data: last\n"));
     expect(events).toEqual([{ data: "last" }]);
+  });
+
+  test("wherever the pieces are cut, the events are the same", async () => {
+    const text = ": hello\r\n\r\nevent: a\r\ndata: one\r\n\r\ndata: two\ndata: three\n\n\nid: 7\ndata: four\r\n\ndata: five\n\r\ndata: six\rseven\n\ndata: last\r\n";
+    const whole = [{ event: "a", data: "one" }, { data: "two\nthree" }, { id: "7", data: "four" }, { data: "five" }, { data: "six\rseven" }, { data: "last" }];
+    for (let size = text.length; size > 0; size -= 1) {
+      expect(await collect(streamOf(...(text.match(new RegExp(`[^]{1,${size}}`, "g")) ?? [])))).toEqual(whole);
+    }
+  });
+
+  test("an event is handed on with its blank line, before anything else comes", async () => {
+    const text = "data: 1\r\n\r\n";
+    for (let cut = 0; cut < text.length; cut += 1) {
+      const open = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const piece of [text.slice(0, cut), text.slice(cut)]) controller.enqueue(new TextEncoder().encode(piece));
+        },
+      });
+      const events = parseSse(open);
+      expect((await events.next()).value).toEqual({ data: "1" });
+      await events.return?.();
+    }
+  });
+
+  test("a long event is put together once, and one after it is counted anew", async () => {
+    const began = performance.now();
+    const long = `data: ${"a".repeat(50_000_000)}\n\n`;
+    const pieces = Array.from({ length: Math.ceil(long.length / 65_536) }, (_, i) => long.slice(i * 65_536, (i + 1) * 65_536));
+    expect((await collect(streamOf(...pieces, ...pieces, ...pieces, "data: next\n\n"))).map((event) => event.data.length)).toEqual([50_000_000, 50_000_000, 50_000_000, 4]);
+    // Every piece of one was searched from its start again: most of a minute.
+    expect(performance.now() - began).toBeLessThan(5_000);
+  });
+
+  test("one that goes on past what a message may have is given up on, and the stream let go of", async () => {
+    const seen = { read: 0, cancelled: false };
+    const piece = new Uint8Array(1024 * 1024).fill(97);
+    const stream = new ReadableStream<Uint8Array>({
+      pull: (controller) => ((seen.read += 1) > 200 ? controller.close() : controller.enqueue(piece)),
+      cancel: () => void (seen.cancelled = true),
+    });
+    expect(collect(stream)).rejects.toThrow("the stream sent an event longer than 128.0MB");
+    await eventually(() => seen.cancelled);
+    expect(seen.read).toBeLessThan(140);
   });
 });
 

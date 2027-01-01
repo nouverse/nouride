@@ -17,10 +17,11 @@
  */
 
 import { clip, helperModel, modelGuardOf, type AgentTiers, type ApprovalLevel, type InstallTiers, type LLMProvider, oneLine, type TokenUsage, tiersOf } from "@nouride/shared";
+import { withMoreRoom } from "@/modules/llm/more-room.ts";
 
 /** How long the look may take before a person is asked instead. A turn waits for it. */
 const TIMEOUT_MS = 30_000;
-/** "OK", or "HOLD" and one reason. */
+/** "OK", or "HOLD" and one reason; a model that thinks first and ran out of it is asked again with more. */
 const MAX_TOKENS = 200;
 
 /**
@@ -63,7 +64,7 @@ export function secondLookVerdict(text: string, input: { goal: string; action: s
 export function createSecondLook(o: { provider: LLMProvider; model: string; onUsage?: (usage: TokenUsage, model: string) => void }) {
   return async (input: { goal: string; action: string }): Promise<string | null> => {
     try {
-      const response = await o.provider.chat({
+      const response = await withMoreRoom(o.provider).chat({
         model: o.model,
         system: SECOND_LOOK_BRIEF,
         messages: [{ role: "user", content: `The work: ${clip(input.goal, 2000)}\nThe action: ${clip(input.action, 1000)}` }],

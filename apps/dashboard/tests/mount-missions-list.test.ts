@@ -162,6 +162,31 @@ describe("the board", () => {
     });
   });
 
+  test("a check it wants replaced is answered on the card with the page's two words, over both commands", async () => {
+    const check = { old: "curl -sf https://shop.test/pro", new: "curl -sf https://shop.test/shop" };
+    const wants = one("msn_c", "The shop", { ...ASKS, id: "msn_c", answers: [{ question: "The old one tests the wrong page.", options: ["Agree", "Refuse"], at: NOW - 60_000, check }] });
+    answer({ "/missions": ok({ missions: [wants] }) });
+    const posts = recordPosts({ "/missions/msn_c/answer": ok({ mission: wants }) });
+    const seen = { text: "", buttons: [] as string[], typed: true };
+    try {
+      await renderPage("/missions", async (host) => {
+        await eventually(() => shown(host), 3_000, "the card");
+        press(card(host, "msn_c"), "Answer");
+        await eventually(() => card(host, "msn_c").querySelector("[data-two-checks]") !== null, 2_000, "the two checks");
+        seen.text = card(host, "msn_c").textContent ?? "";
+        seen.buttons = buttons(card(host, "msn_c"));
+        seen.typed = card(host, "msn_c").querySelector("textarea") !== null;
+        press(card(host, "msn_c"), "Agree");
+        await eventually(() => posts.posts.length === 1, 2_000, "sent");
+      });
+    } finally {
+      posts.restore();
+    }
+    expect(seen.text).toContain(`old${check.old}new${check.new}`);
+    expect([seen.buttons, seen.typed]).toEqual([["Refuse", "Agree", "Cancel"], false]);
+    expect(posts.posts).toEqual([{ path: "/missions/msn_c/answer", body: { text: "Agree", question: NOW - 60_000 } }]);
+  });
+
   test("Start on a draft starts it from the card, and Answer sends what was typed; Drop is not on the card", async () => {
     answer({ "/missions": ok({ missions: BOARD }) });
     const posted = recordPosts({ "/missions/msn_d/accept": ok({ mission: DRAFT }), "/missions/msn_q/answer": ok({ mission: ASKS }) });
@@ -184,7 +209,7 @@ describe("the board", () => {
     expect(seen.draft).not.toContain("Drop");
     expect(posted.posts.map((post) => [post.path, post.body])).toEqual([
       ["/missions/msn_d/accept", {}],
-      ["/missions/msn_q/answer", { text: "Keep it" }],
+      ["/missions/msn_q/answer", { text: "Keep it", question: ASKS.answers[0]!.at }],
     ]);
   });
 });

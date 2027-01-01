@@ -6,6 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { ToolContext } from "@nouride/shared";
+import { directChat } from "@/modules/gateways/app.ts";
 import type { JobRecord } from "@/modules/jobs/jobs.store.ts";
 import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
@@ -21,10 +22,10 @@ function job(id: string, agentId: string, extra: Partial<JobRecord> = {}): JobRe
   };
 }
 
-function approvalRow(h: Awaited<ReturnType<typeof missionsHarness>>, id: string, agentId: string, status: string, extra: { decision?: string; resolvedBy?: string } = {}) {
+function approvalRow(h: Awaited<ReturnType<typeof missionsHarness>>, id: string, agentId: string, status: string, extra: { decision?: string; resolvedBy?: string; at?: { gateway: string; chatId: string }; resolvedAt?: number } = {}) {
   h.db
     .prepare("INSERT INTO approvals (id, agent_id, chat_id, gateway, tool, params, status, requested_at, resolved_at, resolved_by, decision, timeout_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(id, agentId, "8142", "telegram:nova", "exec", JSON.stringify({ command: `echo ${id}` }), status, 1_000_000, status === "pending" ? null : 1_000_500, extra.resolvedBy ?? null, extra.decision ?? null, 60_000);
+    .run(id, agentId, extra.at?.chatId ?? "8142", extra.at?.gateway ?? "telegram:nova", "exec", JSON.stringify({ command: `echo ${id}` }), status, 1_000_000, status === "pending" ? null : (extra.resolvedAt ?? 1_000_500), extra.resolvedBy ?? null, extra.decision ?? null, 60_000);
 }
 
 const SESSION: SessionStatus = { agent: "Nova", model: "small-1", provider: "nougate", gateway: "telegram:nova", chatId: "8142", turns: 4, contextTokens: 21_000, toolNames: ["read", "work"] };
@@ -165,7 +166,7 @@ describe("mission: an agent's own", () => {
     expect(h.store.get(theirs.id)!.status).toBe("running");
     expect((await act("nova", { action: "stop", id: own.id })).isError).toBe(false);
     expect(h.store.get(own.id)!.status).toBe("stopped");
-    expect(h.store.get(own.id)!.reason).toBe("stopped by agent nova");
+    expect(h.store.get(own.id)!.reason).toBe("stopped by Nova");
   });
 });
 
@@ -303,6 +304,21 @@ describe("work: approvals", () => {
     expect(listed).not.toContain("apr_other");
     expect((await call("nova", { action: "approval", id: "apr_yes" })).content).toContain('Parameters: {"command":"echo apr_yes"}');
     expect((await call("nova", { action: "approval", id: "apr_other" })).isError).toBe(true);
+  });
+
+  test("not what a connected app asked to do by itself as the agent: it raised none of it", async () => {
+    const { h, call } = await setup();
+    const at = { gateway: "web:app", chatId: directChat("0123456789ab", "web:usr_mira") };
+    approvalRow(h, "apr_own", "nova", "approved", { decision: "allow-once" });
+    // More of the app's than the list holds, each answered after the agent's own.
+    for (let n = 0; n < 30; n += 1) approvalRow(h, `apr_app_${n}`, "nova", n === 0 ? "pending" : "approved", { at, resolvedAt: 1_000_600 + n });
+    const listed = (await call("nova", { action: "approvals" })).content;
+    expect(listed).toStartWith("Pending: none.\nAnswered:\napr_own");
+    expect(listed).not.toContain("apr_app");
+    expect(await call("nova", { action: "approval", id: "apr_app_0" })).toEqual({ content: "No approval apr_app_0 of yours.", isError: true });
+    // What it asked while it worked for an app is its own.
+    approvalRow(h, "apr_for_app", "nova", "pending", { at: { gateway: "web:app", chatId: "mcp-0123456789ab-00112233aabb" } });
+    expect((await call("nova", { action: "approvals" })).content).toContain("apr_for_app");
   });
 
   test("the gate's settled list: newest answered first, narrowed to one agent when asked", async () => {

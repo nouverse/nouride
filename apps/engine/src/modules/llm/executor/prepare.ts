@@ -322,6 +322,7 @@ export async function prepareTurn(
     ...(req.senderName ? { senderName: req.senderName } : {}),
     ...(req.senderVerified ? { senderVerified: true } : {}),
     ...(req.person ? { person: req.person } : {}),
+    ...(req.app ? { app: req.app } : {}),
     ...(recall ? { recall } : {}),
     ...(req.peopleConfigured ? { peopleConfigured: true } : {}),
     ...(req.gatewayId && req.senderId

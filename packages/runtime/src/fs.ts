@@ -7,18 +7,15 @@ import {
   accessSync,
   chmodSync,
   closeSync,
-  constants as fsConstants,
+  constants,
   copyFileSync,
-  fstatSync,
   fsyncSync,
   linkSync,
   lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
-  readFileSync,
   readlinkSync,
-  readSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -28,9 +25,11 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { open } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { escapes } from "./path.ts";
-import { createHash, randomUUID } from "node:crypto";
+import { readableWhole, WHOLE } from "./read-at-once.ts";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 
 export interface FileStat {
@@ -45,43 +44,36 @@ export async function readTextFile(path: string): Promise<string> {
   return await Bun.file(path).text();
 }
 
-/** `null` rather than a throw — a missing optional persona file is not an error. */
-export async function readTextFileIfExists(path: string): Promise<string | null> {
-  const file = Bun.file(path);
-  return (await file.exists()) ? await file.text() : null;
+/**
+ * `null` rather than a throw — a missing optional persona file is not an error. Nor is a folder of its name, or a device.
+ * A pipe is refused: it was waited for until somebody wrote in it, and at a start that kept the whole daemon from it.
+ * What it is is asked of what was opened, without waiting, so that nothing put in its place in between is read for it.
+ */
+export async function readTextFileIfExists(path: string, most = WHOLE): Promise<string | null> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch((err: unknown) => {
+    // A socket cannot be opened, and is no file either. One that is there and may not be read is said.
+    if (!isPlainFile(path)) return null;
+    throw err;
+  });
+  if (!file) return null;
+  try {
+    const is = await file.stat();
+    if (!is.isFile() && !is.isFIFO()) return null;
+    readableWhole(path, is, most);
+    // One that says it is empty is taken at its word: the system's own (`/proc/self/environ`) say so and are not.
+    if (is.size === 0) return "";
+    // As `Bun.file` has a text: without the mark some editors put before it.
+    return await new Blob([await file.readFile()]).text();
+  } finally {
+    await file.close();
+  }
 }
 
-/**
- * A text file read only where it is a regular file of at most `maxBytes` — never through a link, never a device or a
- * pipe — or null where there is none. For a file in a folder another user writes, read with the daemon's rights: one
- * read through a link there read whatever the link named, the daemon's own files too, and a link to an endless device
- * read without end (0.8.1). Opened without following a link and checked on what was opened, so nothing can be swapped
- * in between.
- */
-export function readPlainTextFile(path: string, maxBytes: number): string | null {
-  let fd: number;
+function isPlainFile(path: string): boolean {
   try {
-    fd = openSync(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK);
-  } catch (err) {
-    const code = (err as { code?: string }).code;
-    if (code === "ENOENT") return null;
-    if (code === "ELOOP") throw new Error(`${path} is a link, not a file of its own, so it is not read`);
-    throw err;
-  }
-  try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile()) throw new Error(`${path} is not a plain file, so it is not read`);
-    if (stat.size > maxBytes) throw new Error(`${path} is ${stat.size} bytes, more than the ${maxBytes} it may be`);
-    const bytes = Buffer.alloc(stat.size);
-    let read = 0;
-    while (read < bytes.length) {
-      const got = readSync(fd, bytes, read, bytes.length - read, read);
-      if (got === 0) break;
-      read += got;
-    }
-    return bytes.subarray(0, read).toString("utf8");
-  } finally {
-    closeSync(fd);
+    return statSync(path).isFile();
+  } catch {
+    return false;
   }
 }
 
@@ -180,8 +172,14 @@ function syncFolder(dir: string): void {
  * nothing a later write could open again.
  */
 function tempPathFor(path: string): string {
-  return `${path}.${process.pid}.${randomUUID().slice(0, 12)}.tmp`;
+  return join(dirname(path), `${nameHead(basename(path))}.${process.pid}.${randomUUID().slice(0, 12)}.tmp`);
 }
+
+/**
+ * The start of a file's name, for a temp name beside it: with what is added, a name near the 255 bytes a filesystem
+ * holds (80 characters of three bytes each) was too long to be written at all.
+ */
+export const nameHead = (name: string): string => Buffer.from(name).subarray(0, 200).toString();
 
 /**
  * Atomic write for bytes — inbound attachments, and the encrypted secret store (with `mode`).
@@ -306,17 +304,6 @@ export function ensureDir(path: string, mode?: number): void {
 }
 
 /**
- * Read a file as text, synchronously.
- *
- * The async form is the default everywhere else. This exists for the places already holding a synchronous
- * decision — building an approval summary inside the tool gate, where returning a promise would mean
- * making the gate async for a cosmetic field.
- */
-export function readTextFileSync(path: string): string {
-  return readFileSync(path, "utf-8");
-}
-
-/**
  * Copy one file whole — through a temp name, so a copy cut short is never left under its own — keeping the
  * modification time the source had *before* the copy began.
  *
@@ -326,6 +313,8 @@ export function readTextFileSync(path: string): string {
  */
 export function copyFileAtomic(from: string, to: string): void {
   const before = statSync(from);
+  // Opening a pipe waits for somebody to write to it, and the whole process with it.
+  if (!before.isFile()) throw new Error(`${from} is not a plain file, so it is not copied`);
   ensureDir(dirname(to));
   const tmp = tempPathFor(to);
   try {
@@ -382,6 +371,16 @@ export function statFile(path: string): FileStat | null {
     return { size: s.size, mtimeMs: s.mtimeMs, isDirectory: s.isDirectory(), mode: s.mode & 0o7777 };
   } catch {
     return null;
+  }
+}
+
+/** Whether this process may not look at a path: `statFile` says null of it as of one that is not there, and it may be there. */
+export function isClosed(path: string): boolean {
+  try {
+    statSync(path, { throwIfNoEntry: false });
+    return false;
+  } catch (err) {
+    return ["EACCES", "EPERM"].includes(errnoOf(err) ?? "");
   }
 }
 
@@ -478,12 +477,24 @@ export function linkAt(path: string): string | null | undefined {
   }
 }
 
+/** Whether anything stands at `path`, a link that leads nowhere included: what a move takes along, or meets there. */
+export const standsAt = (path: string): boolean => linkAt(path) !== undefined;
+
 /** Each name in a folder: none where there is no such folder, null where there is one that may not be read. */
 export function namesIn(folder: string): string[] | null {
   try {
     return readdirSync(folder);
   } catch (error) {
     return ["EACCES", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "") ? null : [];
+  }
+}
+
+/** Each name in a folder that is a link: none where it may not be read. */
+export function linksIn(folder: string): string[] {
+  try {
+    return readdirSync(folder, { withFileTypes: true }).filter((one) => one.isSymbolicLink()).map((one) => one.name);
+  } catch {
+    return [];
   }
 }
 
@@ -601,8 +612,8 @@ function safeRealpath(target: string): string {
   try {
     return realpathSync(target);
   } catch {
-    // Walk up to the nearest existing ancestor.
-    let dir = dirname(target);
+    // Walk up from the nearest existing ancestor.
+    let dir = nearestThere(dirname(target));
     while (dir !== dirname(dir)) {
       try {
         return join(realpathSync(dir), relative(dir, target));
@@ -616,62 +627,22 @@ function safeRealpath(target: string): string {
 }
 
 /**
- * sha256 of a file's contents, or `null` when it cannot be read.
- *
- * Used to bind a durable exec grant to the *contents* of a script it will run: `bash deploy.sh`
- * approved once must not stay approved after `deploy.sh` is rewritten, or "allow always" becomes
- * a permanent grant for arbitrary code.
- *
- * `null` rather than a throw for an unreadable file, and the caller treats that as "no digest" —
- * which produces a *different* grant key than any digest would, so an unreadable file fails
- * toward asking again rather than toward matching an existing grant.
+ * The nearest folder that is there: `path`, or one over it. Looked for by halves, since below a folder that is not there
+ * nothing is: a path of ten thousand folders had every one of them asked for, each with the whole path before it.
+ * `there` says what is, where that is not the disk's to say.
  */
-export function sha256File(path: string): string | null {
-  try {
-    return createHash("sha256").update(readFileSync(path)).digest("hex");
-  } catch {
-    return null;
+export function nearestThere(path: string, there: (path: string) => boolean = fileExistsSync): string {
+  if (there(path)) return path;
+  /** Where each folder over it ends. */
+  const ends = [...path.matchAll(/\//g)].map((slash) => slash.index).slice(1);
+  let found = 0;
+  let missing = ends.length;
+  while (found < missing) {
+    const middle = (found + missing) >> 1;
+    if (there(path.slice(0, ends[middle]))) found = middle + 1;
+    else missing = middle;
   }
-}
-
-/**
- * Files matching a glob, relative to `cwd`.
- *
- * `Bun.Glob` rather than a hand-rolled walk: it is the runtime's own matcher, so the pattern syntax an
- * agent writes is the one it read about, and this file is where a Bun API belongs (TD-001).
- *
- * `limit` is a hard stop, not a suggestion. A pattern like `**\/*` in a home directory returns
- * hundreds of thousands of paths, and the caller is putting the result into a prompt — an unbounded
- * result would blow the context window before anyone noticed the pattern was too broad.
- */
-export async function globFiles(
-  pattern: string,
-  cwd: string,
-  limit: number,
-): Promise<{ paths: string[]; truncated: boolean }> {
-  const glob = new Bun.Glob(pattern);
-  const paths: string[] = [];
-  let truncated = false;
-
-  try {
-    for await (const match of glob.scan({ cwd, onlyFiles: true, followSymlinks: false, dot: false })) {
-      if (paths.length >= limit) {
-        truncated = true;
-        break;
-      }
-      paths.push(match);
-    }
-  } catch {
-    // A directory that is not there has no matches — that is the answer, not a failure.
-    //
-    // Found live: the per-conversation attachment root is a workspace root from the first turn, but
-    // nothing creates the directory until a file is actually stored. `Bun.Glob.scan` threw ENOENT on
-    // it, both search tools died, and the agent told the user to run `grep` themselves. Also covers a
-    // root deleted while a turn is running.
-    return { paths, truncated };
-  }
-
-  return { paths, truncated };
+  return found === 0 ? "/" : path.slice(0, ends[found - 1]);
 }
 
 /**
@@ -713,11 +684,6 @@ export function fileExistsSync(path: string): boolean {
  */
 export function writeBytesSync(path: string, bytes: Uint8Array, mode?: number): void {
   writeFileSync(path, bytes, mode !== undefined ? { mode } : undefined);
-}
-
-/** Read a whole file as bytes, synchronously. */
-export function readBytesSync(path: string): Uint8Array {
-  return new Uint8Array(readFileSync(path));
 }
 
 /** The system temp directory. */

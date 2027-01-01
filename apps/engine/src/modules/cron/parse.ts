@@ -6,6 +6,7 @@
  */
 
 import type { JobTrigger } from "@nouride/shared";
+import { isRealTime } from "@/commons/clock.ts";
 import { assertTimezone, nextCronOccurrence, parseCronExpr } from "@/modules/cron/expr.ts";
 import { CronValidationError } from "@/modules/cron/validate.ts";
 
@@ -28,7 +29,7 @@ export function parseDuration(text: string): number | null {
   const trimmed = text.trim().toLowerCase();
   if (!trimmed) return null;
 
-  const matches = [...trimmed.matchAll(/(\d+)\s*([smhdw])/g)];
+  const matches = [...trimmed.matchAll(/(?<!\d)(\d+)\s*([smhdw])/g)];
   if (matches.length === 0) return null;
 
   // The whole string has to be consumed by unit-suffixed numbers. Without this, `2 hours ago`
@@ -115,7 +116,7 @@ function parseInstant(text: string, now: number, tz: string): number {
   // Offset or `Z` present: the string already says which instant it means.
   if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(trimmed)) {
     const parsed = Date.parse(trimmed);
-    if (Number.isNaN(parsed)) throw new CronValidationError(`\`${text}\` is not a timestamp.`, "schedule");
+    if (Number.isNaN(parsed) || !isRealTime(trimmed)) throw new CronValidationError(`\`${text}\` is not a timestamp.`, "schedule");
     return parsed;
   }
 
@@ -137,6 +138,7 @@ function parseInstant(text: string, now: number, tz: string): number {
   );
   const asIfUtcCron = parseCronExpr(`${Number(mi)} ${Number(h)} ${Number(d)} ${Number(mo)} *`);
   try {
+    if (!isRealTime(trimmed)) throw new Error("no such day");
     // Search from a minute before the naive reading in the target zone; offsets are within ±14h, so
     // starting a day and a half early covers every zone without scanning a year.
     return nextCronOccurrence(asIfUtcCron, naive - 36 * 3_600_000, tz);

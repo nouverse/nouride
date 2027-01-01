@@ -24,6 +24,7 @@ import { Markdown } from "./Markdown";
 import { overPage } from "./OverPage";
 import { SegmentedTabs } from "./SegmentedTabs";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
+import { composing } from "@/commons/lib/enter-sends";
 
 export function NotesModal({
   title,
@@ -69,7 +70,9 @@ export function NotesModal({
   const dirty = draft !== null && draft !== opened;
 
   useEffect(() => {
-    if (content === undefined || dirty) return;
+    // While a save is under way a draft is not yet settled: typed back to the old text, it still differs from what is
+    // being written.
+    if (content === undefined || dirty || (saving && draft !== null)) return;
     // Nothing written yet opens on Edit: there is nothing to preview, and the point is to write.
     if (opened === null && editable && !content.trim()) setMode("edit");
     setOpened(content);
@@ -84,7 +87,8 @@ export function NotesModal({
     try {
       const stored = await onSave(text, opened);
       setOpened(typeof stored === "string" ? stored : text);
-      setDraft(null);
+      // Only what was sent is saved: words typed while it was under way stay, unsaved, on top of it.
+      setDraft((now) => (now === text ? null : now));
       toast.success("Saved");
     } catch (err) {
       setFailure(err);
@@ -93,20 +97,20 @@ export function NotesModal({
     }
   };
 
-  const reload = () => {
+  /** Drop what was typed for the saved text as it is now: a change that arrived meanwhile was not taken in. */
+  const discard = () => {
     setDraft(null);
     setFailure(null);
     if (content !== undefined) setOpened(content);
-    onReload?.();
   };
 
   const close = async () => {
     if (asking.current) return;
     if (dirty) {
       asking.current = true;
-      const discard = await confirm.ask({ title: "Discard your changes?", body: "What you typed has not been saved.", confirmLabel: "Discard" });
+      const sure = await confirm.ask({ title: "Discard your changes?", body: "What you typed has not been saved.", confirmLabel: "Discard" });
       asking.current = false;
-      if (!discard) return;
+      if (!sure) return;
     }
     onClose();
   };
@@ -119,7 +123,7 @@ export function NotesModal({
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         void keys.current.save();
-      } else if (event.key === "Escape" && !asking.current) {
+      } else if (event.key === "Escape" && !asking.current && !composing({ keyCode: event.keyCode, nativeEvent: event })) {
         // Taken, or the browser treats this same key press as a close request for the "discard?"
         // question it is about to open, and answers it before anyone has read it.
         event.preventDefault();
@@ -180,7 +184,7 @@ export function NotesModal({
           <div className="space-y-2">
             <ErrorNote error={failure} />
             {onReload ? (
-              <button type="button" className="btn btn-ghost btn-xs rounded-lg" onClick={reload}>
+              <button type="button" className="btn btn-ghost btn-xs rounded-lg" onClick={() => (discard(), onReload())}>
                 Reload the saved text (drops what you typed)
               </button>
             ) : null}
@@ -192,7 +196,7 @@ export function NotesModal({
             <span className="text-base-content/65 text-xs">{dirty ? "Unsaved changes" : "Markdown"}</span>
             <div className="grow" />
             {dirty ? (
-              <button type="button" className="btn btn-ghost btn-sm rounded-xl" disabled={saving} onClick={() => setDraft(null)}>
+              <button type="button" className="btn btn-ghost btn-sm rounded-xl" disabled={saving} onClick={discard}>
                 Discard
               </button>
             ) : null}

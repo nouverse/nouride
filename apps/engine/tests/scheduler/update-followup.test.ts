@@ -13,13 +13,19 @@
  */
 
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { join } from "node:path";
+import { removePath } from "@nouride/runtime";
 import { addLogSink, type LogEntry } from "@nouride/shared";
-import type { JobSnapshot } from "@/modules/jobs/jobs.store.ts";
-import { eventually } from "../helpers.ts";
+import { openAndMigrate } from "@/db/index.ts";
+import { JobStore, type JobSnapshot } from "@/modules/jobs/jobs.store.ts";
+import { eventually, tempDir } from "../helpers.ts";
 import { sleep } from "../wait.ts";
 
 /** How long the fake swap takes. Long enough that "before" and "after" are not the same ms. */
 const SWAP_MS = 20;
+
+/** What the next fake swap throws; null swaps. */
+let swapFails: string | null = null;
 
 /** Called as the fake swap starts — what a test needs to know about the moment nothing has been touched yet. */
 let onSwap: (() => void) | null = null;
@@ -51,6 +57,7 @@ mock.module("@/modules/update/index.ts", () => ({
     if (!faking) return await original.applyUpdate(...args);
     onSwap?.();
     await sleep(SWAP_MS);
+    if (swapFails) throw new Error(swapFails);
     return {
       report: { replaced: ["nouride"], backupDir: "/srv/nouride/.nouride-previous", bytes: 1, sha256: "ab" },
       plan: { can: true as const, from: "0.3.1", to: "v0.3.2", artifact: "a", tarballUrl: "u", checksumUrl: "c", checksumFile: "f" },
@@ -177,6 +184,25 @@ describe("the follow-up is created before the swap and armed after it", () => {
     expect(rearmed[0]!.message).toContain("no human behind it");
   });
 
+  test("an install that throws takes its turn away again: no restart comes, and the caller has the error", async () => {
+    const { created, port } = fakeCron();
+    const deleted: string[] = [];
+    const restarts: string[] = [];
+    const cron = { ...(port as object), delete: (id: string) => void deleted.push(id) } as never;
+    swapFails = "the download did not finish: answered 404";
+    try {
+      await expect(
+        runSelfUpdate(
+          { dataDir: "/tmp/x", cron, requestRestart: (reason) => restarts.push(reason), pacing: PACING },
+          { message: "m", delaySeconds: 30, agentId: "a", gatewayId: "g", chatId: "c" },
+        ),
+      ).rejects.toThrow("answered 404");
+    } finally {
+      swapFails = null;
+    }
+    expect({ created: created.length, deleted, restarts }).toEqual({ created: 1, deleted: ["cron_test"], restarts: [] });
+  });
+
   test("a watched update schedules nothing at all", async () => {
     // The dashboard's path: the operator pressing the button is the one watching.
     const { created, rearmed, port } = fakeCron();
@@ -221,6 +247,18 @@ describe("the restart waits for the daemon to go idle", () => {
     left = [];
     expect(busyWith(pipeline, undefined)()).toBe(false);
     expect(workingJobs(undefined, pipeline)()).toEqual([]);
+  });
+
+  test("a job that started before a hundred newer ones is still waited for", async () => {
+    const dir = tempDir("update-old-job");
+    const db = await openAndMigrate(join(dir, "test.db"));
+    const insert = db.prepare("INSERT INTO jobs (id, agent_id, gateway_id, chat_id, command, cwd, status, log_path, started_at) VALUES (?, 'nouva', 'g', 'c', 'make', '/', ?, '/x', ?)");
+    insert.run("job_long", "running", 1);
+    for (let i = 0; i < 100; i++) insert.run(`job_${i}`, "succeeded", i + 2);
+    const jobs = new JobStore({ db, logDir: join(dir, "logs"), maxConcurrentPerAgent: 4 });
+    expect(workingJobs(jobs)().map((job) => job.id)).toEqual(["job_long"]);
+    db.close();
+    removePath(dir);
   });
 
   test("but not for a service: it serves until stopped, so waiting for it could only end at the timeout", () => {
@@ -292,11 +330,44 @@ describe("the restart waits for the daemon to go idle", () => {
       { message: "m", delaySeconds: 30, agentId: "a", gatewayId: "g", chatId: "c" },
     );
     await eventually(() => turn.looks() >= 3, 4_000, "three looks at a busy daemon");
-    expect(rearmed).toHaveLength(0);
+    // Only moved further out so far: an arming carries the turn's words.
+    const armed = () => rearmed.filter((change) => change.message);
+    expect(armed()).toHaveLength(0);
     busy = false;
     await restarted(restarts);
     expect(restarts).toHaveLength(1);
+    expect(armed()).toHaveLength(1);
+  });
+});
+
+describe("a follow-up parked for a restart that waits", () => {
+  test("is moved on each time half its time has passed, not at every look", async () => {
+    const { rearmed, port } = fakeCron();
+    const restarts: string[] = [];
+    let clock = 0;
+    let busy = true;
+    const turn = counted(() => busy);
+    const looked = (more: number) => {
+      const target = turn.looks() + more;
+      return eventually(() => turn.looks() >= target, 4_000, `${more} more looks`);
+    };
+    const started = Date.now();
+    await runSelfUpdate(
+      // Jobs keep it waiting past the limit a turn has; `busy` is what counts the looks.
+      { dataDir: "/tmp/x", cron: port, requestRestart: (reason) => restarts.push(reason), busy: turn.busy, pacing: { ...PACING, now: () => clock } },
+      { message: "m", delaySeconds: 30, agentId: "a", gatewayId: "g", chatId: "c" },
+    );
+    await looked(3);
     expect(rearmed).toHaveLength(1);
+    clock = 449_000;
+    await looked(3);
+    expect(rearmed).toHaveLength(1);
+    clock = 450_000;
+    await looked(3);
+    expect(rearmed).toHaveLength(2);
+    expect(rearmed[1]!.at - started).toBeGreaterThanOrEqual(900_000);
+    busy = false;
+    await restarted(restarts);
   });
 });
 

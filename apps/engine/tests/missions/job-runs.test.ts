@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { Job } from "@nouride/shared";
-import { busyLine, startJobRun } from "@/modules/missions/job-runs.ts";
+import { busyLine, jobMissionEnd, startJobRun } from "@/modules/missions/job-runs.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
 import { missionPage } from "@/modules/missions/page.ts";
 import { missionsHarness } from "./harness.ts";
@@ -154,6 +154,21 @@ describe("a job's run", () => {
     expect(h.missions.shapeFor("nova", envelope)?.unattended?.allowed).toEqual(["chat:telegram:nova:555"]);
   });
 
+  test("ended before its work was done, the run that waits for it is told by whom, once: stopped, or dropped where nothing of it had run", async () => {
+    const ended = async (proposed: boolean) => {
+      const h = await missionsHarness();
+      const mission = await h.start("Sum up the mail", { proposed });
+      h.missions.stop(mission.id, "Sam");
+      return jobMissionEnd(h.store, mission.id);
+    };
+    expect(await ended(false)).toEqual({ failed: "the mission was stopped by Sam" });
+    expect(await ended(true)).toEqual({ failed: "the mission was dropped by Sam" });
+    const h = await missionsHarness();
+    const mission = await h.start("Sum up the mail");
+    h.missions.end(mission, "failed", "the mailbox does not open");
+    expect(jobMissionEnd(h.store, mission.id)).toEqual({ failed: "the mission failed: the mailbox does not open" });
+  });
+
   test("a job that does not run a mission is refused, and nothing starts", async () => {
     const { h, run } = await runOf({ ...JOB, payload: { kind: "systemEvent", text: "hi" } });
     expect(run).toEqual({ refused: "job cron_weekly does not run a mission" });
@@ -182,7 +197,7 @@ describe("a job's run that drafts", () => {
     expect(run.said).toBe(`Drafted the mission "customer mail" (${mission.id.slice(0, 10)}). It waits in the Backlog and runs once it is started.`);
     // Its notice is a draft's: what it will do, how it is judged done, and the two buttons.
     const notice = h.told.at(-1)!;
-    expect(notice.text).toStartWith(`📝 Draft ${mission.id.slice(0, 10)} · nova: customer mail`);
+    expect(notice.text).toStartWith(`📝 Draft ${mission.id.slice(0, 10)} · Nova: customer mail`);
     expect(notice.text).toContain("1 check · signed off by: its checks");
     expect(notice.buttons?.map((one) => one.label)).toEqual(["Start it", "Drop it"]);
   });
@@ -250,6 +265,6 @@ describe("a job's run that drafts", () => {
     const run = begin(h);
     if (!("drafted" in run)) throw new Error(JSON.stringify(run));
     await run.announced;
-    expect(h.told.at(-1)?.text).toStartWith(`📝 Draft ${run.drafted.slice(0, 10)} · nova: customer mail`);
+    expect(h.told.at(-1)?.text).toStartWith(`📝 Draft ${run.drafted.slice(0, 10)} · Nova: customer mail`);
   });
 });

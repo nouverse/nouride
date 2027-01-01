@@ -7,7 +7,7 @@
  * eventually have two agents answer the same question, and users read that as a bug.
  */
 
-import { createLogger, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, isAppChat, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { escapeRegex } from "@/commons/text.ts";
 import type { AgentRegistry } from "@nouride/persona";
 
@@ -94,6 +94,13 @@ export interface RouterOptions {
   roomAnswerer?: string;
 }
 
+/**
+ * An `@name` typed in words. Not at the end of a word of Latin letters and digits (`me@`, `me+x@`, `left-pad-@`): that is
+ * part of an e-mail address or a package name, and read as a tag it handed the message to another agent. Other letters
+ * may stand before it, since scripts written without spaces tag that way, and so may a full stop or a list's dash.
+ */
+export const TYPED_TAG = /(?<![\p{Script=Latin}\p{N}_][%+-]?)@([\p{L}\p{N}_-]+)/gu;
+
 export function routeMessage(
   envelope: MessageEnvelope,
   registry: AgentRegistry,
@@ -103,6 +110,13 @@ export function routeMessage(
   // Whether it answers is decided after hooks, by the pipeline.
   const active = registry.enabled();
   if (active.length === 0) return { agent: null, reason: "no_agents" };
+
+  // An app's conversation is with the one agent it asked, among those its person let it ask, and no other's: not by a
+  // name in its words, and not by a fallback once that agent is gone or switched off.
+  if (isAppChat(envelope)) {
+    const asked = active.find((agent) => agent.config.id === envelope.mentions?.[0]);
+    return asked ? { agent: asked, reason: "mention" } : { agent: null, reason: "no_match" };
+  }
 
   // The platform's own answer first, because it is the only unambiguous one: it resolved a tag to
   // *this* connection's bot, and the agent that owns the connection is who was addressed.
@@ -237,8 +251,7 @@ function findMentioned(envelope: MessageEnvelope, active: LoadedAgent[]): Loaded
     if (agent) return agent;
   }
 
-  const atMention = /@([\p{L}\p{N}_-]+)/gu;
-  for (const match of text.matchAll(atMention)) {
+  for (const match of text.matchAll(TYPED_TAG)) {
     const name = match[1];
     if (!name) continue;
     const agent = active.find((candidate) => matchesName(name, candidate));
@@ -285,7 +298,7 @@ export function mentionedAgents(envelope: MessageEnvelope, active: LoadedAgent[]
     if (agent) found.set(agent.config.id, agent);
   }
 
-  for (const match of text.matchAll(/@([\p{L}\p{N}_-]+)/gu)) {
+  for (const match of text.matchAll(TYPED_TAG)) {
     const name = match[1];
     if (!name) continue;
     const agent = active.find((candidate) => matchesName(name, candidate));
@@ -310,10 +323,14 @@ function matchesName(candidate: string, agent: LoadedAgent): boolean {
  * message and eventually starts echoing the pattern back.
  */
 export function stripAddressPrefix(text: string, agent: LoadedAgent): string {
-  const names = [agent.config.id, agent.config.displayName].map(escapeRegex);
+  // The longer first: "Nero | Infra Agent: /new" lost its "Nero" to the id, and "| Infra Agent: /new" is no command.
+  const names = [agent.config.id, agent.config.displayName].sort((a, b) => b.length - a.length).map(escapeRegex);
   // The name ends where a letter, digit or `_` does not follow: "@NexaNourideBot" is a bot's handle, not "@Nexa" with
   // "NourideBot …" after it. Without it Nexa was handed "NourideBot Sam udah approve…" by Nouva's tag (2026-11-01).
-  const pattern = new RegExp(`^\\s*@?(${names.join("|")})(?![\\p{L}\\p{N}_])\\s*[:,]?\\s*`, "iu");
+  const name = `(?:${names.join("|")})(?![\\p{L}\\p{N}_]|['’]\\p{L})`;
+  // With no @ before it, and no colon, comma or command after it, the name is a word of the sentence: "Claude Code keeps
+  // crashing" reached an agent called Claude as "Code keeps crashing".
+  const pattern = new RegExp(`^\\s*(?:@${name}\\s*[:,]?|${name}\\s*(?:[:,]|(?=/\\p{L})))\\s*`, "iu");
   return text.replace(pattern, "").trimStart() || text.trim();
 }
 

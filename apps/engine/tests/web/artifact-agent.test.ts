@@ -22,13 +22,13 @@ let root: string;
 let nova: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "artifact-agent-"));
-  nova = join(root, "workspace/private/nova");
+  nova = join(root, "disk/workspace/private/nova");
   mkdirSync(join(nova, "artifacts/menu/scripts"), { recursive: true });
-  mkdirSync(join(root, "workspace/private/rex/artifacts/x"), { recursive: true });
+  mkdirSync(join(root, "disk/workspace/private/rex/artifacts/x"), { recursive: true });
   mkdirSync(join(root, "data"));
   writeFileSync(join(nova, "artifacts/menu/index.html"), PAGE);
   writeFileSync(join(nova, "artifacts/menu/scripts/count.py"), "print(2)\n");
-  writeFileSync(join(root, "workspace/private/rex/artifacts/x/index.html"), "<p>rex</p>");
+  writeFileSync(join(root, "disk/workspace/private/rex/artifacts/x/index.html"), "<p>rex</p>");
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -44,7 +44,7 @@ function app(publicUrl = "https://agents.example.com") {
     registry: { get: (id: string) => agents[id] },
     secrets: { knownValues: () => ({}) },
     audit: { record: () => {} },
-    ctx: { configSource: join(root, "config.toml"), config: { people: [], dashboard: { publicUrl }, daemon: { dataDir: join(root, "data") } } },
+    ctx: { configSource: join(root, "config.toml"), config: { people: [], dashboard: { publicUrl }, daemon: { dataDir: join(root, "data"), workspaceDir: join(root, "disk/workspace") } } },
   } as never);
   const post = async (body: unknown) => {
     const res = await control.request("/artifacts/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -75,12 +75,12 @@ describe("artifact link", () => {
 
   test("held to the agent's own folder: another agent's page, a way up, and a link out are refused", async () => {
     const { post } = app();
-    expect((await post({ agent: "nova", path: join(root, "workspace/private/rex/artifacts/x/index.html") })).status).toBe(403);
+    expect((await post({ agent: "nova", path: join(root, "disk/workspace/private/rex/artifacts/x/index.html") })).status).toBe(403);
     expect((await post({ agent: "nova", path: "../rex/artifacts/x/index.html" })).status).toBe(400);
-    symlinkSync(join(root, "workspace/private/rex/artifacts/x"), join(nova, "artifacts/rex"));
+    symlinkSync(join(root, "disk/workspace/private/rex/artifacts/x"), join(nova, "artifacts/rex"));
     const out = await post({ agent: "nova", path: "artifacts/rex/index.html" });
     expect(out.status).toBe(403);
-    expect(readFileSync(join(root, "workspace/private/rex/artifacts/x/index.html"), "utf8")).toBe("<p>rex</p>");
+    expect(readFileSync(join(root, "disk/workspace/private/rex/artifacts/x/index.html"), "utf8")).toBe("<p>rex</p>");
   });
 
   test("from a terminal, with no agent named: a whole path in an agent's folder names the agent; a relative one is refused", async () => {
@@ -98,6 +98,10 @@ describe("what a page is called, and whether it changed", () => {
     expect((await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.sha256).toBe(first.body.sha256);
     writeFileSync(join(nova, "artifacts/menu/index.html"), "<!doctype html><title>Pempek Cek Ayu</title><h1>Menu, pedas</h1>");
     expect((await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.sha256).not.toBe(first.body.sha256);
+    // A document's is its first heading, without what closes it.
+    writeFileSync(join(nova, "artifacts/menu/index.md"), "Intro.\n\n## **C#** for cooks ##\n\nWords.\n");
+    expect((await app().get({ agent: "nova", path: "artifacts/menu/index.md" }, "about")).body.title).toBe("C# for cooks");
+    rmSync(join(nova, "artifacts/menu/index.md"));
     // A page with no title of its own is named by its folder on the card.
     writeFileSync(join(nova, "artifacts/menu/index.html"), "<h1>Menu</h1>");
     expect((await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.title).toBeNull();
@@ -189,6 +193,19 @@ describe("the engine's check", () => {
     writeFileSync(join(nova, "artifacts/menu/lib/tool.exe"), "MZ");
     writeFileSync(join(nova, "artifacts/menu/pic.webp"), "RIFF");
     expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual(["lib/tool.exe is a kind of file a page is not given (its name says no type a page uses): it is not loaded."]);
+  });
+
+  test("a file whose name says a credential is kept in it is said: it is there, and its address answers it as not there", async () => {
+    const { get } = app();
+    const page = join(nova, "artifacts/menu/index.html");
+    writeFileSync(page, `${readFileSync(page, "utf8")}<link rel="stylesheet" href="lib/design-tokens.css"><script src="lib/api-keys.js"></script>`);
+    mkdirSync(join(nova, "artifacts/menu/lib"), { recursive: true });
+    writeFileSync(join(nova, "artifacts/menu/lib/design-tokens.css"), ":root{--ink:#111}");
+    writeFileSync(join(nova, "artifacts/menu/lib/api-keys.js"), "export {}");
+    // A design's colours are no such file: the page is given them, and nothing is said.
+    expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual([
+      "lib/api-keys.js is never given to a page: its name says a key, a password or a token is kept in it. Give the file another name, and load it by that.",
+    ]);
   });
 
   test("a computed figure's script looked for in the folder, as the agent: there, nothing said; gone, said", async () => {

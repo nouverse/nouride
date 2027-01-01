@@ -13,6 +13,7 @@
  */
 
 import { clip, createLogger } from "@nouride/shared";
+import { closeQuestion } from "./asking.ts";
 import { carryOn } from "./carry.ts";
 import { limitsNear, raisedLimits } from "./decide.ts";
 import type { MissionsDeps } from "./deps.ts";
@@ -43,6 +44,7 @@ export function openAgain(missions: Missions, deps: MissionsDeps, mission: Missi
   mission.again = { by: who.name, was, ...(was !== "stopped" && mission.reason ? { why: mission.reason } : {}) };
   // It has waited since its end, and does until its turn comes: its hours go on from where they stood.
   mission.waitingSince = mission.endedAt ?? now;
+  closeQuestion(mission);
   Object.assign(mission, { status: "queued", reason: null, endedAt: null, wordOwedAt: null, reviewed: false, after: null, resumes: 0, warnedAt: null, nudgedAt: null, progressAt: now, updatedAt: now });
   mission.limits = raisedLimits(mission, limitsNear(mission, now, missions.inForce(mission)), deps.settings(), now);
   note(mission);

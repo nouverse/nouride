@@ -14,10 +14,11 @@ import type { NotesPort } from "@/modules/notes/store.ts";
 import type { McpCatalog } from "@/modules/mcp-registry/index.ts";
 import type { McpLogins } from "@/modules/mcp-oauth/index.ts";
 import type { Licenses } from "@/modules/license/index.ts";
-import { packSecrets } from "@/boot/pack-secrets.ts";
+import { whatNamesASecret } from "@/boot/pack-secrets.ts";
 import { retireGateway } from "@/boot/retire-gateway.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { proHere } from "@/boot/license.ts";
+import { type AppDoor, mcpSurface } from "@/boot/mcp-surface.ts";
 import { scriptFacts } from "@/boot/proposals.ts";
 import { tryCommand } from "@/modules/cron/try-step.ts";
 import { TURN_GIVEN_TOOLS } from "@/modules/tools/registry.ts";
@@ -85,10 +86,13 @@ import { mountArtifactGuest } from "@/modules/web/artifact-guest.ts";
 import { startShares } from "@/modules/web/control/artifact-share-start.ts";
 import { HookTests } from "@/modules/web/hook-reach.ts";
 import type { ProposalCards } from "@/modules/cron/proposal-cards.ts";
+import { AppSignInStore } from "@/modules/mcp-server/sign-in.store.ts";
+import { AppSignIn } from "@/modules/mcp-server/sign-in.ts";
 import { mountMcp } from "@/modules/web/mcp/index.ts";
+import { mountSignIn } from "@/modules/web/mcp/sign-in.ts";
 import { mountAgentMcp } from "@/modules/web/mcp/agent.ts";
-import { createSurface } from "@/modules/mcp-server/surface.ts";
-import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
+import type { SessionKeyPort } from "@/modules/mcp-server/session-keys.store.ts";
+import type { McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import { VERSION } from "@/commons/version.ts";
 import type { WebServer } from "@/modules/web/server.ts";
 import { LLM_GATEWAY_PREFIX, mountLlmGateway } from "@/modules/web/llm-gateway.ts";
@@ -154,6 +158,12 @@ export async function startControlPlane(deps: {
   logStore: LogsPort;
   mcp: McpManager;
   reach: ApprovalReach;
+  /** One store for the tokens: `/mcp` reads it, the MCP server routes make and revoke them. */
+  mcpTokens: McpTokenPort;
+  /** The keys the hooks of those apps save sessions by: made by the routes, asked for at `/mcp`. */
+  sessionKeys: SessionKeyPort;
+  /** The way in for the apps those tokens are held by (`mcp-surface.ts`). */
+  apps: AppDoor;
   projectSkills: ProjectSkills;
   /** An agent's skill roots, for its Skills page and `nouride agent skill-root add|rm` (0.8.24). */
   skillRoots: SkillRoots;
@@ -264,12 +274,14 @@ export async function startControlPlane(deps: {
     supervisorInfo,
     reflection,
     builtinTools,
+    mcpTokens,
+    sessionKeys,
   } = deps;
   const source = configSource;
-  // One store for the tokens: `/mcp` reads it, the MCP server routes make and revoke them.
-  const mcpTokens = new McpTokenStore(deps.db);
   // The webhook tests in flight: sent from the Webhooks page through the public address, counted by the hook route.
   const hookTests = new HookTests();
+  // The apps that sign in by themselves: they ask on `/mcp`'s side, and an admin answers on the dashboard's.
+  const appSignIn = new AppSignIn({ store: new AppSignInStore(db), tokens: mcpTokens, audit });
 
   const controlToken = config.control.enabled
     ? await ensureControlToken(config.daemon.dataDir)
@@ -339,7 +351,7 @@ export async function startControlPlane(deps: {
     providers,
     gatewayStatus: () => ctx.gateways,
     // What names a secret besides this config, and what deleting one takes it out of: each pack's `exec_secrets`.
-    packs: () => packSecrets(registry, config),
+    ...whatNamesASecret(registry, config),
     retireGateway: (id) => retireGateway(ctx.gateways, id),
     forgetGateway: (id) => profiles?.forget(id),
     // A key someone removed from People left memory or a live MCP token under: not handed to somebody new unasked.
@@ -353,8 +365,9 @@ export async function startControlPlane(deps: {
       log.warn("could not give each account its person", { error: String(err) }),
     );
   }
+  mcpTokens.settleAccounts();
 
-  const shares = startShares({ db, dataDir: config.daemon.dataDir }, { agentThere: (agent) => registry.get(agent) !== undefined, timers: ctx.backgroundTimers, secrets, audit });
+  const shares = startShares({ db, dataDir: config.daemon.dataDir }, { agentsThere: () => registry.everyId(), timers: ctx.backgroundTimers, secrets, audit });
   deps.web?.serve(ctx, {
     mountArtifactGuest: (app) => mountArtifactGuest(app, { shares, publicUrl: () => ctx.config.dashboard.publicUrl, agentThere: (agent) => registry.get(agent) !== undefined }),
     ...(controlToken
@@ -420,6 +433,8 @@ export async function startControlPlane(deps: {
               events,
               streams,
               mcpTokens,
+              sessionKeys,
+              appSignIn,
               chatEvents,
               rooms,
               roomPins: new RoomPinStore(db),
@@ -453,16 +468,16 @@ export async function startControlPlane(deps: {
     mountMcp: (app) => {
       mountMcp(app, {
         config,
+        audit,
         tokens: mcpTokens,
+        sessionKeys,
+        streams,
         version: VERSION,
-        surface: createSurface({
-          memory: deps.memory,
-          tools: builtinTools,
-          agents: registry,
-        }),
+        surface: mcpSurface({ ...deps, memory: deps.memory, users, settings }),
       });
+      mountSignIn(app, { config, signIn: appSignIn });
       // An external agent's CLI, during its turn: the agent's own tools, not a client's (`web/mcp/agent.ts`).
-      if (deps.externalAgents) mountAgentMcp(app, { lent: deps.externalAgents.lent, version: VERSION });
+      if (deps.externalAgents) mountAgentMcp(app, { config, lent: deps.externalAgents.lent, version: VERSION });
     },
   });
   const server = deps.web?.server;

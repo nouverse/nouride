@@ -170,6 +170,9 @@ describe("the Models page's form", () => {
     expect((await app.request("/api/control/providers", { headers: { cookie } }, { clientAddress: "203.0.113.10" })).status).toBe(200);
     const res = await app.request("/api/control/providers/probe", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ kind: "openai", baseUrl, name: "gateway", headers: { [HEADER]: null } }) }, { clientAddress: "203.0.113.10" });
     expect(res.status).toBe(403);
+    // The setup wizard's own test asks an address too.
+    const wizards = await app.request("/api/control/setup/probe", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ kind: "openai", base_url: baseUrl, api_key: KEY }) }, { clientAddress: "203.0.113.10" });
+    expect(wizards.status).toBe(403);
     expect(heard).toEqual([]);
   });
 });

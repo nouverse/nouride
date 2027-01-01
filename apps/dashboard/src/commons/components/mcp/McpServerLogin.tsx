@@ -3,7 +3,7 @@
  * after Connect, where to paste the address the browser landed on — for a browser that cannot reach this daemon's own
  * address, which without `[dashboard] public_url` is every browser not on this machine.
  *
- * The library's login (Configure → MCP), which every agent without one of its own uses — or one agent's own.
+ * The library's login (Connectors), which every agent without one of its own uses — or one agent's own.
  */
 
 import { useMutation } from "@tanstack/react-query";

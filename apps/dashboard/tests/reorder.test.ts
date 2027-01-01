@@ -6,6 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { dropIndex, shiftOf } from "@/commons/lib/reorder";
+import { onClass } from "./borrowed-globals.ts";
 import { useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -48,21 +49,21 @@ function moved<T>(items: readonly T[], from: number, to: number): T[] {
 }
 
 describe("the list, mounted", () => {
-  let real: () => DOMRect;
+  let restore: () => void;
 
   // Rows a hundred pixels tall, one under the other, as a browser lays them out: the DOM here has no layout.
   beforeEach(() => {
     const proto = (window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype;
-    real = proto.getBoundingClientRect;
-    proto.getBoundingClientRect = function (this: HTMLElement) {
-      if (this.dataset?.reorderKey === undefined || !this.parentElement) return real.call(this);
-      const at = [...this.parentElement.children].indexOf(this);
-      return { top: at * 100, bottom: at * 100 + 100, height: 100, left: 0, right: 300, width: 300, x: 0, y: at * 100 } as DOMRect;
-    };
+    const real = proto.getBoundingClientRect;
+    restore = onClass(proto, {
+      getBoundingClientRect() {
+        if (this.dataset?.reorderKey === undefined || !this.parentElement) return real.call(this);
+        const at = [...this.parentElement.children].indexOf(this);
+        return { top: at * 100, bottom: at * 100 + 100, height: 100, left: 0, right: 300, width: 300, x: 0, y: at * 100 } as DOMRect;
+      },
+    });
   });
-  afterEach(() => {
-    (window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype.getBoundingClientRect = real;
-  });
+  afterEach(() => restore());
 
   async function mounted(options: { disabled?: boolean } = {}) {
     const { createElement, useState } = await import("react");

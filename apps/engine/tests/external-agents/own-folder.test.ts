@@ -34,7 +34,7 @@ function setup(row: Partial<CliRow> = {}) {
     // As a spawn does: a folder that is not there is an ENOENT, read as a missing program.
     run: async (cmd, options) => {
       if (!existsSync(options.cwd)) throw Object.assign(new Error("ENOENT: no such file or directory, posix_spawn '/usr/bin/setsid'"), { code: "ENOENT" });
-      statusRuns.push(cmd.join(" "));
+      if (cmd.includes("--status")) statusRuns.push(cmd.join(" "));
       return { exitCode: 0, stdout: "", stderr: "", timedOut: false } as never;
     },
   });

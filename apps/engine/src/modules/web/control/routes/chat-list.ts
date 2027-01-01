@@ -7,6 +7,7 @@
  * so a row costs a few small indexed reads, not a transcript.
  */
 
+import { plainWords } from "@nouride/gateways";
 import { clipTrimmed, oneLine, type GatewayName, type Session } from "@nouride/shared";
 import type { ChatListAgent, ChatListGone, ChatListGroup, ChatListLine, ChatListPayload, ChatListRoom } from "@nouride/wire";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
@@ -27,17 +28,12 @@ const OWN_READ = 30;
 
 /**
  * A message as a list's preview: one line of plain words, its thinking, code blocks and markdown marks gone. Only the
- * marks around words: an identifier keeps its underscores. One that is code and nothing else is its code.
+ * marks around words: an identifier keeps its underscores, and a path its stars. One that is code and nothing else is
+ * its code.
  */
 function preview(text: string): string {
   const said = text.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, " ");
-  const plain = oneLine(
-    said
-      .replace(/```[\s\S]*?(?:```|$)/g, " ")
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/^\s{0,3}(?:#{1,6}|>)\s?/gm, "")
-      .replace(/\*\*|__|~~|`/g, ""),
-  );
+  const plain = oneLine(plainWords(said.replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/^\s{0,3}(?:#{1,6}|>)\s?/gm, "")));
   return clipTrimmed(plain || oneLine(said.replace(/```(?:[^\s`]*\n)?/g, " ")), LINE);
 }
 

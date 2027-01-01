@@ -11,6 +11,7 @@ import type { LiveTurn, Room, SlashCommand } from "@nouride/wire";
 import type { Attachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import type { Conversation as ConversationState } from "@/commons/hooks/use-conversation";
+import { goesOnTyping, leavesBox } from "@/commons/hooks/use-chat-box";
 import { useDraft } from "@/commons/hooks/use-draft";
 import { api } from "@/commons/lib/api";
 import { takeMessage, useAnswers, useWords, type Outgoing } from "@/commons/lib/chat-box";
@@ -86,6 +87,14 @@ export function ConversationComposer({
     if (textareaRef.current) fitTextarea(textareaRef.current);
   }, [input]);
 
+  useLayoutEffect(() => {
+    const written = textareaRef.current;
+    if (!written || !writable || !goesOnTyping(box)) return;
+    written.focus();
+    written.setSelectionRange(written.value.length, written.value.length);
+  }, [box, writable]);
+  useLayoutEffect(() => () => leavesBox(box), [box]);
+
   useImperativeHandle(
     handleRef,
     () => ({
@@ -118,7 +127,7 @@ export function ConversationComposer({
   });
 
   const canSend =
-    writable && known && !attachments.uploading && (input.trim().length > 0 || attachments.ready.length > 0 || (asks?.rows.length ?? 0) > 0);
+    writable && known && !attachments.unsent && (input.trim().length > 0 || attachments.ready.length > 0 || (asks?.rows.length ?? 0) > 0);
 
   const submit = () => {
     if (canSend) onSend(takeMessage(box, asks));

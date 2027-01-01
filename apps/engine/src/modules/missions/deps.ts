@@ -54,10 +54,11 @@ export interface MissionsDeps {
   /** `[missions]`, read when it matters — a change from the dashboard reaches the next decision — the slots resolved. */
   settings: () => MissionsInForce;
   /**
-   * The agents: whether one exists, whether it is asleep, its own folder, its name as people know it (`nameOf`), and
-   * (`missionOff`) its name where its own list leaves `mission` out, so it is given none (`start.ts`).
+   * The agents: whether one exists, whether it is asleep, its own folder, its name as people know it (`nameOf`),
+   * (`missionOff`) its name where its own list leaves `mission` out, so it is given none (`start.ts`), and (`asksOthers`)
+   * whether its turns hold `ask_agent`, which its page then speaks of.
    */
-  agents: { exists(agentId: string): boolean; asleep(agentId: string): boolean; privateDir(agentId: string): string; nameOf?(agentId: string): string; missionOff?(agentId: string): string | null };
+  agents: { exists(agentId: string): boolean; asleep(agentId: string): boolean; privateDir(agentId: string): string; nameOf?(agentId: string): string; missionOff?(agentId: string): string | null; asksOthers?(agentId: string): boolean };
   /** The conversations' work notes: a mission's checklist, and the chat task it was started from (`carry.ts`). */
   notes?: NotesPort;
   /**
@@ -92,6 +93,14 @@ export interface MissionsDeps {
    * where the chat can, `line` said where it cannot (`draft-notices.ts`). Absent, `tell` says it whole each time.
    */
   tellDraft?: (mission: Mission, whole: Said, line: Said | null) => Promise<void>;
+  /**
+   * One that had not started is started or dropped: its notice as a draft says so in place of its buttons, where the
+   * chat can rewrite one. `on`: the message it was pressed on, which the answer to the press rewrites. `alone`: said as
+   * a message of its own where no notice says it, as an end is; a start has a notice of its own. Absent: `tell`.
+   */
+  draftOver?: (mission: Mission, said: Said, how: { on?: string; alone: boolean }) => Promise<void>;
+  /** Whether the chat it reports to draws buttons under what it is sent. Absent: it does. */
+  drawsButtons?: (mission: Pick<Mission, "agentId" | "gatewayId" | "chatId">) => boolean;
   /**
    * A progress line (0.8.7): where the chat can edit what it was sent, the mission's one progress message is rewritten
    * rather than a new one sent each time. Absent: `tell`.
@@ -139,9 +148,9 @@ export interface MissionsDeps {
    */
   branchRefusal: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>;
   /** Make a mission's folder, as its agent — and, where it moved into a worktree of its own, where it now works. */
-  prepare: (mission: Mission) => Promise<string | void>;
+  prepare: (mission: Mission, cutOff?: boolean) => Promise<string | void>;
   /** Run a mission's checks in its folder, as its agent. */
-  check: (mission: Mission) => Promise<CheckResult>;
+  check: (mission: Mission, signal: AbortSignal) => Promise<CheckResult>;
   /** Why a check would not run unattended, as the gate answers for its agent — or null. Asked at the start (`start.ts`). */
   checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null;
   /** Why a check is a sentence, not a command, its first word looked for on its agent's PATH — or null (`checks.ts` `proseCheck`). */
@@ -257,7 +266,8 @@ export interface MissionsDeps {
   goalBriefOf?: (mission: Mission) => string | null;
   /**
    * Its page, where it opens from the chat the mission reports to: with its address for a chat app a link may go into
-   * (`web/links.ts`), and without need of one in the dashboard's own chat. Null where it does not open from there.
+   * (`web/links.ts`), and with none in the dashboard's own chat, whose card has its own way in. Null where it does not
+   * open from there.
    */
   pageOf?: (mission: Pick<Mission, "id" | "gatewayId" | "chatId" | "startedBy">) => { link?: string } | null;
   /** Its report sent to its chat as `report.md` (0.8.11): null once sent, else why it was not. */
@@ -267,6 +277,6 @@ export interface MissionsDeps {
   /** What a person allowed a job's runs to send without asking again (`Job.allowed`'s keys) — a job's mission reads it each turn. */
   jobAllowed?: (jobId: string) => readonly string[];
   /** The reviewer: a fresh context on the agent's high tier, holding only the tools that read (`checking.ts`); `earlier`, the notes of a pass that ran out of time. */
-  review: (mission: Mission, earlier?: string) => Promise<Review>;
+  review: (mission: Mission, signal: AbortSignal, earlier?: string) => Promise<Review>;
   now?: () => number;
 }

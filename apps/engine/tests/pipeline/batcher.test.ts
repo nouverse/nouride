@@ -69,6 +69,18 @@ describe("a burst whose push throws", () => {
     expect(batcher.find(() => true)).toBeUndefined();
   });
 
+  test("of one chat, what is held is handed on now, and another's waits for the rest of its burst", () => {
+    const pushed: string[] = [];
+    const batcher = new Batcher((held) => pushed.push(held.id), commands);
+    batcher.accept(photo("p1", "look"));
+    batcher.accept({ ...photo("p2", ""), chatId: "chat-2" });
+    batcher.accept({ ...photo("p3", ""), gatewayId: "telegram:other" });
+    batcher.flush({ gatewayId: "telegram:main", chatId: "chat-1" });
+    expect(pushed).toEqual(["p1"]);
+    batcher.flush();
+    expect(pushed).toEqual(["p1", "p2", "p3"]);
+  });
+
   test("a burst still held is not pushed twice, and one merged is pushed once", () => {
     const pushed: MessageEnvelope[] = [];
     const batcher = new Batcher((held) => pushed.push(held), commands);
@@ -101,6 +113,18 @@ describe("a command typed right after a picture", () => {
 
   test("so is one written after the name or the tag of whom it is for", () => {
     for (const command of ["@nova /new", "nova: /new", "/new@nova_bot", "<@42> /new", "@Lead @Nox, /status"]) expect(reached(photo("p1", ""), typed("c1", command))).toEqual([["p1", "", 1], ["c1", command, 0]]);
+  });
+
+  test("what an app sends is never one, nor one of a burst: each of its messages goes on at once, as it came", () => {
+    const app = (message: MessageEnvelope): MessageEnvelope => ({ ...message, gatewayId: "web:app" });
+    const [picture, words] = [app(photo("p1", "look")), app(typed("m1", "/new"))];
+    const pushed: MessageEnvelope[] = [];
+    const batcher = new Batcher((held) => pushed.push(held), commands);
+    batcher.accept(picture);
+    batcher.accept(words);
+    expect(pushed).toEqual([picture, words]);
+    // Of what a restart left waiting, such words are the picture's, as any others are.
+    expect(batcher.joins(picture, words)).toBe(true);
   });
 
   test("words that only begin like one are the picture's", () => {

@@ -8,6 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileExistsSync, readFileBytes, removePath } from "@nouride/runtime";
 import { parseAttachments } from "@/modules/web/control/payloads.ts";
@@ -38,6 +39,20 @@ describe("a filename from a browser", () => {
       "Screenshot 2026-09-01 at 19.10.44.png",
     );
     expect(safeFileName("laporan (final).docx")).toBe("laporan (final).docx");
+  });
+
+  test("is the person's own name for it, in whatever language: in the chat, and on the disk", async () => {
+    for (const name of ["Catatan ä (2).md", "日本語の 資料.pdf", "ملف ١ [نهائي].pdf", "Mum’s list – final.pdf"]) {
+      const stored = await uploads.save({ name, mimeType: "text/plain", bytes: new Uint8Array([1]) });
+      expect(stored.name).toBe(name);
+      expect(stored.path).toEndWith(`-${name}`);
+      expect(uploads.holds(stored.path)).toBe(true);
+      expect([...readFileSync(stored.path)]).toEqual([1]);
+    }
+    expect(safeFileName(" a\u0308.md ")).toBe("ä.md");
+    // A Mac puts a space of its own before the hour's half.
+    expect(safeFileName("Screenshot 2026-12-28 at 3.04.11\u202FPM.png")).toBe("Screenshot 2026-12-28 at 3.04.11 PM.png");
+    expect(safeFileName("photo\u202Egpj.exe")).toBe("photo_gpj.exe");
   });
 
   test("survives a name made entirely of things it strips", () => {

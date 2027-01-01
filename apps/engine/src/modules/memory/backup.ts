@@ -81,7 +81,7 @@ export async function backupVault(input: { vaultDir: string; dataDir: string; ba
   const root = input.backupDir ? join(input.backupDir, "memory") : vaultBackupDir(input.dataDir);
   const empty: VaultBackupResult = { path: null, files: 0, linked: 0, removed: 0 };
   // A vault configured around the data directory would copy its own backups into each snapshot.
-  if (`${root}/`.startsWith(`${input.vaultDir.replace(/\/+$/, "")}/`)) {
+  if (`${root}/`.startsWith(`${input.vaultDir.replace(/(?<!\/)\/+$/, "")}/`)) {
     log.error("the memory vault contains the backup directory; not backed up", { vault: input.vaultDir, backups: root });
     return empty;
   }

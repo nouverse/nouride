@@ -17,6 +17,7 @@ import { formatBytes } from "@/commons/lib/format";
 import { reportsTo } from "../lib/job";
 import { PRINTED } from "./JobAnswer";
 import type { FaceOf } from "./JobParts";
+import { showsError } from "@/commons/lib/held-read";
 
 const LINK = "inline-flex min-h-11 items-center text-left font-bold text-secondary hover:underline";
 
@@ -46,7 +47,7 @@ function Lines({ text }: { text: string }) {
 function WholeLog({ job }: { job: BackgroundJob }) {
   const log = useQuery({ queryKey: ["jobs", "log", job.id], queryFn: () => api.jobLog(job.id), refetchInterval: job.status === "running" ? 5_000 : false });
   if (log.isPending) return <TextLoading />;
-  if (log.error) return <ErrorNote error={log.error} />;
+  if (showsError(log) || !log.data) return <ErrorNote error={log.error} />;
   const text = log.data.log;
   const longer = job.logBytes > new TextEncoder().encode(text).length + 1;
   return (

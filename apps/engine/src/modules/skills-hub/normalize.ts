@@ -145,7 +145,7 @@ function needsTools(meta: Record<string, unknown>, files: InstallCandidate["file
     const unknown: string[] = [];
     for (const raw of allowed) {
       // `Bash(git:*)` scopes a tool in Claude Code; here the scope is the agent's exec policy.
-      const bare = raw.replace(/\(.*\)$/, "").trim();
+      const bare = raw.replace(/^([^(]*)\(.*\)$/, "$1").trim();
       const tool = NOURIDE_TOOLS.has(bare) ? bare : TOOL_MAP[bare.toLowerCase().replace(/[^a-z]/g, "")];
       if (tool) mapped.add(tool);
       else unknown.push(bare);
@@ -190,9 +190,9 @@ function str(value: unknown): string {
 }
 
 function slug(text: string): string {
-  let out = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  let out = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|(?<!-)-+$/g, "");
   if (!/^[a-z]/.test(out)) out = `skill-${out}`;
-  return out.slice(0, 48).replace(/-+$/, "");
+  return out.slice(0, 48).replace(/(?<!-)-+$/, "");
 }
 
 /** UTF-8 text, or `null` for what is not: invalid UTF-8, or a NUL byte anywhere. */

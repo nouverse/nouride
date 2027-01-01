@@ -199,11 +199,11 @@ export default function SecretsPage() {
       />
 
       {editing !== null ? (
-        <SecretForm
-          /** Non-empty means replace: the name is fixed and only a value is being asked for. */
+        <SecretForm key={editing}
+          /** Non-empty means replace: the name is fixed. A form per name: what was typed for one is never sent for another. */
           name={editing}
-          pending={save.isPending}
-          onCancel={() => setEditing(null)}
+          saved={entries.filter((entry) => entry.origin === "store" || entry.shadowed).map((entry) => entry.name)}
+          pending={save.isPending} onCancel={() => setEditing(null)}
           onSubmit={(name, value, fields) => save.mutate({ name, value, ...(fields ? { fields } : {}) })}
         />
       ) : null}
@@ -235,7 +235,7 @@ export default function SecretsPage() {
         {/* Until the sign-ins above it are in too, which would push it down under a finger. */}
         {secrets.isPending || signIns.isPending ? (
           <ListLoading />
-        ) : entries.length === 0 ? (
+        ) : !secrets.data ? null : entries.length === 0 ? (
           <EmptyState
             pose="security"
             title="No secrets yet"

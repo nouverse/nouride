@@ -17,6 +17,7 @@ import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { ErrorNote, Field } from "@/commons/components/ui/ui";
 import { api } from "@/commons/lib/api";
 import { cn } from "@/commons/lib/utils";
+import { useTyped } from "../hooks/use-typed";
 import { took } from "../lib/runs";
 import type { Step } from "../lib/steps";
 import { scriptWriter } from "../lib/words";
@@ -91,15 +92,17 @@ export function ScriptRead({ step, agentName }: { step: Scripted; agentName: (id
 /** "Try it": the script run once, for real, on what it is given to read, and what it printed. */
 function TryIt({ step, agentId, sample }: { step: Scripted; agentId: string; sample: string | undefined }) {
   const [input, setInput] = useState(sample ?? "");
-  const tried = useShownMutation({ mutationFn: () => api.cronTry({ agentId, step, ...(input ? { input } : {}) }) });
-  const result = tried.data?.tried;
+  const tried = useShownMutation({ mutationFn: (_ran: string) => api.cronTry({ agentId, step, ...(input ? { input } : {}) }) });
+  // How it went is said of what ran alone: a script, or what it is given, changed since has not been tried.
+  const asks = JSON.stringify([agentId, step.argv, step.script.text, step.script.secrets, input]);
+  const result = tried.variables === asks ? tried.data?.tried : undefined;
   return (
     <section aria-label="Try it" className="space-y-2.5 rounded-[18px] bg-base-200/60 p-3.5">
       <Field label="What it is given to read" hint="What the step before it would hand it. Empty: nothing.">
         <textarea className="textarea w-full text-sm leading-relaxed" rows={2} value={input} onChange={(event) => setInput(event.target.value)} />
       </Field>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" disabled={tried.isPending || !step.script.text.trim() || !agentId} onClick={() => tried.mutate()}>
+        <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" disabled={tried.isPending || !step.script.text.trim() || !agentId} onClick={() => tried.mutate(asks)}>
           {tried.isPending ? <span className="loading loading-spinner loading-xs" aria-hidden="true" /> : null}
           Run it once
         </button>
@@ -117,7 +120,7 @@ function TryIt({ step, agentId, sample }: { step: Scripted; agentId: string; sam
           ) : null}
         </div>
       ) : null}
-      <ErrorNote error={tried.error} />
+      <ErrorNote error={tried.variables === asks ? tried.error : null} />
     </section>
   );
 }
@@ -148,8 +151,7 @@ export function ScriptFields({
   // One with nothing written yet, or nothing said of what it does, opens on its text: there is nothing to read of it
   // in words, and the text is what its writer came for.
   const [shown, setShown] = useState(() => !script.text.trim() || !script.about.trim());
-  // As it is typed: read back from the step, a comma just written would be gone before the next name.
-  const [keys, setKeys] = useState(() => (script.secrets ?? []).join(", "));
+  const [keys, setKeys] = useTyped(script.secrets, () => (script.secrets ?? []).join(", "));
   const write = (patch: Partial<Scripted["script"]>) => onChange({ ...step, script: { ...script, ...patch } });
   const listed = PROGRAMS.some((program) => program.run === runOf(step));
   return (
@@ -194,8 +196,8 @@ export function ScriptFields({
                 className="input w-full font-mono text-[13px]"
                 value={keys}
                 onChange={(event) => {
-                  setKeys(event.target.value);
                   const names = event.target.value.split(",").map((name) => name.trim()).filter(Boolean);
+                  setKeys(event.target.value, names.length > 0 ? names : undefined);
                   const { secrets: _was, ...rest } = script;
                   onChange({ ...step, script: names.length > 0 ? { ...rest, secrets: names } : rest });
                 }}

@@ -308,6 +308,20 @@ describe("an external agent with no model of Nouride's, on an install on a subsc
 });
 
 describe("an external agent's Brain tab", () => {
+  test("says at its top what is left to do before it answers, and nothing of a sign-in where that is done", async () => {
+    const said: string[] = [];
+    for (const profiles of [NOT_SIGNED_IN, SIGNED_IN]) {
+      serve("admin", { ...CLI, login: null, unavailable: null }, profiles);
+      const { host, unmount } = await mount();
+      try {
+        said.push(host.querySelector('[data-brain="cli"] > p')!.textContent!.replace(/\s+/g, " ").split("(chat, memory, missions). ")[1]!.trim());
+      } finally {
+        unmount();
+      }
+    }
+    expect(said).toEqual(["To get it working, sign in its account below; then talk to Coder like any agent.", "Talk to Coder like any agent."]);
+  });
+
   test("says the agent cannot answer until the profile it uses is signed in, and walks the sign-in through", async () => {
     const { posted } = serve("admin");
     const { host, unmount } = await mount();
@@ -353,6 +367,19 @@ describe("an external agent's Brain tab", () => {
     try {
       await eventually(() => host.querySelector("pre") !== null, 2_000, "the terminal");
       expect((host.querySelector('input[placeholder="The code, or the address the browser ended on"]') as HTMLInputElement).disabled).toBe(true);
+    } finally {
+      unmount();
+    }
+  });
+
+  test("another account used from here goes first, and the ones it moves to at a limit stay", async () => {
+    const { posted } = serve("admin", { ...CLI, unavailable: null, login: null, accounts: ["work", "spare"] }, SIGNED_IN);
+    const { host, unmount } = await mount();
+    try {
+      await eventually(() => button(host, "Use for Coder")?.disabled === false, 2_000, "Use, once the admin is known");
+      button(host, "Use for Coder")!.click();
+      await eventually(() => posted.length === 1, 2_000, "the profile used");
+      expect(posted[0]!.body).toEqual({ profile: ["home", "work", "spare"] });
     } finally {
       unmount();
     }
@@ -578,7 +605,61 @@ describe("an external agent's Brain tab", () => {
       await eventually(() => chosen(host) === "xhigh", 2_000, "xhigh chosen");
       save();
       await eventually(() => posted.length > 1, 2_000, "the second save");
-      expect(posted.at(-1)).toEqual({ path: "/api/control/agents/coder/cli", body: { permissions: "risky", model: "", effort: "xhigh" } });
+      expect(posted.at(-1)).toEqual({ path: "/api/control/agents/coder/cli", body: { effort: "xhigh" } });
+    } finally {
+      unmount();
+    }
+  });
+
+  test("Saved goes once a field is changed after the save", async () => {
+    serve("admin", CLI, SIGNED_IN);
+    const { host, unmount } = await mount();
+    try {
+      await eventually(() => radios(host).length > 0 && !radios(host)[0]!.disabled, 2_000, "the form");
+      const said = () => [...host.querySelectorAll("form[data-how-it-runs] span")].some((span) => span.textContent === "Saved.");
+      const changes = [
+        () => radios(host).find((radio) => radio.textContent === "xhigh")!.click(),
+        () => host.querySelectorAll<HTMLInputElement>('input[name="preset"]')[2]!.click(),
+      ];
+      for (const change of changes) {
+        button(host, "Save")!.click();
+        await eventually(said, 2_000, "Saved");
+        change();
+        await eventually(() => !said(), 2_000, "Saved gone");
+      }
+    } finally {
+      unmount();
+    }
+  });
+
+  test("what is changed while a save is on its way stays, is not said to be saved, and goes with the next save", async () => {
+    const cli = { ...CLI, model: "gpt-5.5-codex" };
+    const { posted } = serve("admin", cli, SIGNED_IN);
+    const through = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const answer = await through(input, init);
+      if (init?.method === "POST") await gate;
+      return answer;
+    }) as typeof fetch;
+    const { host, unmount } = await mount();
+    try {
+      const model = () => host.querySelector<HTMLInputElement>('form[data-how-it-runs] input[role="combobox"]')!;
+      await eventually(() => !model().disabled && model().value === "gpt-5.5-codex", 2_000, "the form");
+      type(model(), "gpt-5.5-mini");
+      await eventually(() => model().value === "gpt-5.5-mini", 2_000, "the first pick");
+      button(host, "Save")!.click();
+      await eventually(() => posted.length === 1 && button(host, "Save")!.disabled, 2_000, "the save on its way");
+      type(model(), "gpt-6-codex");
+      cli.model = "gpt-5.5-mini";
+      release();
+      await eventually(() => !button(host, "Save")!.disabled, 2_000, "it landed");
+      expect(model().value).toBe("gpt-6-codex");
+      expect(host.querySelector("form[data-how-it-runs]")!.textContent).not.toContain("Saved.");
+      button(host, "Save")!.click();
+      await eventually(() => host.querySelector("form[data-how-it-runs]")!.textContent!.includes("Saved."), 2_000, "the next save");
+      expect(posted.map((post) => (post.body as { model: string }).model)).toEqual(["gpt-5.5-mini", "gpt-6-codex"]);
     } finally {
       unmount();
     }
@@ -613,7 +694,7 @@ describe("an external agent's Brain tab", () => {
       // The efforts first: one its coding app does not offer is refused there, before anything else is written.
       expect(posted).toEqual([
         { path: "/api/control/agents/coder/tiers", body: { smallEffort: null, highEffort: "max" } },
-        { path: "/api/control/agents/coder/cli", body: { permissions: "risky", model: "gpt-5.5-codex" } },
+        { path: "/api/control/agents/coder/cli", body: {} },
       ]);
     } finally {
       tierEfforts = null;
@@ -643,14 +724,14 @@ describe("an external agent's Brain tab", () => {
       const save = () => button(host, "Save")!.click();
       save();
       await eventually(() => posted.length > 0, 2_000, "the first save");
-      expect(posted.at(-1)!.body).toEqual({ permissions: "risky", model: "gpt-5.5-codex" });
+      expect(posted.at(-1)!.body).toEqual({});
       // One picked and one emptied: each goes by its own key, the emptied one as the key removed.
       type(small, "gpt-5.5-mini");
       type(high, "");
       await eventually(() => fields()[0]!.value === "gpt-5.5-mini" && fields()[1]!.value === "", 2_000, "both changed");
       save();
       await eventually(() => posted.length > 1, 2_000, "the second save");
-      expect(posted.at(-1)).toEqual({ path: "/api/control/agents/coder/cli", body: { permissions: "risky", model: "gpt-5.5-codex", small_model: "gpt-5.5-mini", high_model: "" } });
+      expect(posted.at(-1)).toEqual({ path: "/api/control/agents/coder/cli", body: { small_model: "gpt-5.5-mini", high_model: "" } });
     } finally {
       unmount();
     }

@@ -14,6 +14,7 @@ import { setMemorySettings } from "@/modules/config/settings/memory.ts";
 import type { SettingsDeps } from "@/modules/config/settings/types.ts";
 import { registerMemoryRoutes } from "@/modules/web/control/routes/memory.ts";
 import { registerMemoryDocumentRoutes } from "@/modules/web/control/routes/memory-documents.ts";
+import { registerMemoryProposalRoutes } from "@/modules/web/control/routes/memory-proposals.ts";
 import { GADING_DM, SAM_DM, at, household, scripted, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -174,6 +175,7 @@ describe("routes", () => {
     } as never;
     registerMemoryRoutes(hono as never, deps);
     registerMemoryDocumentRoutes(hono as never, deps);
+    registerMemoryProposalRoutes(hono as never, deps);
     return { hono, audited };
   }
   const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
@@ -204,6 +206,25 @@ describe("routes", () => {
     expect((await hono.request("/memory/episodes/2026-09-25-0900-nouva", { method: "DELETE" })).status).toBe(404);
     // Not an episode id at all: no such conversation either, not a path built from it that throws.
     expect((await hono.request("/memory/episodes/not-an-id", { method: "DELETE" })).status).toBe(404);
+  });
+
+  test("a list that ends before the conversations do says so", async () => {
+    const { hono } = app("operator");
+    const listed = async (limit: number) => (await (await hono.request(`/memory/episodes?limit=${limit}`)).json()) as { episodes: { id: string }[]; cut: boolean };
+    const whole = await listed(100);
+    expect([whole.episodes.length > 1, whole.cut]).toEqual([true, false]);
+    expect(await listed(whole.episodes.length)).toEqual(whole);
+    const short = await listed(whole.episodes.length - 1);
+    expect([short.episodes.map((episode) => episode.id), short.cut]).toEqual([whole.episodes.slice(0, -1).map((episode) => episode.id), true]);
+  });
+
+  test("conversations are found by a person's name and by a tag as it is shown, in any case", async () => {
+    const { hono } = app("operator");
+    const found = async (query: string) => ((await (await hono.request(`/memory/episodes?${query}`)).json()) as { episodes: { id: string }[] }).episodes.map((episode) => episode.id);
+    const his = ["2026-09-25-0900-nouva"];
+    for (const query of ["person=gading", "person=Gading", "person=%20GADING", "tag=hardware", "tag=Hardware", "tag=%23hardware", "person=Gading&tag=%23Hardware&q=macbook"]) expect([query, await found(query)]).toEqual([query, his]);
+    expect(await found("person=Sam")).toEqual(["2026-09-25-1000-nix"]);
+    for (const query of ["person=Nobody", "tag=kitchen", "person=Sam&tag=hardware"]) expect([query, await found(query)]).toEqual([query, []]);
   });
 
   test("a document by subject, edited with the text it opened, stepped back with undo", async () => {

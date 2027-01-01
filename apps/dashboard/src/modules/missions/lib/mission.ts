@@ -8,7 +8,7 @@
 import { missionName } from "@/commons/lib/mission-name";
 import { doneHow } from "@/commons/lib/mission-notices";
 import { isHeldUp } from "@/commons/lib/mission-road";
-import { isDraft } from "@/commons/lib/mission-waits";
+import { isDraft, stoppedOrDropped } from "@/commons/lib/mission-waits";
 import type { ChatTurn, MissionSeen, MissionView, MissionWaitKind } from "@nouride/wire";
 import { asksLine, asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { inTime } from "@/commons/lib/format";
@@ -116,7 +116,7 @@ export function seenAs(mission: Pick<MissionView, "seen" | "status" | "waitKind"
   // A check it wants replaced takes a yes, not an answer: said as any other yes it waits for.
   const yes = openQuestion(mission)?.check !== undefined;
   if (mission.seen === "needs_you") return mission.waitKind ? `${SEEN_LABEL.needs_you} · ${yes ? "a yes" : NEEDS[mission.waitKind]}` : SEEN_LABEL.needs_you;
-  if (mission.seen === "ended") return `${SEEN_LABEL.ended} · ${mission.status === "failed" ? "failed" : "stopped"}`;
+  if (mission.seen === "ended") return `${SEEN_LABEL.ended} · ${mission.status === "failed" ? "failed" : stoppedOrDropped(mission)}`;
   if (mission.status === "queued") return `${SEEN_LABEL.working} · queued`;
   if (mission.status === "checking") return `${SEEN_LABEL.working} · checking`;
   if (asksReader(mission)) return `${SEEN_LABEL.working} · ${yes ? "needs a yes" : "asked a question"}`;
@@ -374,7 +374,7 @@ export function rowLine(mission: MissionView): { label: string; text: string } |
  * engine), with the page's buttons where the chat names commands. `reason` is what the wait is about: the question,
  * the limit, the calls parked, the report.
  */
-export function needsYouSaid(mission: Pick<MissionView, "status" | "waitKind" | "reason" | "startedAt" | "byAgent" | "agentId" | "checks" | "pausedBy" | "retryAt"> & { answers?: MissionView["answers"] }, now: number = Date.now()): string {
+export function needsYouSaid(mission: Pick<MissionView, "status" | "waitKind" | "reason" | "startedAt" | "byAgent" | "byApp" | "agentId" | "checks" | "pausedBy" | "retryAt"> & { answers?: MissionView["answers"] }, now: number = Date.now()): string {
   const about = mission.reason?.trim() ?? "";
   switch (mission.waitKind) {
     case "input": {
@@ -387,7 +387,7 @@ export function needsYouSaid(mission: Pick<MissionView, "status" | "waitKind" | 
     case "limit":
       return `It reached ${about || "a limit"}. Continue raises that limit by what Limits sets for it; Stop ends it.`;
     case "accept":
-      if (mission.startedAt === null) return `A draft by ${mission.byAgent ?? mission.agentId}: nothing runs until someone starts it.`;
+      if (mission.startedAt === null) return `A draft ${mission.byApp ? `from ${mission.byApp}` : `by ${mission.byAgent ?? mission.agentId}`}: nothing runs until someone starts it.`;
       return `Its work is done${mission.checks.length > 0 ? " and its checks passed" : ""}. Accept the result, or Continue with what is missing.`;
     case "unknown_outcome":
       return `A restart cut it off in the middle of ${about || "a call"}, and whether that ran is unknown. Check, then Continue or Stop.`;

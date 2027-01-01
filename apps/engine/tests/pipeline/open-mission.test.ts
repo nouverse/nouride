@@ -146,7 +146,7 @@ describe("through a whole turn", () => {
   test("a turn told of a mission that read outside content is one that has read it, from its first step", async () => {
     const { turn } = await asked(CLI, {});
     expect((await turn(SHOP)).outsideContent).toEqual(["what a mission of yours read"]);
-    expect((await turn(undefined)).outsideContent).toBeUndefined();
+    expect((await turn(undefined)).outsideContent).toEqual([]);
   });
 
   test("an agent open to everyone is told nothing of a mission, whatever a client says is open", async () => {

@@ -14,6 +14,10 @@ afterEach(() => {
 });
 
 describe("a .env", () => {
+  test("an escaped quote inside double quotes is part of the value", () => {
+    expect(parseDotEnv('A="{\\"a\\":1}" # json\nB="end\\\\" # "x"')).toEqual({ A: '{"a":1}', B: "end\\\\" });
+  });
+
   test("is read as one is written: export, comments, both quotes, a bare value cut at its comment", () => {
     const text = [
       "# provider keys",

@@ -27,6 +27,7 @@ import { choiceRefused, type ChoiceRefusal } from "@/modules/missions/choice.ts"
 import { retryAt, stepsDone } from "@/modules/missions/decide.ts";
 import { isDraft, type DraftChange } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID, MISSIONS_PAGE_CHAT } from "@/modules/missions/gateway.ts";
+import { byNeed, listed, LISTED_DAYS } from "@/modules/missions/listed.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import { workedMs } from "@/modules/missions/page.ts";
 import type { CameWith } from "@/modules/missions/note-keeping.ts";
@@ -35,6 +36,7 @@ import { LIMIT_KEYS } from "@/modules/missions/start.ts";
 import { isFinal, seenAs, type Mission, type SaidBy } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
+import { keptOpen } from "../kept-open.ts";
 import { jsonBody } from "../payloads.ts";
 import { alsoPlain, notMadePlain, refusedPlain, toldPlain } from "../mission-plain.ts";
 import { sentWords, type Sent } from "../mission-sent.ts";
@@ -47,15 +49,6 @@ import { openSaid, saidOf, settledOf } from "./mission-said.ts";
 import { registerMissionLimitsRoute } from "./mission-limits.ts";
 import { listedFirst, registerMissionModelRoute } from "./mission-model.ts";
 import { registerMissionFileRoute } from "./mission-files.ts";
-
-const ORDER = { needs_you: 0, working: 1, done: 2, ended: 3 } as const;
-const DAY_MS = 24 * 60 * 60_000;
-/**
- * How many days back an ended mission is listed (0.8.8): a week unless the page asks for more, a month at most: a short
- * list, never every mission that ever ended. One still open is listed
- * however old: it is what a person may have to act on.
- */
-const LISTED_DAYS = { usual: 7, most: 30 } as const;
 
 /**
  * A mission as the page reads it: the record, what a person sees it as, the hours it has worked, and which limits hold
@@ -123,11 +116,9 @@ function ownLimitsOf(value: unknown): { own: Partial<Mission["limits"]> } | { re
 /** What a body sent to a draft's edit changes: only the fields it names, each as the draft takes it (`MissionEdit`). */
 function draftChangeOf(body: Record<string, unknown>): DraftChange {
   const checks = strings(body.checks);
-  const number = (value: unknown) => (typeof value === "number" ? value : undefined);
-  const limits = body.limits && typeof body.limits === "object" ? (body.limits as Record<string, unknown>) : {};
-  const hours = number(limits.hours);
-  const turns = number(limits.turns);
-  const tokens = number(limits.tokens);
+  // Each limit as it came: what is no number is the draft's to refuse, by the limit's name (`missionLimitRefusal`).
+  const given = body.limits && typeof body.limits === "object" ? (body.limits as Record<string, unknown>) : {};
+  const limits = Object.fromEntries(LIMIT_KEYS.filter((key) => given[key] !== undefined).map((key) => [key, given[key]])) as Partial<Mission["limits"]>;
   return {
     ...(typeof body.title === "string" ? { title: body.title } : {}),
     ...(typeof body.goal === "string" ? { goal: body.goal } : {}),
@@ -136,20 +127,9 @@ function draftChangeOf(body: Record<string, unknown>): DraftChange {
     ...(typeof body.workdir === "string" || body.workdir === null ? { workdir: body.workdir as string | null } : {}),
     ...(typeof body.branch === "string" || body.branch === null ? { branch: body.branch as string | null } : {}),
     ...(typeof body.after === "string" || body.after === null ? { after: (body.after as string | null) || null } : {}),
-    ...(hours !== undefined || turns !== undefined || tokens !== undefined ? { limits: { ...(hours !== undefined ? { hours } : {}), ...(turns !== undefined ? { turns } : {}), ...(tokens !== undefined ? { tokens } : {}) } } : {}),
+    ...(Object.keys(limits).length > 0 ? { limits } : {}),
     ...(typeof body.brief === "string" ? { brief: body.brief } : {}),
   };
-}
-
-/**
- * What a list holds: every mission still open, however many were started after it, then the newest `limit` that ended,
- * within `days` (null: however long ago). Read from the newest alone, a draft old enough left the page while it still
- * waited to be started.
- */
-function listed(missions: Missions, ask: { agent: string | undefined; limit: number; days: number | null }): Mission[] {
-  const now = missions.now();
-  const ended = missions.recent(ask.limit, ask.agent).filter((mission) => mission.endedAt !== null && (ask.days === null || now - mission.endedAt < ask.days * DAY_MS));
-  return [...missions.stillOpen(ask.agent), ...ended];
 }
 
 const VERBS: readonly MissionVerb[] = ["stop", "pause", "continue", "accept", "answer", "tell"];
@@ -229,8 +209,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     const things = thingsFor(deps, c.get("principal"), c.req.query("whose"));
     // A mission that ended more than `days` ago is out of the list unless asked for (`?all=1`, the CLI's); its record stays.
     const recent = listed(missions, { agent, limit, days: c.req.query("all") === "1" ? null : days });
-    const rows = recent.filter((mission) => things.listed(thingOfMission(mission))).map((mission) => ({ ...view(missions, mission, things, deps.turns, openSaid), checklist: checklistOf(deps.notes, mission) }));
-    rows.sort((a, b) => ORDER[a.seen] - ORDER[b.seen] || b.createdAt - a.createdAt);
+    const rows = recent.filter((mission) => things.listed(thingOfMission(mission))).sort(byNeed).map((mission) => ({ ...view(missions, mission, things, deps.turns, openSaid), checklist: checklistOf(deps.notes, mission) }));
     const elsewhere = things.elsewhere(recent.map(thingOfMission));
     return c.json({ missions: rows, ...(elsewhere ? { elsewhere } : {}) } satisfies { missions: MissionView[]; elsewhere?: number });
   });
@@ -327,7 +306,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
    * An ended mission deleted (0.8.13): `Missions.delete` refuses one still open, and work in its folder nobody
    * committed unless `force=1`; then its conversation ends the way deleting one does — turns, notes, approvals.
    */
-  control.delete("/missions/:id", async (c) => {
+  control.delete("/missions/:id", keptOpen, async (c) => {
     const missions = deps.missions;
     if (!missions) return c.json(unavailable, 501);
     const principal = c.get("principal");

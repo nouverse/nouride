@@ -1884,7 +1884,7 @@ describe("the loop", () => {
     await h.engine.observe(recoveryTurn());
     const draft = h.engine.pending()[0]!;
 
-    expect(h.engine.deny(draft.id, "gading")).toBe(true);
+    expect(h.engine.deny(draft.id, "gading")).toEqual({ ok: true });
     expect(h.engine.get(draft.id)).toBeNull();
     expect(existsSync(join(h.agentsDir, "skills", "restart-stuck-ingress", "SKILL.md"))).toBe(false);
   });
@@ -1995,7 +1995,7 @@ describe("/drafts", () => {
     return {
       senderId: "gading",
       args,
-      deps: { ...(engine ? { drafts: engine } : {}) },
+      deps: { registry: { get: () => ({ config: { displayName: "Nouva" } }) }, ...(engine ? { drafts: engine } : {}) },
     } as unknown as HookContext;
   }
 

@@ -8,6 +8,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { sessionHooks } from "@/modules/hooks/builtins/session.ts";
+import { cliStatusLines } from "@/modules/hooks/cli-status.ts";
 import type { HookContext } from "@/modules/hooks/registry.ts";
 import type { CliAnswering } from "@/modules/pipeline/brain.ts";
 
@@ -81,6 +82,7 @@ describe("/status of an agent a coding CLI answers", () => {
     const text = await reply(ctx({ external: true, answering: CLAUDE }));
     expect(text).toContain("Context: kept by Claude Code itself, 85.2k of 200.0k tokens at its last report");
     expect(text).toContain("Transcript: 101 messages, the daemon's record of this chat");
+    expect(cliStatusLines(CLAUDE, { model: "claude-sonnet-5-5", provider: "nougate-anthropic" }, 1, undefined)).toContain("Transcript: 1 message, the daemon's record of this chat");
     expect(text).not.toContain("in context");
   });
 

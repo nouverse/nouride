@@ -85,7 +85,17 @@ describe("a result that was spilled already", () => {
     expect(kept?.path).toBe(spilled.path!);
     // The whole output's size, from the excerpt's header — not the excerpt's own.
     expect(kept?.lines).toBe(whole.split("\n").length);
-    expect(listDir(spill.rootFor(scope)).map((entry) => entry.name)).toEqual(["c9.txt"]);
+    expect(listDir(spill.rootFor(scope)).map((entry) => entry.name)).toEqual([spilled.path!.split("/").at(-1)!]);
+  });
+
+  test("one line is said as one, and points at its file too", async () => {
+    const line = "x".repeat(20_000);
+    const spilled = await spill.keep({ ...scope, callId: "c6", toolName: "exec", content: line, maxTokens: 200 });
+    expect(spill.keepCleared({ ...scope, callId: "c6" }, spilled.content)).toMatchObject({ path: spilled.path!, lines: 1 });
+    const room = { maxTokens: 10, targetTokens: 10, keepRecent: 1 };
+    const cleared = (keep?: ReturnType<typeof spill.keeperFor>) => String(trimToolResults([{ role: "user", content: "go" }, ...exchange("c1", line), ...exchange("c2", big("SECOND"))], { ...room, ...(keep ? { keep } : {}) }).messages.find((m) => m.toolCallId === "c1")!.content);
+    expect(cleared(spill.keeperFor(scope))).toStartWith("[earlier tool output moved out of context to make room: 1 line, ~");
+    expect(cleared()).toStartWith("[earlier tool output dropped to make room] (1 line, ~");
   });
 
   test("an excerpt headed as 0.8.15 and older wrote it, with a dash, still points at its file", async () => {
@@ -98,7 +108,7 @@ describe("a result that was spilled already", () => {
     const kept = spill.keepCleared({ ...scope, callId: "c7" }, older);
     expect(kept?.path).toBe(spilled.path!);
     expect(kept?.lines).toBe(whole.split("\n").length);
-    expect(listDir(spill.rootFor(scope)).map((entry) => entry.name)).toEqual(["c7.txt"]);
+    expect(listDir(spill.rootFor(scope)).map((entry) => entry.name)).toEqual([spilled.path!.split("/").at(-1)!]);
   });
 
   test("an excerpt naming a file outside the store is not trusted — the content is kept as it is", async () => {

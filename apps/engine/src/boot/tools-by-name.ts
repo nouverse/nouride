@@ -16,7 +16,7 @@
  */
 
 import { BUILTIN_TOOLS } from "@nouride/persona";
-import { dirExists, join, listDir, parseToml, readTextFileIfExists } from "@nouride/runtime";
+import { dirExists, join, listDir, parseToml, statFile } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import { editPackFile } from "@/modules/config/config-file.ts";
@@ -58,8 +58,8 @@ export async function nameHandedTools(input: { agentsDir: string; state: StateRo
   const failed: string[] = [];
   for (const { name } of packs) {
     const path = join(input.agentsDir, name, "config.toml");
-    if ((await readTextFileIfExists(path)) === null) continue;
-    // A folder that cannot be written in throws from the write itself: caught, so one agent's pack never stops the start.
+    if (statFile(path)?.isDirectory !== false) continue;
+    // A file that cannot be read and a folder that cannot be written in both throw from here: caught, so one agent's pack never stops the start.
     const saved = await editPackFile({ path, edit: withHandedTools, reload: async () => {} }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) }));
     if (saved.ok && saved.changed) written.push(name);
     if (!saved.ok) {

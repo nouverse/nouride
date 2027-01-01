@@ -153,6 +153,20 @@ export function payloadOf(draft: Pick<Draft, "steps" | "then" | "list">): JobPay
   }
 }
 
+/** The chat a draft's results go to: the one it was told to report to, else the one it runs for. */
+export function reportsTo({ gatewayId, chatId, delivery }: Pick<Draft, "gatewayId" | "chatId" | "delivery">): { gatewayId: string; chatId: string } {
+  return delivery.gatewayId === undefined ? { gatewayId, chatId } : { gatewayId: delivery.gatewayId, chatId: delivery.chatId ?? "" };
+}
+
+/**
+ * What picking another connection or chat for its results changes. One told to report elsewhere than the chat it runs
+ * for was given the new chat as that one, and went on telling the old.
+ */
+export function reportingTo(draft: Pick<Draft, "delivery">, to: { gatewayId: string } | { chatId: string }): Partial<Draft> {
+  if (draft.delivery.gatewayId === undefined) return to;
+  return { delivery: { ...draft.delivery, ...("chatId" in to ? { chatId: to.chatId.trim() } : to) } };
+}
+
 const hasMission = (draft: Pick<Draft, "steps">): boolean => draft.steps.some((step) => step.kind === "mission");
 
 /**
@@ -223,7 +237,8 @@ export function draftProblems(draft: Draft): { problems: DraftProblem[]; steps: 
   if (!draft.name.trim()) problems.push({ part: "name", message: "Give it a name." });
   if (draft.start === "scheduled" && Object.keys(triggerBody(draft.trigger)).length === 0) problems.push({ part: "start", message: "Say when it starts." });
   if (!draft.agentId) problems.push({ part: "who", message: "Pick the agent that runs it." });
-  if (!draft.gatewayId || !draft.chatId.trim()) problems.push({ part: "who", message: "Pick the chat it reports to." });
+  const to = reportsTo(draft);
+  if (!to.gatewayId || !to.chatId.trim()) problems.push({ part: "who", message: "Pick the chat it reports to." });
   const steps = stepProblems(draft.steps, draft.agentId);
   // Named as it is drawn: a step under a lane is not "step 5" because two steps of the list hang beside the one over it.
   if (steps.length > 0) problems.push({ part: "steps", message: steps[0]!.index === null ? steps[0]!.message : `${drawnName(draft.steps, steps[0]!.index)}: ${steps[0]!.message}` });
@@ -280,6 +295,34 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 
 /** A delivery's fields in one order: the same marks set in another order are the same delivery, and not a change to save. */
 const ordered = (delivery: Delivery): [string, unknown][] => Object.entries(delivery).sort(([a], [b]) => a.localeCompare(b));
+
+/** The fields of a draft that are changed together, under what the page calls them: one of them the person's makes the rest theirs too. */
+const PARTS: Record<string, (keyof Draft)[]> = {
+  "its name": ["name"],
+  "its agent": ["agentId"],
+  "when it starts": ["start", "trigger", "keepAfterRun"],
+  "the chat it reports to": ["gatewayId", "chatId"],
+  "how it sends its results": ["delivery"],
+  "what it keeps between runs": ["session"],
+  "its steps": ["steps", "then", "list"],
+};
+
+/** The parts two drafts differ in, as the page calls them. */
+export function differing(one: Draft, other: Draft): string[] {
+  const held = (draft: Draft, key: keyof Draft) => (key === "delivery" ? ordered(draft.delivery) : draft[key]);
+  return Object.keys(PARTS).filter((part) => PARTS[part]!.some((key) => !same(held(one, key), held(other, key))));
+}
+
+/**
+ * A draft begun on `from`, carried onto the automation as it is saved now: what the person changed stays as they have
+ * it, and every other part is `saved`'s, so a save never sends back what was changed elsewhere. The draft itself where
+ * nothing of it moves.
+ */
+export function carried(from: Draft, draft: Draft, saved: Draft): Draft {
+  const mine = differing(from, draft);
+  const newer = differing(draft, saved).filter((part) => !mine.includes(part));
+  return newer.reduce<Draft>((out, part) => ({ ...out, ...Object.fromEntries(PARTS[part]!.map((key) => [key, saved[key]])) }), draft);
+}
 
 /** What a save sends for an automation that exists: each part that differs from what was loaded, and no other. */
 export function patchBody(was: Draft, now: Draft): JobPatch {

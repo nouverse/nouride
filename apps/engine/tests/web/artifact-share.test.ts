@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import { eventually } from "../wait.ts";
 import { GONE_PAGE, GUEST_PATH, shellPage } from "@/modules/web/artifact-guest-page.ts";
 import { mountArtifactGuest } from "@/modules/web/artifact-guest.ts";
+import { agentFolder } from "@/modules/web/control/artifact-folder.ts";
 import { holdsSecret, SHARE_CAPS } from "@/modules/web/control/artifact-share.store.ts";
 import { parseConfig } from "@/modules/config/global/index.ts";
 import { FILE_POLICY } from "@/modules/web/control/artifact-policy.ts";
@@ -52,6 +53,15 @@ describe("what goes into a link's copy", () => {
     expect(statSync(join(copy, "index.html")).mode & 0o777).toBe(0o600);
     expect(copy).not.toContain(id);
     expect(readdirSync(join(root, "data/shares"))).toHaveLength(1);
+  });
+
+  test("a design's colours go with the page that loads them, and a script named for keys stays", async () => {
+    for (const name of ["tokens.css", "keys.js"]) writeFileSync(join(folder, "lib", name), ":root{--ink:#111}");
+    const it = setup();
+    expect((await it.listed()).body.goes.files.map((one: { path: string }) => one.path)).toEqual(["data/orders.csv", "index.html", "lib/app.js", "lib/site.css", "lib/tokens.css", "second.html"]);
+    const page = agentFolder({ ok: true, agent: "nova", under: join(root, "workspace/private/nova"), path: "artifacts/shop/index.html", folder: "artifacts/shop", name: "index.html", kind: "html" });
+    expect(await page.read(["lib", "tokens.css"], 1024)).toMatchObject({ bytes: expect.anything() });
+    expect(await page.read(["lib", "keys.js"], 1024)).toEqual({ why: "refused" });
   });
 
   test("what a check of the page wrote into the folder and the card's picture stay behind, named with why; a page's own picture of a check's name goes where no check is", async () => {
@@ -264,7 +274,7 @@ describe("a guest opens a link", () => {
     expect(frame).toContain(" credentialless ");
     expect(frame).toContain('referrerpolicy="no-referrer"');
     expect(frame).not.toContain("allow=");
-    expect(it.frameOf(html)).toMatch(new RegExp(`^${GUEST_PATH}/${id}/[0-9a-z]{8,11}[A-Za-z0-9_-]{43}/index\\.html$`));
+    expect(it.frameOf(html)).toMatch(new RegExp(`^${GUEST_PATH}/${id}/[0-9a-z]{8,11}[0-9a-f]{8}[A-Za-z0-9_-]{43}/index\\.html$`));
     const policy = answer.headers.get("content-security-policy")!;
     const visit = it.frameOf(html).replace(/index\.html$/, "");
     expect(policy).toBe(
@@ -438,6 +448,18 @@ describe("a guest opens a link", () => {
     await it.open(it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text()), { "sec-fetch-dest": "iframe" });
     expect((await it.listed()).body.links[0].opened).toBe(2);
   });
+
+  test("each opening is counted to the link's end, where every visit ends with the link", async () => {
+    const it = setup();
+    const id = await it.made({ days: 1 });
+    tick(DAY - 6 * 60 * 60 * 1000);
+    for (const opened of [1, 2, 3]) {
+      const frame = it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text());
+      expect((await it.open(frame, { "sec-fetch-dest": "iframe" })).status).toBe(200);
+      expect((await it.listed()).body.links[0]).toMatchObject({ opened, lastOpenedAt: clock });
+      tick(60 * 60 * 1000);
+    }
+  });
 });
 
 describe("a guest reads the sources, and writes nothing", () => {
@@ -571,10 +593,10 @@ describe("a link that is not there", () => {
     mkdirSync(join(root, "data/shares/half.making"));
     mkdirSync(join(root, "data/shares/stray"));
     tick(DAY + 1);
-    expect(it.shares.sweep(() => true)).toEqual({ revoked: 0, removed: 3 });
+    expect(it.shares.sweep(new Set(["nova"]))).toEqual({ revoked: 0, removed: 3 });
     expect(existsSync(it.shares.copyDir(ended))).toBe(false);
     expect(existsSync(it.shares.copyDir(kept))).toBe(true);
-    expect(it.shares.sweep(() => false)).toEqual({ revoked: 1, removed: 0 });
+    expect(it.shares.sweep(new Set(["milo"]))).toEqual({ revoked: 1, removed: 0 });
     expect(existsSync(it.shares.copyDir(kept))).toBe(false);
     expect(it.shares.byId(kept)?.revokedBy).toBe("the agent was removed");
     expect((await it.open(frame.replace(/index\.html$/, "data/orders.csv"))).status).toBe(404);
@@ -608,7 +630,7 @@ describe("a link with a password", () => {
     expect(right.status).toBe(303);
     expect(right.headers.get("location")).toBe(`${GUEST_PATH}/${id}`);
     const cookie = right.headers.get("set-cookie")!;
-    expect(cookie).toMatch(new RegExp(`^nouride_visit=[0-9a-z]{8,11}[A-Za-z0-9_-]{43}; Path=${GUEST_PATH}/${id}; HttpOnly; SameSite=Strict$`));
+    expect(cookie).toMatch(new RegExp(`^nouride_visit=[0-9a-z]{8,11}[0-9a-f]{8}[A-Za-z0-9_-]{43}; Path=${GUEST_PATH}/${id}; HttpOnly; SameSite=Strict$`));
     expect((await it.guest.request(`https://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "password=bread-and-butter" })).headers.get("set-cookie")).toEndWith("; Secure");
 
     const visit = cookie.split(";")[0]!;
@@ -620,6 +642,31 @@ describe("a link with a password", () => {
     const other = await it.made({ password: "another-one" });
     expect(await (await it.open(`${GUEST_PATH}/${other}`, { cookie: visit })).text()).toContain("This page has a password");
     expect(await (await it.open(`${GUEST_PATH}/${id}`, { cookie: "nouride_visit=zzzzzzzz" + "A".repeat(43) })).text()).toContain("This page has a password");
+  });
+
+  test("what is sent in a password's place is read no further than a password is long, and one that breaks off is not checked", async () => {
+    const it = setup();
+    const id = await it.made({ password: "bread-and-butter" });
+    let read = 0;
+    const inPieces = (piece: string, pieces: number, last?: Error) =>
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (read === pieces) return last ? controller.error(last) : controller.close();
+          read += 1;
+          controller.enqueue(new TextEncoder().encode(piece));
+        },
+      });
+    const send = async (body: ReadableStream<Uint8Array>) => {
+      read = 0;
+      return (await it.guest.request(`http://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body, duplex: "half" } as RequestInit)).status;
+    };
+    expect(await send(inPieces("password=bread-and-butter", 1))).toBe(303);
+    expect(await send(inPieces("x".repeat(500), 1_000))).toBe(404);
+    expect(read).toBeLessThan(10);
+    expect(await send(inPieces("password=bread", 1, new DOMException("The connection was closed.", "AbortError")))).toBe(404);
+    // Neither counted as a wrong one.
+    expect((await it.give(id, "bread")).status).toBe(403);
+    expect(it.waited).toEqual([]);
   });
 
   test("a wrong password slows that link's next check, longer each time and never past four seconds; the right one clears it", async () => {

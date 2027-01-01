@@ -235,7 +235,7 @@ function withBlock(current: string, block: string): string {
   const end = start >= 0 ? current.indexOf(END, start) : -1;
   if (start >= 0 && end >= 0) return `${current.slice(0, start)}${block}${current.slice(end + END.length)}`;
   if (!current.trim()) return `${block}\n`;
-  return `${current.replace(/\n*$/, "")}\n\n${block}\n`;
+  return `${current.replace(/(?<!\n)\n*$/, "")}\n\n${block}\n`;
 }
 
 /** The most an instruction file is read to: Nouride's block and a person's lines are a few kilobytes. */
@@ -246,7 +246,7 @@ function withoutBlock(current: string): string {
   const start = current.indexOf(OPENS);
   const end = start >= 0 ? current.indexOf(END, start) : -1;
   if (start < 0 || end < 0) return current;
-  const before = current.slice(0, start).replace(/\n*$/, "");
+  const before = current.slice(0, start).replace(/(?<!\n)\n*$/, "");
   const after = current.slice(end + END.length).replace(/^\n*/, "");
   return before && after ? `${before}\n\n${after}` : before ? `${before}\n` : after;
 }

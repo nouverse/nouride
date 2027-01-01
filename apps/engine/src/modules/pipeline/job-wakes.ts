@@ -28,6 +28,7 @@ import type { ChatTypes } from "./chat-types.ts";
 import { firstId } from "./asleep.ts";
 import { SYSTEM_SENDER, type PipelineDeps } from "./deps.ts";
 import type { TurnContext } from "./turn-context.ts";
+import type { WaitingWakes } from "./waiting-wakes.ts";
 
 const log = createLogger("pipeline");
 
@@ -37,8 +38,8 @@ export interface JobWakesDeps {
   admission: Pick<Admission, "noteJobWake">;
   chatTypes: Pick<ChatTypes, "of">;
   turnContext: Pick<TurnContext, "waitUntilFree" | "goingOn">;
-  /** The pipeline's own set, so `idle()` and `drain()` wait for a wake still waiting on a turn. */
-  pending: Set<Promise<void>>;
+  /** The pipeline's own, so `idle()` and `drain()` wait for a wake still waiting on a turn. */
+  pending: Pick<WaitingWakes, "add">;
   /** How long answers of one call wait for the rest (`answers-together.ts`); a test's is shorter. */
   togetherWaitMs?: number;
 }
@@ -251,9 +252,7 @@ export class JobWakes {
       };
       if (!this.outdated(envelope)) this.o.queue.push(envelope);
     };
-    const wake = this.o.turnContext.waitUntilFree(to, job.chatId, job.gatewayId).then(push);
-    this.o.pending.add(wake);
-    void wake.then(() => this.o.pending.delete(wake));
+    this.o.pending.add(job, this.o.turnContext.waitUntilFree(to, job.chatId, job.gatewayId).then(push));
   }
 }
 

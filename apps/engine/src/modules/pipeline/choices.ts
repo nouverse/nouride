@@ -8,10 +8,10 @@
  *
  * The tool sends it and ends: a person may take an hour to answer, and a coding CLI gives a lent tool a minute. A
  * press is the answer. It becomes the next message of the person who pressed, to the agent that asked, a turn like
- * any other (`requeue`, as Continue under a stopped chain is: `way-on.ts`), and the question is settled: it says what
- * was picked, and its buttons go. A press by anybody else is told whose question it is. A question from an earlier
- * turn still open is settled when the agent asks again in that chat: its buttons would answer a question no longer
- * asked.
+ * any other (`ActiveTurns.pressed`, as Continue under a stopped chain is: `way-on.ts`), and the question is settled: it
+ * says what was picked, and its buttons go. A press by anybody else is told whose question it is. A question from an
+ * earlier turn still open is settled when the agent asks again in that chat: its buttons would answer a question no
+ * longer asked.
  *
  * What a button needs is kept here, in memory and bounded. A restart forgets it, and a press then says to answer in
  * words.
@@ -150,7 +150,7 @@ export async function askInChat(turns: Pick<TurnContext, "deps" | "voice" | "cho
  * meets: a press is the same message.
  */
 export function choicePresses(deps: {
-  ctx: Pick<TurnContext, "choices" | "returned" | "requeue">;
+  ctx: Pick<TurnContext, "choices" | "pressed">;
   agent: (id: string) => LoadedAgent | undefined;
   mayAsk: (press: ButtonPress, agent: LoadedAgent) => boolean;
   platform: (gatewayId: string) => MessageEnvelope["gateway"] | undefined;
@@ -178,12 +178,12 @@ export function choicePresses(deps: {
       chatType: press.chatType,
       senderId: press.senderId,
       senderName: press.senderName,
+      ...(press.senderAlso ? { senderAlso: press.senderAlso } : {}),
       text: choice,
       timestamp: (deps.now ?? Date.now)(),
       raw: null,
     };
-    deps.ctx.returned.set(answer, asked.agentId);
-    deps.ctx.requeue?.(answer);
+    deps.ctx.pressed(answer, asked.agentId);
     return { settled: picked(asked, choice, press.senderName) };
   };
   return { owns: (data) => data.startsWith(PRESS), press: async (pressed) => press(pressed) };

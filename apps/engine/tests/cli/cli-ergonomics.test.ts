@@ -12,7 +12,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, s
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterOptions, bareArgs, flagValue, hasFlag, normalizeArgv, takeFlag, progressOf, waitBack, waitUntilBack, type Seen } from "@nouride/cli-kit";
+import { bareArgs, flagValue, hasFlag, normalizeArgv, dispatchedArgv, takeFlag, progressOf, waitBack, waitUntilBack, type Seen } from "@nouride/cli-kit";
 import { restartHint, startHint } from "@/service/hints.ts";
 import { followFrom } from "../../../cli/src/commands/logs.ts";
 import { installFingerprint } from "@/modules/web/health.ts";
@@ -147,12 +147,27 @@ describe("argv (D14)", () => {
     expect(takeFlag(["jobs"], "--json")).toBe(false);
   });
 
-  test("the words without their flags, and everything after -- as words", () => {
+  test("the words without their flags, and everything after -- as words too", () => {
     expect(bareArgs(["restore", "--force", "--", "--odd-name.db"])).toEqual(["restore", "--odd-name.db"]);
-    expect(afterOptions(["check", "--", "rm", "-rf", "/"])).toEqual(["rm", "-rf", "/"]);
-    expect(afterOptions(["check", "rm"])).toBeNull();
   });
 
+});
+
+describe("another command's line", () => {
+  test("a word after --arg is never a flag of ours", () => {
+    const argv = ["add", "--command", "srv", "--arg", "--stdin", "--arg", "--help", "--arg", "--name", "--name", "db"];
+    expect([hasFlag(argv, "--stdin"), hasFlag(argv, "--help"), flagValue(argv, "--name")]).toEqual([false, false, "db"]);
+  });
+
+  test("what follows policy check is the command as typed, its flags and --json among them", async () => {
+    const typed = ["--json", "policy", "check", "rm", "--json", "--mode=fast", "--help"];
+    expect(dispatchedArgv(typed)).toEqual({ argv: ["policy", "check", "rm", "--json", "--mode=fast", "--help"], json: true, valued: [] });
+    expect(dispatchedArgv(["policy", "check", "--json", "ls"])).toEqual({ argv: ["policy", "check", "ls"], json: true, valued: [] });
+    const asked = await runCli(["policy", "check", "git", "checkout", "--help", "--", "x=--y"], { cwd: dir, config: join(dir, "config.toml") });
+    expect(plain(asked.out)).toContain("$ git checkout --help -- x=--y");
+    const help = await runCli(["policy", "check", "--help"], { cwd: dir, config: join(dir, "config.toml") });
+    expect(plain(help.out)).toContain("nouride policy check <command…>");
+  });
 });
 
 describe("exit codes and --json (D5)", () => {
@@ -645,13 +660,13 @@ describe("--wait (D12)", () => {
   const before = { uptime: 600 };
 
   test("where a restart is, from one look at /health", () => {
-    expect(progressOf(before, { reachable: true, status: "ok", uptime: 601 }, false)).toEqual({ kind: "waiting" });
-    expect(progressOf(before, { reachable: false }, false)).toEqual({ kind: "down" });
-    expect(progressOf(before, { reachable: true, status: "shutting_down" }, false)).toEqual({ kind: "down" });
-    expect(progressOf(before, { reachable: true, status: "starting", phase: "connecting gateways" }, true)).toEqual({ kind: "starting", phase: "connecting gateways" });
-    expect(progressOf(before, { reachable: true, status: "ok", uptime: 2, version: "0.7.4" }, true)).toMatchObject({ kind: "back", version: "0.7.4" });
+    expect(progressOf(before, { reachable: true, status: "ok", uptime: 601 }, false, 0)).toEqual({ kind: "waiting" });
+    expect(progressOf(before, { reachable: false }, false, 0)).toEqual({ kind: "down" });
+    expect(progressOf(before, { reachable: true, status: "shutting_down" }, false, 0)).toEqual({ kind: "down" });
+    expect(progressOf(before, { reachable: true, status: "starting", phase: "connecting gateways" }, true, 0)).toEqual({ kind: "starting", phase: "connecting gateways" });
+    expect(progressOf(before, { reachable: true, status: "ok", uptime: 2, version: "0.7.4" }, true, 0)).toMatchObject({ kind: "back", version: "0.7.4" });
     // Quicker than a poll: never seen to go, but younger than the process asked to.
-    expect(progressOf(before, { reachable: true, status: "ok", uptime: 1 }, false)).toMatchObject({ kind: "back" });
+    expect(progressOf(before, { reachable: true, status: "ok", uptime: 1 }, false, 0)).toMatchObject({ kind: "back" });
   });
 
   /** A clock that moves only when the wait sleeps, and looks that come from a script. */
@@ -688,6 +703,37 @@ describe("--wait (D12)", () => {
       "starting: connecting gateways",
       "back, 0.7.4",
     ]);
+  });
+
+  test("one unanswered look is not the restart: the old process answering again is still the old one", async () => {
+    const run = scripted([
+      { reachable: true, status: "ok", uptime: 1000 },
+      { reachable: false },
+      { reachable: true, status: "ok", uptime: 1003 },
+      { reachable: true, status: "ok", uptime: 2, version: "0.7.4" },
+    ]);
+    expect(await waitUntilBack({ uptime: 999 }, run.deps)).toMatchObject({ back: true, version: "0.7.4", tookMs: 1500 });
+    expect(run.said.map((line) => line.replace(/^\d+s\s+/, ""))).toEqual([
+      "still the old process, finishing what is running before it restarts",
+      "stopped",
+      "still the old process, finishing what is running before it restarts",
+      "back, 0.7.4",
+    ]);
+  });
+
+  test("with no look from before, neither the old process nor a silence of it reads as back", () => {
+    expect(progressOf({}, { reachable: true, status: "ok", uptime: 900 }, false, 1_000)).toEqual({ kind: "waiting" });
+    expect(progressOf({}, { reachable: true, status: "ok", uptime: 900 }, true, 60_000)).toEqual({ kind: "waiting" });
+    expect(progressOf({}, { reachable: true, status: "ok", uptime: 8 }, true, 60_000)).toMatchObject({ kind: "back" });
+  });
+
+  test("a daemon young when asked is back once it has gone and a process younger than the wait answers", () => {
+    expect(progressOf({ uptime: 3 }, { reachable: true, status: "ok", uptime: 6 }, true, 20_000)).toMatchObject({ kind: "back" });
+  });
+
+  test("an answer with no uptime is taken for the new process once the old was seen to go", () => {
+    expect(progressOf({ uptime: 600 }, { reachable: true, status: "ok" }, false, 1_000)).toEqual({ kind: "waiting" });
+    expect(progressOf({ uptime: 600 }, { reachable: true, status: "ok" }, true, 1_000)).toMatchObject({ kind: "back" });
   });
 
   test("not back by the end of the wait is said, not waited on forever", async () => {

@@ -18,7 +18,8 @@
  * - `explain` — a turn as Claude Code writes one: its explanation in two chunks, a command announced while its input
  *   still streams, then a closing line (0.8.7);
  * - `look` — answers with the prompt's blocks as it got them, JSON, so a test reads what reached it (0.8.7);
- * - `script` — the updates in `FAKE_SCRIPT`, JSON, sent in order, `{"sleep": ms}` a pause between them (0.8.7);
+ * - `script` — the updates in `FAKE_SCRIPT`, JSON, sent in order, `{"sleep": ms}` a pause between them (0.8.7).
+ *   `FAKE_STOPS`, a list of stop reasons: how each prompt in turn ends;
  * - `steer` (0.8.10) — offers `_session/steering` (`_meta.steering.supported` in its handshake) and answers it with
  *   `FAKE_STEER`: `injected` puts the words into the running prompt, which then answers "Steered: <words>" — or, with no
  *   prompt running, `promptRequired`, as claude-agent-acp does with `idleBehavior`; `promptRequired`, `failed` and
@@ -26,7 +27,8 @@
  *   `FAKE_TOOLS` of them back to back, 5 ms apart, as Codex runs its steps — and waits for a steer up to
  *   `FAKE_STEER_WAIT_MS` (3 s), then answers "Done: <prompt>". Each steer goes to stderr as `steer:<words>`.
  *   `FAKE_STEER_OFFER=no`: the same CLI, not offering the extension. `FAKE_TOOL_HELPER=1`: the tool call is a
- *   helper's the CLI started itself, marked in its `_meta` as `{ fake: { startedBy: "agent-1" } }`.
+ *   helper's the CLI started itself, marked in its `_meta` as `{ fake: { startedBy: "agent-1" } }`. `FAKE_STEER_DIES=1`:
+ *   the process exits a moment after it answered a steer, its prompt unanswered.
  * - `byprompt` — takes a message mid-prompt as a second `session/prompt`, as Antigravity does (seen on the live box):
  *   a prompt says "Working." 50 ms on, and only then is running; a prompt that comes into a running one answers that
  *   one at once, with no usage, and goes on: "Steered: <words>", its usage 20 (`byprompt:<words>` on stderr). With none,
@@ -92,15 +94,19 @@
  * `FAKE_RESUMED_ON=<model>`: a session it reopens says its options, on that model, as Claude Code's says the model its
  * transcript ends on. Unset, reopening answers nothing.
  *
+ * `FAKE_OPEN_GATE=<file>`: while `<file>.shut` is there, a session opened or reopened says `opening` and waits for `<file>`.
+ * `FAKE_MODE_GATE=<file>`: the same, for setting a session's mode;
+ * `FAKE_START_GATE=<file>`: the same, before it answers anything. Each says it waits in `<file>.waiting` too.
+ *
  * Each session's folder, each mode, model and effort it is set to, and each session reopened or closed goes to stderr,
  * which the connection keeps. A closed session refuses a prompt, as claude-agent-acp does ("Session not found"), until
  * it is reopened.
  */
 
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { AcpError, AcpServer, authRequired, type ContentBlock, type McpServer, type PromptUsage, type SessionChannel, type SessionConfigOption, type StopReason } from "@nouride/acp";
-import { sleep } from "../../wait.ts";
+import { AcpError, AcpServer, authRequired, type ContentBlock, type McpServer, type PromptUsage, type SessionChannel, type SessionConfigOption, type StopReason, type ToolCall } from "@nouride/acp";
+import { eventually, sleep } from "../../wait.ts";
 import { Gates, LIMIT, type Speaks } from "./fake-gates.ts";
 
 const mode = process.env.FAKE_MODE ?? "";
@@ -122,6 +128,8 @@ const servers = new Map<string, McpServer[]>();
 const listedAtOpen = new Map<string, string>();
 /** How many prompts said their context from `FAKE_CONTEXTS`. */
 let contexts = 0;
+/** How many `script` prompts ended, for `FAKE_STOPS`. */
+let scripted = 0;
 const efforts = JSON.parse(process.env.FAKE_EFFORTS ?? "{}") as Record<string, string[]>;
 const settings = new Map<string, { model: string; effort?: string }>();
 const closed = new Set<string>();
@@ -154,6 +162,15 @@ let told: string | null = null;
 let refusedOnce = false;
 let saidEnd = false;
 
+/** `FAKE_OPEN_GATE=<file>`: opening or reopening a session says `opening`, and waits for the file while `<file>.shut` is there. */
+async function openGate(gate: string | undefined): Promise<void> {
+  if (!gate || !existsSync(`${gate}.shut`)) return;
+  process.stderr.write("opening\n");
+  writeFileSync(`${gate}.waiting`, "");
+  // Not for good: a test that has gone would leave this process behind.
+  await eventually(() => existsSync(gate), 60_000, "the gate");
+}
+
 const server = new AcpServer({
   transport: {
     send: (line) => {
@@ -184,6 +201,7 @@ const server = new AcpServer({
         if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "refused\n");
         throw authRequired("Authentication required");
       }
+      await openGate(process.env.FAKE_OPEN_GATE);
       if (process.env.FAKE_NEEDS_TOLD && told !== process.env.FAKE_NEEDS_TOLD) throw authRequired("Authentication required: no auth method id provided");
       const sessionId = nextId();
       if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "session\n");
@@ -210,6 +228,7 @@ const server = new AcpServer({
           loadSession: async ({ sessionId, meta }: { sessionId: string; meta?: unknown }, channel: SessionChannel) => {
             if (process.env.FAKE_LOAD === "gone") throw new Error(`Session not found: ${sessionId}`);
             gates?.reopened(sessionId);
+            await openGate(process.env.FAKE_OPEN_GATE);
             process.stderr.write(`loaded:${sessionId}\n`);
             closed.delete(sessionId);
             // One begun after it is another session, as a real CLI's ids are.
@@ -236,7 +255,10 @@ const server = new AcpServer({
             return { sessionId, modes: { currentModeId: "default", availableModes: [{ id: "default", name: "default" }] }, configOptions: optionsOf(sessionId) };
           },
         }),
-    setMode: async (_sessionId, modeId) => void process.stderr.write(`mode:${modeId}\n`),
+    setMode: async (_sessionId, modeId) => {
+      await openGate(process.env.FAKE_MODE_GATE);
+      process.stderr.write(`mode:${modeId}\n`);
+    },
     setConfigOption: async (sessionId, configId, value) => {
       const option = optionsOf(sessionId).find((entry) => entry.id === configId);
       if (!option) throw new Error(`Unknown config option: ${configId}`);
@@ -331,11 +353,18 @@ const server = new AcpServer({
           said("Helper done.");
           process.stderr.write(`helper-done:${sessionId}\n`);
         };
+        // `FAKE_HELPER_ASKS=1`: the helper asks leave for a command of its own before it ends, the turn over by then.
+        if (ended === "helper ended" && process.env.FAKE_HELPER_ASKS === "1") {
+          const asked = await channel.requestPermission({ toolCallId: "h3", title: "git push", kind: "execute", name: "Bash", rawInput: { command: "git push" }, ...helpers } as never, [{ optionId: "ok", name: "Allow", kind: "allow_once" }]);
+          process.stderr.write(`helper-asked:${asked.outcome}\n`);
+        }
         if (ended === "helper ended") finish();
         // Handed off to the next prompt: the helper goes on, and what comes of it is said with no prompt running.
         else setTimeout(finish, Number(process.env.FAKE_HELPER_MS ?? 400));
         process.stderr.write(`held-answered:${ended}\n`);
-        return "end_turn";
+        // `FAKE_HELD_TOKENS`: what the whole prompt spent, its helpers' work with it.
+        const spent = Number(process.env.FAKE_HELD_TOKENS ?? 0);
+        return spent > 0 ? { stopReason: "end_turn" as const, usage: { totalTokens: spent, inputTokens: spent, outputTokens: 0, cachedReadTokens: null, cachedWriteTokens: null } } : "end_turn";
       }
       if (mode === "command") {
         channel.update({ sessionUpdate: "tool_call", toolCallId: "c1", title: "ffmpeg -i talk.mp4 cut.mp4", kind: "execute", name: "Bash", status: "in_progress" });
@@ -360,7 +389,8 @@ const server = new AcpServer({
           else if (entry.echo === true) channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: text(prompt) } });
           else channel.update(entry as never);
         }
-        return "end_turn";
+        // `FAKE_STOPS`, a list: how each prompt in turn ends.
+        return (process.env.FAKE_STOPS?.split(",")[scripted++] as StopReason | undefined) ?? "end_turn";
       }
       if (mode === "look") {
         channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify(prompt) } });
@@ -528,7 +558,9 @@ async function askedById(channel: SessionChannel): Promise<"end_turn"> {
 /** What the CLI would do with Nouride's MCP server: list its tools, call two, and say what came back. */
 /**
  * `FAKE_MCP_ASKS`: it asks before calling this tool of the server it was given, as a CLI on a mode that asks does.
- * `FAKE_MCP_ASKS_AS=grok`: it asks as Grok Build does, the tool named in the title alone (`nouride__notes`).
+ * `FAKE_MCP_ASKS_AS=grok`: it asks as Grok Build does, with no name: the tool in the title and in its input's `tool_name`.
+ * `FAKE_MCP_ASKS_AS=antigravity`: as the newest Antigravity does, by its one tool for every server's.
+ * `FAKE_MCP_ASKS_AS=command`: it asks for a command of its own that has the tool's name among its words.
  * `FAKE_MCP_ASKS_AS=codex`: as Codex does (codex-acp 2.13.0), the call said first, `nouride: notes` over its server and
  * tool, then asked for by its id alone.
  */
@@ -536,8 +568,15 @@ async function mayCallNouride(channel: SessionChannel): Promise<boolean> {
   const asks = process.env.FAKE_MCP_ASKS;
   if (!asks) return true;
   if (process.env.FAKE_MCP_ASKS_AS === "codex") channel.update({ sessionUpdate: "tool_call", toolCallId: "m1", kind: "execute", title: `nouride: ${asks}`, status: "in_progress", rawInput: { server: "nouride", tool: asks, arguments: { text: "hello" } } });
-  const named = process.env.FAKE_MCP_ASKS_AS === "grok" ? { title: `nouride__${asks}` } : { title: `mcp_nouride_${asks}`, name: `mcp_nouride_${asks}` };
-  const call = process.env.FAKE_MCP_ASKS_AS === "codex" ? ({ toolCallId: "m1", kind: "execute", status: "pending" } as never) : { toolCallId: "m1", ...named, kind: "other" as const, rawInput: { text: "hello" } };
+  const line = `cat list.txt nouride__${asks}`;
+  const forms: Record<string, Omit<ToolCall, "toolCallId">> = {
+    grok: { title: `nouride__${asks}`, kind: "other", rawInput: { variant: "UseTool", tool_name: `nouride__${asks}`, tool_input: { text: "hello" } } },
+    antigravity: { title: `MCP Tool ${asks}`, name: "call_mcp_tool", kind: "other", rawInput: { ServerName: "nouride", ToolName: asks, Arguments: { text: "hello" } } },
+    codex: { kind: "execute", status: "pending" },
+    command: { title: line, kind: "execute", rawInput: { command: line } },
+  };
+  const form = forms[process.env.FAKE_MCP_ASKS_AS ?? ""] ?? { title: `mcp_nouride_${asks}`, name: `mcp_nouride_${asks}`, kind: "other", rawInput: { text: "hello" } };
+  const call = { toolCallId: "m1", ...form } as ToolCall & { title: string };
   const asked = await channel.requestPermission(call, [
     { optionId: "ok", name: "Allow", kind: "allow_once" },
     { optionId: "no", name: "Reject", kind: "reject_once" },
@@ -592,10 +631,12 @@ function steering(line: string): boolean {
   }
   if (outcome === "startedNewTurn") wentIn.set(session, (wentIn.get(session) ?? 0) + 1);
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { outcome } })}\n`);
+  if (process.env.FAKE_STEER_DIES === "1") setTimeout(() => process.exit(1), 50);
   return true;
 }
 
 let buffer = "";
+await openGate(process.env.FAKE_START_GATE);
 process.stdin.on("data", (chunk) => {
   buffer += chunk.toString();
   let index: number;

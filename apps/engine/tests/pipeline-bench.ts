@@ -60,7 +60,7 @@ export interface BenchOptions {
   /** Wraps the scripted provider — to fail from the n-th request, to hold one open — or stands in for it. */
   fetch?: (scripted: typeof fetch) => typeof fetch;
   /** What the model answers when the daemon asks it to name a conversation (`scriptedOpenAI`'s `names`). */
-  names?: { text?: string; refuse?: number }[];
+  names?: { text?: string; refuse?: number; cut?: true }[];
   /** What the provider's `/models` lists — none when unsaid. Answered before `fetch`, which sees only the turns' requests. */
   models?: Record<string, unknown>[];
   /** Provider attempts before a turn gives up; 1 when the provider fails on purpose. */

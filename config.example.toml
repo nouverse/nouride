@@ -245,11 +245,11 @@ job_max_ms = 0                      # stop a background job still running after 
 mode = "pair"
 
 # Pre-approved senders, let in without pairing in "pair" and "allowlist" mode ("open" lets everyone in).
-# Two spellings:
-#   "123456789"                   bare id
-#   "telegram:nouva:123456789"    fully qualified — reach for this when one daemon runs bots on more
-#                                 than one platform, since a Telegram id and a Discord snowflake are
-#                                 both numeric and a bare id can match on the wrong one
+# Where it counts, then who: a phone number with its country code on WhatsApp, an id or a username elsewhere.
+#   "whatsapp:main:+62 812-3456-7890"   on one connection
+#   "telegram:123456789"                on every Telegram connection
+#   "123456789"                         on every connection. Read as a phone number or a username only when a single
+#                                       one of the chat apps connected could mean somebody by it.
 allowlist = []
 
 [security.exec]
@@ -752,7 +752,10 @@ track = "latest"
 # The platform and the account, and nothing between them:
 #
 #   "discord:214777"                        the person on Discord, whichever of our bots they address
-#   "whatsapp:628111000001@s.whatsapp.net"  the person on WhatsApp, whichever of our numbers they write to
+#   "whatsapp:+62 811 1000 001"             the person on WhatsApp, whichever of our numbers they write to
+#
+# On WhatsApp that is the phone number with its country code. The address it stands for,
+# "whatsapp:628111000001@s.whatsapp.net", is the same account.
 #
 # A connection in the middle — "discord:nero:214777", "whatsapp:nouva:628…" — is refused, naming the
 # account: it named somebody only while they talked to that one bot. Who may talk to which bot is a
@@ -763,9 +766,11 @@ track = "latest"
 #
 # ## One person, several addresses
 #
-# Use `ids` when the same human reaches you more than one way: WhatsApp reports both a `@lid` and a
-# phone number for one account, and a household member has a Telegram id as well. One person means one
-# name and one set of notes, instead of three copies that drift apart on the next edit.
+# Use `ids` when the same human reaches you more than one way: WhatsApp for one, Telegram for another. One
+# person means one name and one set of notes, instead of copies that drift apart on the next edit. WhatsApp
+# delivers most people under a hidden `@lid` with their number beside it: the number is enough here, and the
+# hidden id is added the first time they write. A username, "telegram:@sam_lee", makes way for the account's
+# id in the same way.
 #
 # ## Where they are written
 #
@@ -777,7 +782,7 @@ track = "latest"
 # changes in it after a rollback is moved again at the next start of 0.8.18. people/gading.toml:
 #
 #   [person]
-#   ids   = ["telegram:5550001111", "discord:214777", "whatsapp:628111000001@s.whatsapp.net"]
+#   ids   = ["telegram:5550001111", "discord:214777", "whatsapp:+62 811 1000 001"]
 #   name  = "Gading"
 #   notes = "Runs the homelab. Prefers short answers and Indonesian."
 #   facts = "auto"     # what the nightly pass learns about them, over [memory] facts; absent follows it
@@ -871,12 +876,14 @@ provider = ""               # a [providers.*] profile that embeds, e.g. one poin
 model = ""                  # e.g. "bge-m3" or "text-embedding-3-small"
 dimensions = 512            # asked of models that can shorten their vectors; others keep their own
 
-# Nouride as an MCP server at /mcp: other tools (Claude Code, an editor) read this install's
-# memory and personas with a token that belongs to a person and names its agents and scopes —
+# Nouride as an MCP server at /mcp: other tools (Claude Code, an editor) ask this install's agents and
+# read its memory with a token that belongs to a person and names its agents and scopes —
 # nouride mcp-server token create. The other direction, an agent using someone else's MCP server, is a
 # server in the install's library (agents/mcp.toml, `nouride mcp add`) switched on for that agent.
 [mcp_server]
 enabled = false
+max_wait_seconds = 90       # the longest one call waits for an agent's answer; the work goes on after it.
+                            # A proxy in front may end a request that says nothing for longer (Cloudflare: 100 s).
 
 # Scheduled work — reminders, recurring checks, daily reports.
 #

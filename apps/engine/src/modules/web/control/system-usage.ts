@@ -33,7 +33,7 @@ export function folderSizesOf(stdout: string): { totalBytes: number; entries: { 
   const entries: { name: string; bytes: number }[] = [];
   for (const line of stdout.split("\n")) {
     const match = /^(\d+)\t\.\/(.+)$/.exec(line);
-    if (match) entries.push({ name: match[2]!.replace(/\/+$/, ""), bytes: Number(match[1]) * 1024 });
+    if (match) entries.push({ name: match[2]!.replace(/(?<!\/)\/+$/, ""), bytes: Number(match[1]) * 1024 });
   }
   if (entries.length === 0) return null;
   return { totalBytes: entries.reduce((sum, entry) => sum + entry.bytes, 0), entries: entries.sort((a, b) => b.bytes - a.bytes) };

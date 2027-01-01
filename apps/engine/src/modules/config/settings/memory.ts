@@ -7,7 +7,7 @@
  * readable for `transcript_days`, its summary forever, and an agent's own `MEMORY.md` is never swept.
  */
 
-import { ConfigError, createLogger, type FactsMode, type GlobalConfig, type MemorySection } from "@nouride/shared";
+import { ConfigError, createLogger, type FactsMode, type GlobalConfig, type MemorySection, wholeJson } from "@nouride/shared";
 import { MemoryConfigError, type MemoryField, validateMemory } from "@/modules/config/global/validate-memory.ts";
 import { CONFIG_ENUMS } from "@/modules/config/schema.ts";
 import { type TomlScalar, upsertTomlTable } from "@/modules/config/edit.ts";
@@ -299,7 +299,7 @@ const PROBE_TIMEOUT_MS = 60_000;
  * model's vectors are not built to be compared. OpenAI and Gemini refuse a chat model on their own.
  */
 async function ollamaCapabilities(baseUrl: string, model: string): Promise<string[] | null> {
-  const origin = baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
+  const origin = baseUrl.replace(/(?<!\/)\/+$/, "").replace(/\/v1$/, "");
   try {
     const response = await fetch(`${origin}/api/show`, {
       method: "POST",
@@ -308,7 +308,7 @@ async function ollamaCapabilities(baseUrl: string, model: string): Promise<strin
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) return null;
-    const body = (await response.json()) as { capabilities?: unknown };
+    const body = (await wholeJson(response)) as { capabilities?: unknown };
     return Array.isArray(body.capabilities) ? body.capabilities.filter((item): item is string => typeof item === "string") : null;
   } catch {
     return null;

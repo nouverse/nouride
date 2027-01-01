@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { TransientSecrets } from "@nouride/secrets";
-import { addLogSink, type MessageEnvelope } from "@nouride/shared";
+import { addLogSink, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { ChatSecrets } from "@/modules/pipeline/chat-secrets.ts";
@@ -38,7 +38,7 @@ afterEach(() => {
   for (const fn of cleanup.splice(0).reverse()) fn();
 });
 
-async function bench(turns: Parameters<typeof scriptedOpenAI>[0], o: { chatType?: MessageEnvelope["chatType"]; access?: Record<string, unknown> } = {}) {
+async function bench(turns: Parameters<typeof scriptedOpenAI>[0], o: { chatType?: MessageEnvelope["chatType"]; access?: Record<string, unknown>; provider?: string } = {}) {
   const gateway = new FakeGateway("telegram:nouva");
   const held = new TransientSecrets();
   let chatEvents: ChatEventStore | undefined;
@@ -48,6 +48,7 @@ async function bench(turns: Parameters<typeof scriptedOpenAI>[0], o: { chatType?
     maxAttempts: 1,
     gateway,
     ...(o.access ? { config: { security: { access: o.access } } } : {}),
+    configure: (config) => void (o.provider && (config.providers[o.provider] = config.providers.test!)),
     deps: (built) => {
       chatEvents = new ChatEventStore(built.db);
       roomMessages = new RoomMessageStore(built.db);
@@ -110,6 +111,14 @@ describe("a credential sent in a one-to-one chat", () => {
     expect(logged.length).toBeGreaterThan(0);
     expect(b.disk()).not.toContain(TOKEN);
     expect(b.disk()).toContain(handle!);
+  });
+
+  test("a model named with its provider is none, though the provider is called as a credential is", async () => {
+    const b = await bench([{ text: "ok" }], { provider: "acme-token-plan" });
+    b.say("m1", "what about acme-token-plan:glm-5.2?");
+    await b.pipeline.idle();
+    expect(b.prompts()).toEqual(["what about acme-token-plan:glm-5.2?"]);
+    expect(b.told()).toEqual(["ok"]);
   });
 
   test("sent again, it is the same handle, and the person is not told twice", async () => {
@@ -201,6 +210,26 @@ describe("ChatSecrets", () => {
     }
   });
 
+  test("leaves a model said with its provider as it is, whatever a provider here is called, and takes a key said so", () => {
+    const secrets = new ChatSecrets(new TransientSecrets(), Date.now, (name) => name === "acme-token-plan");
+    for (const text of ["/model acme-token-plan:glm-5.2", "pakai acme-token-plan:deepseek-v4.1-flash-1214 ya", "(acme-token-plan:Kimi-K2.6)"]) {
+      const message = from(text);
+      expect([secrets.take(message), message.text]).toEqual([[], text]);
+    }
+    // Not after a blank, where a key is what a person writes, nor for one that is no provider here.
+    for (const text of ["acme-token-plan:Zq9xW2vB7nM4kL8pTr3s", "acme-token-plan:9f8e7d6c5b4a39281706f5e4d3c2b1a0", "acme-token-plan: glm-5.2", "other-token-plan:glm-5.2"]) {
+      const message = from(text);
+      secrets.take(message);
+      expect(message.text).toMatch(/^(?:acme|other)-token-plan: ?\$TMP_SECRET_[0-9A-F]{12}$/);
+    }
+    // A key known by how its maker begins it is one, however much like words the rest of it is.
+    for (const [maker, more] of [["glpat-", 20], ["AIza", 35], ["GOCSPX-", 28], ["hf_", 34]] as const) {
+      const message = from(`acme-token-plan:${maker}${"abcdefghijklmnopqrstuvwxyz".repeat(2).slice(0, more)}`);
+      secrets.take(message);
+      expect(message.text).toMatch(/^acme-token-plan:\$TMP_SECRET_[0-9A-F]{12}$/);
+    }
+  });
+
   test("`/secret set` keeps what follows the name whatever it looks like — says nothing of it, and is not put back", () => {
     const secrets = new ChatSecrets(new TransientSecrets());
     const message = from("/secret set wifi_kantor rumah123");
@@ -210,6 +239,80 @@ describe("ChatSecrets", () => {
     expect(message.text).toBe(`/secret set wifi_kantor ${handle}`);
     expect(secrets.held.get(handle!, secretScope(message))?.value).toBe("rumah123");
     expect(secrets.putBack(message)).toEqual([]);
+  });
+
+  test("`/secret set` keeps the whole value where a part of it is known as a credential: an address with its password, a header", () => {
+    const secrets = new ChatSecrets(new TransientSecrets());
+    const kept = (text: string | undefined) => secrets.held.get(text?.match(/\$TMP_SECRET_[0-9A-F]{12}$/)?.[0] ?? "", secretScope(from("")));
+    for (const value of ["postgres://app:S3cretPassw0rd@db.local:5432/main", `token: ${TOKEN}`, "Authorization: Bearer Zq9xW2vB7nM4kL8pQ1", 'password="two, words;"\nand a second line']) {
+      const message = from(`/secret set database_url ${value}`);
+      expect([value, secrets.take(message)]).toEqual([value, []]);
+      expect(message.text).toMatch(/^\/secret set database_url \$TMP_SECRET_[0-9A-F]{12}$/);
+      expect(kept(message.text)?.value).toBe(value);
+      const reply = from("yes, that one", { quotedText: `/secret set database_url ${value}` });
+      secrets.take(reply);
+      expect(kept(reply.quotedText)?.value).toBe(value);
+    }
+    // One that is a known kind of key as a whole is called what it is.
+    const key = from(`/secret set github ${TOKEN}`);
+    secrets.take(key);
+    expect(kept(key.text)).toMatchObject({ value: TOKEN, label: "a GitHub token" });
+  });
+
+  test("a key typed where the name goes is taken out as well, in the message and in a quote of it", () => {
+    const secrets = new ChatSecrets(new TransientSecrets());
+    for (const typed of [`/secret set ${TOKEN} github`, `/secret set GITHUB_TOKEN=${TOKEN} please`]) {
+      const message = from(typed);
+      const reply = from("yes, that one", { quotedText: typed });
+      secrets.take(message);
+      secrets.take(reply);
+      for (const text of [message.text, reply.quotedText]) expect(text).toMatch(/^\/secret set (GITHUB_TOKEN=)?\$TMP_SECRET_[0-9A-F]{12} \$TMP_SECRET_[0-9A-F]{12}$/);
+    }
+  });
+
+  test("so does one the command refuses: a word it does not know, and a name written on to the value", () => {
+    const secrets = new ChatSecrets(new TransientSecrets());
+    for (const [typed, kept] of [["/secret add wifi_kantor rumah123", "/secret add wifi_kantor "], ["/secret save wifi_kantor rumah 123", "/secret save wifi_kantor "], ["/secret set wifi_kantor=rumah123", "/secret set wifi_kantor="], ["/secret set url_kantor=a=b", "/secret set url_kantor="]] as const) {
+      const message = from(typed);
+      expect([typed, secrets.take(message)]).toEqual([typed, []]);
+      expect([typed, message.text.replace(/\$TMP_SECRET_[0-9A-F]{12}$/, "")]).toEqual([typed, kept]);
+    }
+    const two = from("/secret set wifi_kantor=rumah 123");
+    secrets.take(two);
+    expect(two.text).toMatch(/^\/secret set wifi_kantor=\$TMP_SECRET_[0-9A-F]{12} \$TMP_SECRET_[0-9A-F]{12}$/);
+    const colon = from("/secret set wifi_kantor:rumah 123");
+    secrets.take(colon);
+    expect(colon.text).not.toContain("rumah");
+    const onto = from("/secret store:wifi_kantor rumah123");
+    secrets.take(onto);
+    expect(onto.text).toMatch(/^\/secret store:\S+ \$TMP_SECRET_[0-9A-F]{12}$/);
+    // The command's other words name a secret and hold none.
+    for (const [typed, kept] of [["/secret wifi_kantor rumah123", "/secret wifi_kantor "], ["/secret wifi_kantor:rumah123", "/secret wifi_kantor:"], ["/secret keep wifi_kantor rumah 123", "/secret keep wifi_kantor "], ["/secret create wifi_kantor rumah123", "/secret create wifi_kantor "], ["/secret set wifi_kantor:rumah123", "/secret set wifi_kantor:"], ["/secrets set wifi_kantor rumah123", "/secrets set wifi_kantor "], ["/secret simpan wifi_kantor rumah123", "/secret simpan "], ["/secret new-wifi rumah123", "/secret new-wifi "], ["/secret can.bus rumah123", "/secret can.bus "], ["/secret can/bus rumah123", "/secret can/bus "], ["/secret new@home rumah123", "/secret new@home "], ["/secret get:rumah123", "/secret get:"], ["/secret wifi_kantor: rumah123", "/secret wifi_kantor: "]]) {
+      const message = from(typed!);
+      expect([typed, secrets.take(message), message.text.replace(/\$TMP_SECRET_[0-9A-F]{12}$/, "")]).toEqual([typed, [], kept]);
+    }
+    for (const text of ["/secret undo", "/secret list", "/secret forget wifi_kantor", "/secret set wifi_kantor", "/secret remove wifi_kantor please", "/secret how do I keep one?", "/secret do you keep these?", "/secret which ones are here", "/secret apa itu wifi_kantor?", "/secret lihat wifi_kantor", "/secret: what is it", "/secret help: how do I keep one", "/secret what's this about", "/secret list, please"]) {
+      const message = from(text);
+      secrets.take(message);
+      expect(message.text).toBe(text);
+    }
+  });
+
+  test("so does one that opens with whom it is for, as a room has it, and one that is quoted", () => {
+    const agents = [["nouva", "Nouva"], ["nero", "Nero | Infra Agent"]].map(([id, displayName]) => ({ config: { id, displayName } }) as LoadedAgent);
+    const secrets = new ChatSecrets(new TransientSecrets(), Date.now, () => false, () => agents);
+    for (const opening of ["@Nouva ", "@nouva, ", "nouva: ", "Nouva, ", "nouva ", "<@123456> ", "@NouvaHomeBot @Nero ", "Nero | Infra Agent: ", "<@123456> nouva, ", "@NouvaHomeBot Nero | Infra Agent: ", "@Nero | Infra Agent, ", "nouva: Nouva, ", " \n", "nouva, @NouvaHomeBot ", "nouva, nero, ", "@NouvaHomeBot nero, <@123456> "]) {
+      const message = from(`${opening}/secret set wifi_kantor rumah123`, { chatType: "group" });
+      expect([opening, secrets.take(message)]).toEqual([opening, []]);
+      expect(message.text).toMatch(/\/secret set wifi_kantor \$TMP_SECRET_[0-9A-F]{12}$/);
+      expect(message.text.startsWith(`${opening}/secret`)).toBe(true);
+    }
+    const reply = from("yes, that one", { quotedText: "@Nouva /secret set wifi_kantor rumah123" });
+    expect(secrets.take(reply).map((secret) => secret.label)).toEqual(["a secret to keep"]);
+    expect(reply.quotedText).toMatch(/^@Nouva \/secret set wifi_kantor \$TMP_SECRET_[0-9A-F]{12}$/);
+    // Words about the command are words: no value is known in them.
+    const about = from("nouvaan tahu cara pakai /secret set wifi_kantor rumah123?");
+    expect([secrets.take(about), about.text]).toEqual([[], "nouvaan tahu cara pakai /secret set wifi_kantor rumah123?"]);
   });
 
   test("/secret undo: the message as written, as an edit of itself — its handle let go — and only while an edit is answered", () => {
@@ -231,6 +334,18 @@ describe("ChatSecrets", () => {
     secrets.take(from(`again ${TOKEN}`, { id: "m8", timestamp: now }));
     now += EDIT_WINDOW_MS;
     expect(secrets.putBack({ gatewayId: "telegram:nouva", chatId: "814", senderId: "u1" })).toEqual([]);
+  });
+
+  test("a credential said twice in one message is one, called what it was first, and one the message came with is not added", () => {
+    const secrets = new ChatSecrets(new TransientSecrets());
+    const key = "Zq9xW2vB7nM4kL8p";
+    const message = from(`X-Api-Key: ${key}\npassword: ${key}`);
+    const taken = secrets.take(message);
+    expect(taken.map((secret) => secret.label)).toEqual(["an API key in a header"]);
+    expect(message.text).toBe(`X-Api-Key: ${taken[0]!.handle}\npassword: ${taken[0]!.handle}`);
+    const again = from(`password: ${key}`, { secrets: taken });
+    secrets.take(again);
+    expect(again.secrets).toEqual(taken);
   });
 
   test("only the person who sent it can put it back, and by handle", () => {

@@ -12,8 +12,10 @@
  * their first. 0.7.x rewrote such entries; 0.8.0 refuses an `id` at load, naming `ids`.
  */
 
-import type { Person } from "@nouride/shared";
-import { canonicalPersonId } from "./match.ts";
+import { createLogger, type Person } from "@nouride/shared";
+import { canonicalPersonId, namesConnection } from "./match.ts";
+
+const log = createLogger("people");
 
 /** A key this daemon writes: lowercase letters and digits, words joined by "-". It becomes a file name. */
 const NEW_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -59,28 +61,65 @@ export function freeKey(people: readonly Pick<Person, "key">[], name: string, he
       .toLowerCase()
       .replace(/^(kak|mas|mbak|pak|bu|om|tante)\s+/, "")
       .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
+      .replace(/^-+|(?<!-)-+$/g, "")
       .slice(0, KEY_MAX)
-      .replace(/-+$/, "") || "person";
+      .replace(/(?<!-)-+$/, "") || "person";
   const taken = new Set<string>([SHARED, ...people.map((person) => person.key).filter((key): key is string => Boolean(key))]);
   const free = (key: string) => !taken.has(key) && !held?.(key);
   if (free(base)) return base;
   for (let n = 2; ; n += 1) {
     const suffix = `-${n}`;
-    const candidate = `${base.slice(0, KEY_MAX - suffix.length).replace(/-+$/, "")}${suffix}`;
+    const candidate = `${base.slice(0, KEY_MAX - suffix.length).replace(/(?<!-)-+$/, "")}${suffix}`;
     if (free(candidate)) return candidate;
   }
 }
 
 /**
- * The accounts an entry was read with, as the file spelled them — so the validator can refuse one written with the
- * connection it came in on (`telegram:nouva:814`), naming the account, which today's spelling alone cannot tell.
+ * An entry's accounts, and where its morning line goes, as the file spells them: so the validator can refuse one
+ * written with the connection it came in on (`telegram:nouva:814`), naming the account, which today's spelling alone
+ * cannot tell. `given`: those of `ids` that are somebody else's (`settleWritten`).
  */
-const spelled = new WeakMap<Person, string[]>();
+const spelled = new WeakMap<Person, { ids: string[]; morningTo?: string; given: ReadonlySet<string> }>();
 
 /** The accounts as the file spelled them, or as they are for an entry that did not come from a file. */
 export function accountsAsWritten(person: Person): string[] {
-  return spelled.get(person) ?? (person.ids ?? []);
+  const written = spelled.get(person);
+  return written ? written.ids.filter((id) => !written.given.has(id)) : (person.ids ?? []);
+}
+
+/** A person with everything as the file spells it: what a print of the file is made of, whatever an account is read as. */
+export function personAsWritten(person: Person): Person {
+  const written = spelled.get(person);
+  if (!written) return person;
+  const { ids: _ids, morningTo: _morningTo, ...rest } = person;
+  return { ...rest, ...(written.ids.length > 0 ? { ids: [...new Set(written.ids)] } : {}), ...(written.morningTo !== undefined ? { morningTo: written.morningTo } : {}) };
+}
+
+/**
+ * An account written as a person writes one (`whatsapp:+62 812…`) was nobody's until it was read as the address it is,
+ * so files that loaded may hold one beside the same account of somebody else, written in full. It stays with whoever
+ * has it in full, else with the first who has it, and comes off the other, who keeps everything else. Refused as a
+ * claim on two people is, it would stop an update at a file that was fine the day before.
+ */
+export function settleWritten(people: readonly Person[]): void {
+  const full = (id: string) => namesConnection(id) || canonicalPersonId(id) === id;
+  const holder = new Map<string, Person>();
+  for (const inFull of [true, false]) {
+    for (const person of people) {
+      for (const id of accountsAsWritten(person)) if (full(id) === inFull && !holder.has(canonicalPersonId(id))) holder.set(canonicalPersonId(id), person);
+    }
+  }
+  for (const person of people) {
+    const written = spelled.get(person);
+    const given = written?.ids.filter((id) => !full(id) && holder.get(canonicalPersonId(id)) !== person) ?? [];
+    if (!written || given.length === 0) continue;
+    spelled.set(person, { ...written, given: new Set(given) });
+    const ids = [...new Set(accountsAsWritten(person).map(canonicalPersonId))];
+    if (ids.length > 0) person.ids = ids;
+    else delete person.ids;
+    if (person.morningTo !== undefined && !ids.includes(person.morningTo)) delete person.morningTo;
+    log.warn("an account two people have is left with one of them: take it out of this one's entry", { person: person.key, accounts: given });
+  }
 }
 
 /** An entry as a file says it. An `id` from before 0.7.0 is refused at load (`config/global/index.ts`), not read. */
@@ -101,7 +140,7 @@ export function readPeople(raw: readonly unknown[]): Person[] {
   const held = entries.map((entry) => (typeof entry.key === "string" && entry.key.trim() ? entry.key.trim() : undefined));
   const keys: Pick<Person, "key">[] = held.filter((key): key is string => key !== undefined).map((key) => ({ key }));
 
-  return entries.map((entry, index) => {
+  const people = entries.map((entry, index) => {
     const written = (Array.isArray(entry.ids) ? entry.ids : [])
       .filter((id): id is string => typeof id === "string" && id.trim() !== "")
       .map((id) => id.trim());
@@ -119,9 +158,11 @@ export function readPeople(raw: readonly unknown[]): Person[] {
       key,
       name,
       ...(ids.length > 0 ? { ids } : {}),
-      ...(morningTo !== undefined ? { morningTo: String(morningTo) } : {}),
+      ...(morningTo !== undefined ? { morningTo: canonicalPersonId(String(morningTo)) } : {}),
     };
-    spelled.set(person, written);
+    spelled.set(person, { ids: written, ...(morningTo !== undefined ? { morningTo: String(morningTo) } : {}), given: new Set() });
     return person;
   });
+  settleWritten(people);
+  return people;
 }

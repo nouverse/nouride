@@ -8,6 +8,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { archiveName } from "@/commons/lib/download-all";
+import { onClass } from "./borrowed-globals.ts";
 import { dom, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -134,10 +135,11 @@ describe("Download all", () => {
     const realCreate = URL.createObjectURL;
     URL.createObjectURL = (blob: Blob) => (saved.push({ name: "", size: blob.size }), "blob:x");
     const clicked: string[] = [];
-    const realClick = (dom as unknown as { HTMLAnchorElement: { prototype: { click: () => void } } }).HTMLAnchorElement.prototype.click;
-    (dom as unknown as { HTMLAnchorElement: { prototype: { click: (this: HTMLAnchorElement) => void } } }).HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
-      clicked.push(this.download);
-    };
+    const restore = onClass((dom as unknown as { HTMLAnchorElement: { prototype: object } }).HTMLAnchorElement.prototype, {
+      click(this: HTMLAnchorElement) {
+        clicked.push(this.download);
+      },
+    });
     try {
       press(host).click();
       await eventually(() => clicked.length === 1, 2_000, "the archive saved");
@@ -149,7 +151,7 @@ describe("Download all", () => {
       expect(saved[0]!.size).toBe(4 * 3 + [12, 12, 9, 12].reduce((sum, name) => sum + 30 + 46 + 2 * name, 0) + 22);
     } finally {
       URL.createObjectURL = realCreate;
-      (dom as unknown as { HTMLAnchorElement: { prototype: { click: () => void } } }).HTMLAnchorElement.prototype.click = realClick;
+      restore();
     }
   });
 

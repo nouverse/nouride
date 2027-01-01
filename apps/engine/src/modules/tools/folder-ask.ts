@@ -10,12 +10,13 @@
  * user, and the agent then wrote the person paragraphs on how to change the folder's permissions.
  */
 
-import { lookedUpWithin, resolveWithin } from "@nouride/runtime";
+import { resolveWithin } from "@nouride/runtime";
 import type { ApprovalRequest, Tool, ToolContext, ToolResult } from "@nouride/shared";
 import type { Folders } from "@/modules/setup/folders.ts";
 import type { FolderAccess } from "@/modules/setup/folder-words.ts";
 import { askSentence, refusalOf } from "@/modules/setup/folder-words.ts";
 import { expandAgentHome, rootsFor } from "./builtins/files.ts";
+import { answers, noAnswer, type LookUp } from "./drives.ts";
 
 /** How long a person's no stands in a chat: a conversation's day. */
 const DENIAL_HOLDS_MS = 24 * 60 * 60_000;
@@ -24,8 +25,6 @@ const MOST_PATHS = 3;
 /** How long a lookup is kept: the gate and the call it lets through ask about the same path, a moment apart. */
 const LOOK_HOLDS_MS = 30_000;
 const LOOKS_KEPT = 256;
-/** How long a path a call names may take to look up before the call is refused: a drive there may not be answering. */
-const PATH_LOOKUP_MS = 3_000;
 
 /** What an agent is told when a folder it was given opens for writing only after Nouride's restart. */
 export const AFTER_RESTART = "Nothing more can be written there before then: end your turn with what you have done. Once Nouride is back you are told, and go on where you stopped.";
@@ -33,8 +32,8 @@ export const AFTER_RESTART = "Nothing more can be written there before then: end
 /** And at another agent's private folder, which is never given: what of it can be had. */
 const COPY_INSTEAD = "For a copy of a file there, or of that agent's sign-in to a site, ask with `agent_copy`.";
 
-/** What an agent is told once its folders are given: the call is made again, and gated as any call is. */
-const GO_ON = "Make the same call again to go on.";
+/** What an agent is told once its folders are given: the call it asked with is still to be made, and is gated as any call is. */
+const GO_ON = "This call has not run yet: make it again now.";
 
 type FolderWant = { path: string; access: FolderAccess };
 export type FolderQuestion = { folders: { folder: string; access: FolderAccess }[]; reason: string };
@@ -55,7 +54,7 @@ export interface FolderAsks {
   give(ctx: ToolContext, question: FolderQuestion): Promise<{ ok: true; said: string; opens: boolean } | { ok: false; error: string }>;
   /** The call's context with the folders the agent's settings name now: one given earlier in the turn is in them. */
   current(ctx: ToolContext): ToolContext;
-  /** Whether a path answered its lookup in time, asked without holding the daemon (`lookedUpWithin`). */
+  /** Whether a path answered its lookup in time, asked without holding the daemon (`drives.ts`). */
   answers(path: string): Promise<boolean>;
 }
 
@@ -65,8 +64,8 @@ export interface FolderAsksDeps {
   denied?: (gatewayId: string, chatId: string, sinceMs: number) => readonly string[];
   /** A question as it stands, by its id: what a yes is checked against. */
   approval: (id: string) => Pick<ApprovalRequest, "agentId" | "status" | "hardlineClass" | "reason"> | null;
-  /** How a path is looked up off the daemon's thread. Absent: `realpath`, given `PATH_LOOKUP_MS`. */
-  lookUp?: (path: string) => Promise<unknown>;
+  /** How a path is looked up off the daemon's thread. */
+  lookUp?: LookUp;
 }
 
 export function createFolderAsks(deps: FolderAsksDeps): FolderAsks {
@@ -78,7 +77,7 @@ export function createFolderAsks(deps: FolderAsksDeps): FolderAsks {
     return kept && Date.now() - kept.at < LOOK_HOLDS_MS ? kept.found : null;
   };
   return {
-    answers: (path) => lookedUpWithin(path, PATH_LOOKUP_MS, deps.lookUp),
+    answers: (path) => answers(path, deps.lookUp),
     async prepare(ctx, wants) {
       if (new Set(wants.map((want) => want.path)).size > MOST_PATHS) return;
       await Promise.all(
@@ -198,7 +197,7 @@ async function lookUpLater(name: string, args: Record<string, unknown>, ctx: Too
 /** Why a call is refused when a path it names did not answer its lookup; null where every path did. */
 function tooSlow(name: string, args: Record<string, unknown>, ctx: ToolContext): string | null {
   const slow = slowPaths.get(callKey(name, args, ctx));
-  return slow ? `\`${slow[0]}\` did not answer a lookup within ${PATH_LOOKUP_MS / 1000} seconds, or one beside it has not yet, so nothing was done with it: a drive there may not be answering.` : null;
+  return slow ? noAnswer(slow[0]!) : null;
 }
 
 /** The paths of a call that its agent's folders do not hold, as given. */
@@ -258,7 +257,7 @@ export function withFolderAsk(name: string, tool: Tool, asks: FolderAsks): Tool 
       if (!ctx.approved) return { content: `${first} is outside your folders. Ask for it with \`folder\`.`, isError: true };
       const answered = await asks.give(ctx, question);
       if (!answered.ok) return { content: answered.error, isError: true };
-      return { content: `${answered.said} ${answered.opens ? AFTER_RESTART : GO_ON}`, isError: false };
+      return { content: `${answered.said} ${answered.opens ? AFTER_RESTART : GO_ON}`, isError: false, metadata: { folderGiven: true } };
     },
   };
 }

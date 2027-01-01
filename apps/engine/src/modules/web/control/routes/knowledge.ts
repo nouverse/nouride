@@ -13,8 +13,9 @@
 
 import type { KnowledgeCollection, KnowledgeDocument, KnowledgeHit, KnowledgeSection, RelatedDocument, SavedDocument } from "@nouride/wire";
 import { idsOf } from "@/modules/people/match.ts";
-import { collectionIdOf, NOTE_MAX, TITLE_MAX, type CollectionSettings, type CollectionView, type KnowledgeReaders } from "@/modules/memory/index.ts";
+import { collectionIdOf, NOTE_MAX, TITLE_MAX, type CollectionSettings, type CollectionView, type KnowledgeReaders, type KnowledgeRefusal, type Memory } from "@/modules/memory/index.ts";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
+import { keptOpen } from "../kept-open.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { notSaved } from "../plain.ts";
@@ -35,10 +36,35 @@ const COLLECTION_FIELDS = {
 type SettingsRefused = { error: string; field?: keyof typeof COLLECTION_FIELDS };
 
 /** The dashboard's words for a change the knowledge folder refused, by why (`KnowledgeRefusal`). */
-function refusedWords(why: "name" | "taken" | "missing"): string {
+export function refusedWords(why: KnowledgeRefusal["why"]): string {
   if (why === "name") return "That name cannot be used. Use letters, digits and spaces.";
   if (why === "taken") return "There is already a collection with that name.";
+  if (why === "unread") return "Some of this collection's settings could not be read, so nothing was changed. The note on the collection says what to put right first.";
   return "That collection is not there any more. Reload the page.";
+}
+
+/** The status a change to a document is refused with: one that is not there, one that settings nobody can read stop, one that cannot be. */
+export function statusOf(why: KnowledgeRefusal["why"]): 400 | 404 | 409 {
+  return why === "missing" ? 404 : why === "unread" ? 409 : 400;
+}
+
+/** The words for an upload stopped at one of its files: which one and why, and what became of the others. */
+function stoppedAt(name: string, why: KnowledgeRefusal["why"], added: number, left: number): string {
+  if (added + left === 0) return refusedWords(why);
+  const before = added === 0 ? "" : added === 1 ? " The file before it was added." : ` The ${added} files before it were added.`;
+  const after = left === 0 ? "" : left === 1 ? " The file after it was not." : ` The ${left} files after it were not.`;
+  return `"${name}" was not added. ${refusedWords(why)}${before}${after}`;
+}
+
+/** Files added to a collection one after the other, until one is refused. */
+async function addEach(knowledge: Memory["knowledge"], id: string, files: readonly { name: string; bytes: Uint8Array }[]): Promise<{ saved: SavedDocument[]; stopped?: KnowledgeRefusal & { name: string; left: number } }> {
+  const saved: SavedDocument[] = [];
+  for (const file of files) {
+    const added = await knowledge.add(id, file.name, file.bytes);
+    if ("refused" in added) return { saved, stopped: { ...added, name: file.name, left: files.length - saved.length - 1 } };
+    saved.push({ path: added.path, status: added.document?.status ?? "indexed", ...(added.document?.reason ? { reason: added.document.reason } : {}) });
+  }
+  return { saved };
 }
 
 /** A collection as the page and the command line read it. */
@@ -181,8 +207,14 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
     if (!body) return c.json({ error: "body must be a JSON object" }, 400);
     const settings = settingsFrom(body, current.settings);
     if ("error" in settings) return c.json({ error: settings.error, plain: notSaved(settings.field && COLLECTION_FIELDS[settings.field]) }, 400);
-    if (body.readers !== undefined && !atLeast(principal, "admin") && !onlyThem(settings.readers, personOf(principal))) {
+    // Sent back as they are is no change. Narrowed to the operator themself is one: everybody else would lose it.
+    if (!atLeast(principal, "admin") && JSON.stringify(settings.readers) !== JSON.stringify(current.settings.readers)) {
       return c.json({ error: "only an admin changes who may be answered from a collection" }, 403);
+    }
+    // Whether it goes with its reader where others read along is for that one to say: an operator could turn it on for
+    // what another person had kept to themselves.
+    if (!atLeast(principal, "admin") && settings.inGroups !== current.settings.inGroups && !onlyThem(current.settings.readers, personOf(principal))) {
+      return c.json({ error: "only an admin, or the one person a collection is kept for, says whether it goes into groups" }, 403);
     }
     const written = await memory().knowledge.configure(current.id, settings);
     if ("refused" in written) return c.json({ error: written.refused, plain: refusedWords(written.why) }, 409);
@@ -191,7 +223,7 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
     return c.json({ collection: view ? viewOf(view) : null } satisfies { collection: KnowledgeCollection | null });
   });
 
-  control.delete("/knowledge/:id", async (c) => {
+  control.delete("/knowledge/:id", keptOpen, async (c) => {
     const principal = c.get("principal");
     const no = refusal(principal, "admin");
     if (no) return c.json({ error: no[0] }, no[1]);
@@ -278,17 +310,14 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
         incoming.push({ name, bytes: new TextEncoder().encode(body.text) });
       } else return c.json({ error: "send files, or a document's name with its text or its bytes" }, 400);
     }
-    const saved = [];
-    for (const file of incoming) {
-      const added = await memory().knowledge.add(id, file.name, file.bytes);
-      if ("refused" in added) return c.json({ error: added.refused, plain: refusedWords(added.why) }, 400);
-      saved.push({ path: added.path, status: added.document?.status ?? "indexed", ...(added.document?.reason ? { reason: added.document.reason } : {}) });
-    }
-    deps.audit.record({ action: "knowledge_documents_added", actor: principal.actor, details: { collection: id, documents: saved.map((file) => file.path) } });
+    const { saved, stopped } = await addEach(memory().knowledge, id, incoming);
+    // Those added before one was refused are in the collection, and are written down as any that were added.
+    if (saved.length > 0) deps.audit.record({ action: "knowledge_documents_added", actor: principal.actor, details: { collection: id, documents: saved.map((file) => file.path) } });
+    if (stopped) return c.json({ error: stopped.refused, plain: stoppedAt(stopped.name, stopped.why, saved.length, stopped.left) }, 400);
     return c.json({ saved } satisfies { saved: SavedDocument[] }, 201);
   });
 
-  control.delete("/knowledge/:id/documents", async (c) => {
+  control.delete("/knowledge/:id/documents", keptOpen, async (c) => {
     const principal = c.get("principal");
     const no = refusal(principal, "operator");
     if (no) return c.json({ error: no[0] }, no[1]);
@@ -318,7 +347,7 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
       const done = await memory().knowledge.renote(id, path, note);
       if ("refused" in done) {
         if (done.why === "read") return c.json({ error: done.refused, plain: "Nouride reads this document's own words, so it is found by them. It needs no line." }, 400);
-        return c.json({ error: done.refused, plain: refusedWords(done.why) }, done.why === "missing" ? 404 : 400);
+        return c.json({ error: done.refused, plain: refusedWords(done.why) }, statusOf(done.why));
       }
       deps.audit.record({ action: "knowledge_document_noted", actor: principal.actor, details: { collection: id, document: path, noted: note !== null } });
       return c.json({ document: done.document ? { ...done.document, ...(note ? { note } : {}) } : null } satisfies { document: KnowledgeDocument | null });
@@ -327,7 +356,7 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
     const title = typeof body.title === "string" && body.title.trim() ? body.title.trim() : null;
     if (title && title.length > TITLE_MAX) return c.json({ error: `title is at most ${TITLE_MAX} characters`, plain: notSaved("the title") }, 400);
     const done = await memory().knowledge.retitle(id, path, title);
-    if ("refused" in done) return c.json({ error: done.refused, plain: refusedWords(done.why) }, done.why === "missing" ? 404 : 400);
+    if ("refused" in done) return c.json({ error: done.refused, plain: refusedWords(done.why) }, statusOf(done.why));
     deps.audit.record({ action: "knowledge_document_titled", actor: principal.actor, details: { collection: id, document: path, titled: title !== null } });
     return c.json({ document: done.document } satisfies { document: KnowledgeDocument | null });
   });

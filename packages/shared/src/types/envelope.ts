@@ -142,9 +142,15 @@ export interface MessageEnvelope {
    */
   forwarded?: boolean;
   /**
+   * Beside `forwarded`, where several messages were folded into one: the words it begins with are the sender's own,
+   * written after or under what they passed on. The engine's to set (`mergeEnvelopes`).
+   */
+  typed?: true;
+  /**
    * What of this message's own text came from outside the conversation, named — a webhook's payload in a scheduled
-   * job's prompt. Set by the engine where it builds a message; a platform's fact of the same kind is `forwarded`. A
-   * turn answering either counts as having read outside content from its first step.
+   * job's prompt, the words of an app a person connected. Set by the engine where it builds a message; a platform's
+   * fact of the same kind is `forwarded`. A turn answering either counts as having read outside content from its first
+   * step, and one that is sent either while it works, from the step it reads it at.
    */
   outsideContent?: string[];
   /** Agent ids the message mentions, resolved by the gateway. */
@@ -157,6 +163,11 @@ export interface MessageEnvelope {
    * cannot tell them apart either, and the answer comes from what we recorded when we sent it.
    */
   senderIsBot?: boolean;
+  /**
+   * What to tell the chat where the platform keeps back which person wrote this: one sent in the name of the group or of
+   * a channel. It comes as a bot's (`senderIsBot`), under one id for everybody who writes so, and nobody is let in by it.
+   */
+  senderHidden?: string;
   /**
    * The platform resolved a mention of **this connection's own bot identity**.
    *
@@ -269,12 +280,22 @@ export interface MessageEnvelope {
    */
   page?: OpenPage;
   /**
+   * The folder its sender's editor had open as they wrote it (`nouride acp`), so "this project" has something to point
+   * at. It may be one the agent has to ask for. Said as the page is, on this message (`folderNote` there).
+   */
+  openFolder?: string;
+  /**
    * What its sender had open beside the chat as they wrote it: an artifact's page, a file of the conversation, or a
    * mission's page, so the agent knows what "this" is. The sender's browser's own claim: the engine looks the thing up
    * before a word of it is said, on this message, in the place of the conversation's active artifact (`openNote` in
    * `pipeline/active-artifact.ts`, `pipeline/open-mission.ts`). The engine's to set, from the control API.
    */
   open?: OpenInPane;
+  /**
+   * The app this came through, for a message on the apps' connection (`APP_GATEWAY_ID`): the name its person gave it
+   * when they connected it, which the agent is told. The engine's to set, from the token the app called with.
+   */
+  app?: { name: string };
   /** Original platform payload, for gateway-specific features. Never sent to the LLM. */
   raw: unknown;
 }
@@ -367,11 +388,21 @@ export interface OutboundMessage {
    */
   suppressPreview?: boolean;
   /**
+   * Worth sending now or not at all, as a step of a turn's work is: never held for a connection that is down. Held, each
+   * step of a long turn was a message of its own once the platform was back, and together they pushed replies out.
+   */
+  fleeting?: true;
+  /**
    * Called once the platform has the message, when that happens later than `send` returns: a message
    * buffered because the connection was down, or the rest of one that failed part-way, flushed afterwards.
    * How a turn's reply is marked delivered when it did not land at once (`turn_records.delivered_at`).
    */
   onDelivered?: () => void;
+  /**
+   * Called when `send` returns the ids of only a part: `rest` is what did not go out, `refused` the platform's words
+   * where it will never take it. Without it the rest is held and tried again. The ids alone read as all of it sent.
+   */
+  onPartial?: (rest: OutboundMessage, refused?: string, underWay?: boolean) => void;
   /**
    * Buttons under the message, in one row — on a gateway that carries them (`Gateway.buttons`); one that does not sends
    * the text alone. A press comes back as a `ButtonPress` (`Gateway.onPress`) carrying the button's `data`.

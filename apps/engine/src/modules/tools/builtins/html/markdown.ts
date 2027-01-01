@@ -14,10 +14,10 @@
  */
 
 import { joinLines } from "@nouride/shared";
-import { decodeEntities } from "@/modules/tools/builtins/html/entities.ts";
+import { decodeEntities } from "@/commons/entities.ts";
 import { contentChildren, isNoise } from "@/modules/tools/builtins/html/extract.ts";
 import { documentTitle } from "@/modules/tools/builtins/html/metadata.ts";
-import { collapse, collect, findFirst, rawText, type ElementNode, type Node } from "@/modules/tools/builtins/html/parse.ts";
+import { collapse, findFirst, rawText, type ElementNode, type Node } from "@/modules/tools/builtins/html/parse.ts";
 import { absolutize, imageSource, isTrackingPixel, unwrapImageProxy } from "@/modules/tools/builtins/html/urls.ts";
 
 interface Context {
@@ -31,11 +31,30 @@ interface Context {
    * is a source the agent cannot open and cannot ask about — see `urls.ts`.
    */
   baseUrl?: string;
+  /** How many quotes and lists this stands in. */
+  within: number;
+  /**
+   * The words alone: none of the marks below are written. They cannot be taken off afterwards, since a page's own words
+   * hold the same characters: `ANTHROPIC_API_KEY` came back without its underscores, and `size > 5` without its sign.
+   */
+  plain: boolean;
 }
 
-/** The chosen content container as Markdown, with the blank lines normalised. */
-export function renderMarkdown(content: ElementNode, baseUrl?: string): string {
-  return tidy(render(content, { pre: false, baseUrl }));
+/**
+ * How deep a quote or a list still marks its lines. Each puts its mark before every line in it, those of the ones inside
+ * it too, so a few hundred in each other made a page many times as long as it came.
+ */
+const DEEPEST_MARK = 16;
+
+/** The longest cell repeated in each place it is merged over; a longer one stands once, its other places empty. */
+const LONGEST_REPEATED = 100;
+/** The widest one cell is taken to be, and the most places a table's merged cells add before it is left as written. */
+const WIDEST_SPAN = 100;
+const MOST_SPANNED = 10_000;
+
+/** The chosen content container as Markdown, or as its words alone (`plain`), with the blank lines normalised. */
+export function renderMarkdown(content: ElementNode, baseUrl?: string, plain = false): string {
+  return tidy(render(content, { pre: false, baseUrl, within: 0, plain }));
 }
 
 /**
@@ -45,10 +64,11 @@ export function renderMarkdown(content: ElementNode, baseUrl?: string): string {
  * Docs"), and the heading is the part that says what this page is. The `<title>` is not lost by
  * preferring the `<h1>` — it is in the frontmatter, under its own name.
  */
-export function pageHeading(root: ElementNode): string {
+export function pageHeading(root: ElementNode, plain = false): string {
   const heading = findFirst(root, "h1");
   if (heading) {
-    const text = tidy(render(heading, { pre: false })).replace(/^#+\s*/, "").trim();
+    const written = tidy(render(heading, { pre: false, within: 0, plain }));
+    const text = plain ? written : written.replace(/^#+\s*/, "").trim();
     if (text) return text;
   }
   return documentTitle(root);
@@ -63,15 +83,20 @@ function render(node: Node, ctx: Context): string {
 
   const inner = (next: Partial<Context> = {}): string =>
     contentChildren(node).map((child) => render(child, { ...ctx, ...next })).join("");
+  /** Words between two marks, or alone. */
+  const marked = (mark: string): string => {
+    const text = inner().trim();
+    return text && !ctx.plain ? `${mark}${text}${mark}` : text;
+  };
 
   switch (node.name) {
     case "h1": case "h2": case "h3": case "h4": case "h5": case "h6": {
       const text = inner().trim();
-      return text ? `\n\n${"#".repeat(Number(node.name[1]))} ${text}\n\n` : "";
+      return text ? `\n\n${ctx.plain ? "" : `${"#".repeat(Number(node.name[1]))} `}${text}\n\n` : "";
     }
 
     case "p": case "div": case "section": case "article": case "main":
-    case "blockquote": case "dl": case "dt": case "dd": case "figure": case "figcaption": {
+    case "dl": case "dt": case "dd": case "figure": case "figcaption": {
       // Inside `<pre>` a block is one line of the code, as highlighters draw them (Expressive Code's `div.ec-line`,
       // Prism's `div.token-line`): ended by one newline, its indentation and an empty line's emptiness kept. As a
       // paragraph it put a blank line under every line of the block and took the indentation off.
@@ -80,11 +105,13 @@ function render(node: Node, ctx: Context): string {
         return line.endsWith("\n") ? line : `${line}\n`;
       }
       const text = inner().trim();
+      return text ? `\n\n${text}\n\n` : "";
+    }
+    case "blockquote": {
+      const text = inner({ within: ctx.within + 1 }).trim();
       if (!text) return "";
-      if (node.name === "blockquote") {
-        return `\n\n${text.split("\n").map((line) => `> ${line}`).join("\n")}\n\n`;
-      }
-      return `\n\n${text}\n\n`;
+      const mark = ctx.within < DEEPEST_MARK && !ctx.plain ? "> " : "";
+      return `\n\n${text.split("\n").map((line) => `${mark}${line}`).join("\n")}\n\n`;
     }
 
     case "br":
@@ -92,23 +119,17 @@ function render(node: Node, ctx: Context): string {
     case "hr":
       return "\n\n---\n\n";
 
-    case "strong": case "b": {
-      const text = inner().trim();
-      return text ? `**${text}**` : "";
-    }
-    case "em": case "i": {
-      const text = inner().trim();
-      return text ? `*${text}*` : "";
-    }
-    case "del": case "s": {
-      const text = inner().trim();
-      return text ? `~~${text}~~` : "";
-    }
+    case "strong": case "b":
+      return marked("**");
+    case "em": case "i":
+      return marked("*");
+    case "del": case "s":
+      return marked("~~");
 
     case "code": {
       if (ctx.pre) return inner();
       const text = inner().trim();
-      if (!text) return "";
+      if (!text || ctx.plain) return text;
       // A backtick inside the span needs a longer fence than the content's longest run.
       const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
       const fence = "`".repeat(longest + 1);
@@ -116,9 +137,9 @@ function render(node: Node, ctx: Context): string {
     }
 
     case "pre": {
-      const text = inner({ pre: true }).replace(/^\n+|\s+$/g, "");
+      const text = inner({ pre: true }).replace(/^\n+/, "").trimEnd();
       if (!text) return "";
-      return `\n\n\`\`\`${languageOf(node)}\n${text}\n\`\`\`\n\n`;
+      return ctx.plain ? `\n\n${text}\n\n` : `\n\n\`\`\`${languageOf(node)}\n${text}\n\`\`\`\n\n`;
     }
 
     case "ul": case "ol":
@@ -126,9 +147,9 @@ function render(node: Node, ctx: Context): string {
 
     case "a": {
       if (isPermalink(node)) return "";
-      const text = linkText(inner());
+      const text = ctx.plain ? joinLines(inner()) : linkText(inner());
       const href = node.attrs.href?.trim() ?? "";
-      if (!text) return "";
+      if (!text || ctx.plain) return text;
       // In-page and script hrefs carry nothing the model can act on, so the link text is kept and
       // the target dropped rather than emitting `[text](#)`.
       if (!href || href.startsWith("#") || href.toLowerCase().startsWith("javascript:")) return text;
@@ -140,6 +161,7 @@ function render(node: Node, ctx: Context): string {
       // it put a bare `![](…/pixel.gif)` in the middle of the prose.
       if (isTrackingPixel(node.attrs)) return "";
       const alt = (node.attrs.alt ?? "").trim();
+      if (ctx.plain) return alt;
       // Not `attrs.src`: a lazy-loading page keeps the real URL somewhere else, and reading only
       // `src` there reports a page full of diagrams as a page with no images at all.
       const source = imageSource(node.attrs);
@@ -152,11 +174,6 @@ function render(node: Node, ctx: Context): string {
 
     case "table":
       return `\n\n${renderTable(node, ctx)}\n\n`;
-
-    // Rendered by `renderTable`; reaching them here means the table was malformed, and their text
-    // is still worth keeping.
-    case "tr": case "td": case "th": case "thead": case "tbody": case "tfoot":
-      return inner();
 
     default:
       return inner();
@@ -224,18 +241,21 @@ function languageOf(pre: ElementNode): string {
  * A nested list is rendered flat and then indented by its *parent*, as one of that item's
  * continuation lines. The alternative — each level indenting itself by its own depth — is the same
  * indentation applied twice, and produces four spaces per level where markdown wants two. Depth is
- * therefore not tracked at all: it is however many times the recursion has been through here.
+ * therefore not what the indentation is made of: it is however many times the recursion has been through here, up to
+ * `DEEPEST_MARK`.
  */
 function renderList(list: ElementNode, ctx: Context): string {
   const ordered = list.name === "ol";
   const start = Number.parseInt(list.attrs.start ?? "1", 10) || 1;
   const lines: string[] = [];
+  const indent = ctx.within < DEEPEST_MARK ? "  " : "";
+  const inside = { ...ctx, within: ctx.within + 1 };
   let index = start;
 
   for (const child of list.children) {
     if (child.type !== "element" || child.name !== "li" || isNoise(child)) continue;
 
-    const text = child.children.map((node) => render(node, ctx)).join("").trim();
+    const text = child.children.map((node) => render(node, inside)).join("").trim();
     if (!text) continue;
 
     const marker = ordered ? `${index}.` : "-";
@@ -245,7 +265,7 @@ function renderList(list: ElementNode, ctx: Context): string {
     // an item does not read as a sibling of the list.
     const [first = "", ...rest] = text.split("\n");
     lines.push(`${marker} ${first}`);
-    for (const line of rest) lines.push(line.trim() ? `  ${line}` : "");
+    for (const line of rest) lines.push(line.trim() ? `${indent}${line}` : "");
   }
 
   return lines.join("\n");
@@ -257,29 +277,85 @@ function renderList(list: ElementNode, ctx: Context): string {
  * Cells are flattened to a single line: a table cell containing paragraphs cannot be expressed in
  * pipe syntax at all, and the alternative — giving up and emitting the text run together — loses
  * which column each value came from, which is the only thing a table is for.
+ *
+ * One that holds another table lays the page out and is not data: its cells are read one after the other, each as the
+ * blocks in it. Every row is therefore written once. Taken for its own, the rows of a table inside it came again in the
+ * cell they stand in, so what stood in ten tables was said a thousand times.
+ *
+ * What is in none of its rows, a caption or a cell the page wrote without one, stands above it.
  */
 function renderTable(table: ElementNode, ctx: Context): string {
-  const rows: string[][] = [];
-  for (const tr of collect(table, "tr")) {
-    const cells = tr.children
-      .filter((c): c is ElementNode => c.type === "element" && (c.name === "td" || c.name === "th"))
-      .map((cell) =>
-        render(cell, ctx)
-          .replace(/\s*\n\s*/g, " ")
-          .replace(/\|/g, "\\|")
-          .trim(),
-      );
-    if (cells.length > 0) rows.push(cells);
+  const rows: ElementNode[][] = [];
+  const above: string[] = [];
+  const walk = (node: ElementNode): void => {
+    for (const child of contentChildren(node)) {
+      if (child.type === "element" && child.name === "tr") rows.push(child.children.filter(isCell));
+      else if (child.type === "element" && findFirst(child, "tr")) walk(child);
+      else above.push(render(child, ctx));
+    }
+  };
+  walk(table);
+
+  const filled = rows.filter((row) => row.length > 0);
+  const laysOut = filled.some((row) => row.some((cell) => findFirst(cell, "table")));
+  const own = laysOut ? filled.flat().map((cell) => render(cell, ctx).trim()).filter(Boolean).join("\n\n") : (ctx.plain ? wordTable : pipeTable)(gridOf(rows, ctx));
+  return [above.join("").trim(), own].filter(Boolean).join("\n\n");
+}
+
+function isCell(node: Node): node is ElementNode {
+  return node.type === "element" && (node.name === "td" || node.name === "th");
+}
+
+/**
+ * Each row's words by the column they stand in. A cell takes the first free place in its row and a merged one the
+ * places it covers: read cell after cell, the row under a merged one moved left, and a price was read as a region.
+ * A row with nothing in it is left out.
+ */
+function gridOf(rows: ElementNode[][], ctx: Context): string[][] {
+  const words = rows.map((row) => row.map((cell) => joinLines(render(cell, ctx)).replace(/\|/g, ctx.plain ? "|" : "\\|")));
+  const grid: string[][] = rows.map(() => []);
+  let spare = MOST_SPANNED;
+  for (const [y, row] of rows.entries()) {
+    let x = 0;
+    for (const [at, cell] of row.entries()) {
+      while (grid[y]![x] !== undefined) x += 1;
+      const across = Math.min(spanOf(cell.attrs.colspan) || 1, WIDEST_SPAN);
+      // 0 is HTML's "to the end"; no span reaches past the rows there are.
+      const down = Math.min(spanOf(cell.attrs.rowspan) || rows.length, rows.length - y);
+      spare -= across * down - 1;
+      // Spans that multiply into more than any real table holds: left as written rather than built.
+      if (spare < 0) return words.filter((line) => line.length > 0);
+      const text = words[y]![at]!;
+      const again = text.length > LONGEST_REPEATED ? "" : text;
+      for (let dy = 0; dy < down; dy++) {
+        for (let dx = 0; dx < across; dx++) grid[y + dy]![x + dx] ??= dy || dx ? again : text;
+      }
+      x += across;
+    }
   }
+  // A place no cell reached, left of one that came down from above, is empty.
+  if (grid.reduce((places, line) => places + line.length, 0) > words.flat().length + MOST_SPANNED) return words.filter((line) => line.length > 0);
+  return grid.filter((line) => line.length > 0).map((line) => Array.from(line, (text) => text ?? ""));
+}
 
-  if (rows.length === 0) return "";
+/** A `colspan` or `rowspan` as written: 1 where there is none or it is no number. */
+function spanOf(written: string | undefined): number {
+  const span = Number.parseInt(written ?? "1", 10);
+  return span >= 0 ? span : 1;
+}
 
-  const width = Math.max(...rows.map((row) => row.length));
-  const pad = (row: string[]): string =>
-    `| ${[...row, ...Array(width - row.length).fill("")].join(" | ")} |`;
+/** The rows as words alone, a cell from the next by two spaces. */
+function wordTable(rows: string[][]): string {
+  return rows.map((row) => row.filter(Boolean).join("  ")).join("\n");
+}
 
-  const [head = [], ...body] = rows;
-  return [pad(head), `| ${Array(width).fill("---").join(" | ")} |`, ...body.map(pad)].join("\n");
+/** The rows as they are, the first one alone filled up to the widest: a reader of Markdown fills the others itself. */
+function pipeTable(rows: string[][]): string {
+  const [head, ...body] = rows;
+  if (!head) return "";
+  const width = body.reduce((most, row) => Math.max(most, row.length), head.length);
+  const line = (row: string[]): string => `| ${row.join(" | ")} |`;
+  return [line([...head, ...Array<string>(width - head.length).fill("")]), line(Array<string>(width).fill("---")), ...body.map(line)].join("\n");
 }
 
 /**
@@ -290,15 +366,22 @@ function renderTable(table: ElementNode, ctx: Context): string {
  * stops being nested, and code inside a fence stops being runnable. Nothing needs that rule anyway —
  * text nodes are already collapsed as they are rendered, so the only indentation that reaches here
  * is indentation this file put there on purpose.
+ *
+ * A fenced block is left as the page wrote it: two blank lines in a block of code are the code's. Where one ends is
+ * looked for from where the last end was, so many that never end do not have the rest read again for each.
  */
 function tidy(markdown: string): string {
-  // A fenced block is left as the page wrote it: two blank lines in a block of code are the code's.
-  return markdown
-    .split(FENCED_BLOCK)
-    .map((part, index) => (index % 2 === 1 ? part : part.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n")))
-    .join("")
-    .trim();
+  const lines = markdown.split("\n");
+  const kept: string[] = [];
+  let end = -1;
+  let ends = true;
+  for (const [at, line] of lines.entries()) {
+    if (at > end && ends && line.startsWith("```")) {
+      end = lines.indexOf("```", at + 1);
+      ends = end !== -1;
+    }
+    if (at <= end) kept.push(line);
+    else if (line.trim() || kept.at(-1) !== "") kept.push(line.trimEnd());
+  }
+  return kept.join("\n").trim();
 }
-
-/** A fenced block as `render` writes one for a `<pre>`, captured so `split` keeps it. */
-const FENCED_BLOCK = /((?<=^|\n)```[^\n]*\n[\s\S]*?\n```(?=\n|$))/;

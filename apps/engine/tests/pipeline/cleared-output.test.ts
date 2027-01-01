@@ -106,7 +106,7 @@ describe("a tool result cleared inside a long turn", () => {
 
     expect(resultOf(r.asked[1], "c1")).toStartWith("[output too large for the context: 201 lines");
     expect(r.marker).toStartWith("[earlier tool output moved out of context to make room: 201 lines");
-    expect(r.path!.split("/").at(-1)).toBe("c1.txt");
+    expect(r.path!.split("/").at(-1)).toMatch(/^c1-[0-9a-f]+\.txt$/);
     expect(await readTextFileIfExists(r.path!)).toBe(r.outputs[0]!);
     expect(r.read).toContain("PAYLOAD-1");
   });

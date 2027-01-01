@@ -44,7 +44,7 @@ describe("OpenAI-compatible", () => {
 
   test("streamed: a stream that ended on `[DONE]` alone, or on a reason none of the four is, records no reason", async () => {
     expect(await openaiStream('data: {"choices":[{"delta":{"content":"x"}}]}\n\n')).not.toHaveProperty("stopReason");
-    expect(await openaiStream('data: {"choices":[{"delta":{"content":"x"},"finish_reason":"content_filter"}]}\n\n')).not.toHaveProperty("stopReason");
+    expect(await openaiStream('data: {"choices":[{"delta":{"content":"x"},"finish_reason":"some_new_reason"}]}\n\n')).not.toHaveProperty("stopReason");
   });
 
   test("whole: the finish reason is on the usage", async () => {
@@ -71,7 +71,7 @@ describe("Anthropic", () => {
       (await anthropicStream('data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}}\n\n', `data: {"type":"message_delta","delta":{"stop_reason":"${reason}"}}\n\n`)).stopReason;
     expect(await said("end_turn")).toBe("stop");
     expect(await said("tool_use")).toBe("tool_calls");
-    expect(await said("refusal")).toBeUndefined();
+    expect(await said("pause_turn")).toBeUndefined();
     const silent = await anthropicStream('data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}}\n\n', 'data: {"type":"message_stop"}\n\n');
     expect(silent).not.toHaveProperty("stopReason");
   });

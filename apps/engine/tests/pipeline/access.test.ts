@@ -65,29 +65,9 @@ describe("allowlist mode", () => {
     expect(decision.action).toBe("ignore");
   });
 
-  test("accepts a bare id", () => {
+  test("accepts an id on the list, as this connection reads it (`listedOn`)", () => {
     const decision = store().check({ ...SENDER, mode: "allowlist", staticAllowlist: ["123456789"] });
     expect(decision.action).toBe("allow");
-  });
-
-  test("accepts a fully qualified id", () => {
-    const decision = store().check({
-      ...SENDER,
-      mode: "allowlist",
-      staticAllowlist: ["telegram:nouva:123456789"],
-    });
-    expect(decision.action).toBe("allow");
-  });
-
-  test("a qualified entry for another gateway does not match", () => {
-    // A Telegram user id and a Discord snowflake are both numeric. Without the gateway in the
-    // identity, an id allowed on one platform would be allowed on all of them.
-    const decision = store().check({
-      ...SENDER,
-      mode: "allowlist",
-      staticAllowlist: ["discord:main:123456789"],
-    });
-    expect(decision.action).toBe("ignore");
   });
 
   test("never issues a pairing code", () => {
@@ -269,7 +249,6 @@ describe("pair mode", () => {
     // "Until somebody says otherwise" is said on the Access page; a line in a file must not undo it.
     const s = store();
     s.block(SENDER.gatewayId, SENDER.senderId, "gading");
-    expect(s.check({ ...SENDER, mode: "pair", staticAllowlist: ["telegram:nouva:123456789"] }).action).toBe("ignore");
     expect(s.check({ ...SENDER, mode: "pair", staticAllowlist: ["123456789"] }).action).toBe("ignore");
     expect(s.check({ ...SENDER, mode: "open", staticAllowlist: [] }).action).toBe("ignore");
     // Somebody else on the list is still let in.

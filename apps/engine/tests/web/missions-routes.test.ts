@@ -74,6 +74,22 @@ describe("the list", () => {
     expect(missions[0]!.checklist).toBeNull();
   });
 
+  test("what ended stands by when it ended, done or not, and not by when it was made", async () => {
+    const { h, get } = await app();
+    const stopped = await h.start("made first, ended last");
+    h.tick(60_000);
+    const done = await h.start("made last, done first", { agentId: "nox", checks: ["true"] });
+    h.turn(done, {}, () => h.missions.claim(done.id, { kind: "done", summary: "It is done.", report: "All of it.", files: [] }));
+    await h.settle();
+    h.tick(60_000);
+    h.missions.stop(stopped.id, "Gading");
+    const { missions } = (await get("/missions")) as { missions: { id: string; status: string }[] };
+    expect(missions.map((m) => [m.id, m.status])).toEqual([
+      [stopped.id, "stopped"],
+      [done.id, "done"],
+    ]);
+  });
+
   test("a mission ended over a week ago only with ?all=1 — its record stays", async () => {
     const { h, get } = await app();
     const working = await h.start("one", { agentId: "nox" });
@@ -479,6 +495,11 @@ describe("a draft on the dashboard", () => {
     const { h, post } = await app();
     const draft = await draftOf(h);
     expect((await post(`/missions/${draft.id}/edit`, { limits: { turns: 0 } })).status).toBe(409);
+    // One that is no number is refused by its name, and what came with it is not saved without it.
+    for (const tokens of [null, "50M"]) {
+      const wrong = await post(`/missions/${draft.id}/edit`, { title: "Renamed", limits: { tokens } });
+      expect([wrong.status, ((await wrong.json()) as { error: string }).error]).toEqual([409, expect.stringContaining("Its tokens limit must be")]);
+    }
     h.missions.accept(draft.id, "Gading");
     await h.settle();
     const late = await post(`/missions/${draft.id}/edit`, { checks: ["true"] });

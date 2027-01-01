@@ -6,8 +6,8 @@
  * forever instead. If the sweep is wrong, the feature is a disk leak with a friendly name.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync, existsSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { privateWorkspace, scratchpadFor, sharedWorkspace, sweepScratchpads } from "@nouride/persona";
@@ -56,10 +56,43 @@ describe("sweepScratchpads", () => {
     const dir = join(scratchpadFor(privateWorkspace(root, "nouva")), "build");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "out.js"), "x");
-    utimesSync(dir, daysAgo(9), daysAgo(9));
+    for (const path of [join(dir, "out.js"), dir]) utimesSync(path, daysAgo(9), daysAgo(9));
 
     expect(await sweepScratchpads(root, 3, NOW)).toBe(1);
     expect(existsSync(dir)).toBe(false);
+  });
+
+  /** A folder of nova's, everything in it last touched nine days ago but `changed`. */
+  function folder(changed?: string): { dir: string; deep: string } {
+    const dir = join(scratchpadFor(privateWorkspace(root, "nova")), "clone");
+    mkdirSync(join(dir, "src", "lib"), { recursive: true });
+    const deep = join(dir, "src", "lib", "a.ts");
+    writeFileSync(deep, "x");
+    for (const path of [deep, join(dir, "src", "lib"), join(dir, "src"), dir]) utimesSync(path, daysAgo(9), daysAgo(9));
+    if (changed) utimesSync(join(dir, changed), daysAgo(0), daysAgo(0));
+    return { dir, deep };
+  }
+
+  test("a folder being worked in deeper down stays, though its own time is old", async () => {
+    const { deep } = folder("src/lib/a.ts");
+
+    expect(await sweepScratchpads(root, 3, NOW)).toBe(0);
+    expect(existsSync(deep)).toBe(true);
+  });
+
+  // Root reads a folder whatever its mode says.
+  test.skipIf(process.getuid?.() === 0)("a folder that cannot be looked through stays, whole", async () => {
+    const { dir, deep } = folder();
+    const closed = join(dir, "closed");
+    mkdirSync(closed);
+    for (const path of [closed, dir]) utimesSync(path, daysAgo(9), daysAgo(9));
+    chmodSync(closed, 0o000);
+    try {
+      expect(await sweepScratchpads(root, 3, NOW)).toBe(0);
+      expect(existsSync(deep)).toBe(true);
+    } finally {
+      chmodSync(closed, 0o755);
+    }
   });
 
   test("0 keeps everything — the off position, not `delete all`", async () => {
@@ -95,6 +128,48 @@ describe("sweepScratchpads", () => {
       expect(existsSync(a) || existsSync(b)).toBe(false);
       expect(readFileSync(said, "utf8").trim().split("\n").sort()).toEqual(["nouva", "nox"]);
     } finally {
+      runAgentCommandsThrough(null);
+    }
+  });
+
+  /** Each agent's commands refused, as where its user may not remove a file or where it has no user any more. */
+  const refused = () => runAgentCommandsThrough({ prefix: () => ["sh", "-c", "exit 126", "sh"], put: () => [], putUnder: () => [], getUnder: () => [] });
+
+  test("a scratchpad an agent put a link in the place of is not looked into: nothing goes from where it leads", async () => {
+    // The daemon may delete what the agent may not, its own settings and database among it.
+    const data = join(root, "data");
+    mkdirSync(join(data, "backups"), { recursive: true });
+    const [settings, backup] = [join(data, "config.toml"), join(data, "backups", "monday.db")];
+    for (const file of [settings, backup]) writeFileSync(file, "x");
+    for (const path of [settings, backup, join(data, "backups")]) utimesSync(path, daysAgo(9), daysAgo(9));
+    const own = privateWorkspace(root, "nouva");
+    mkdirSync(own, { recursive: true });
+    symlinkSync(data, scratchpadFor(own));
+    const beside = place("nox", "a.png", 9);
+
+    expect(await sweepScratchpads(root, 3, NOW)).toBe(1);
+    expect([existsSync(settings), existsSync(backup), lstatSync(scratchpadFor(own)).isSymbolicLink(), existsSync(beside)]).toEqual([true, true, true, false]);
+    refused();
+    try {
+      expect(await sweepScratchpads(root, 3, NOW)).toBe(0);
+      expect([existsSync(settings), existsSync(backup)]).toEqual([true, true]);
+    } finally {
+      runAgentCommandsThrough(null);
+    }
+  });
+
+  test("what an agent may not remove stays where the folder is that agent's; in a deleted agent's, now the daemon's own, it goes", async () => {
+    const kept = place("nouva", "of-another.png", 9);
+    refused();
+    const user = spyOn(process, "getuid").mockReturnValue(lstatSync(kept).uid + 1);
+    try {
+      expect(await sweepScratchpads(root, 3, NOW)).toBe(0);
+      expect(existsSync(kept)).toBe(true);
+      user.mockRestore();
+      expect(await sweepScratchpads(root, 3, NOW)).toBe(1);
+      expect(existsSync(kept)).toBe(false);
+    } finally {
+      user.mockRestore();
       runAgentCommandsThrough(null);
     }
   });

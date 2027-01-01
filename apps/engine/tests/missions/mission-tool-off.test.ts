@@ -54,7 +54,7 @@ describe("a mission for an agent whose `mission` tool is off", () => {
 
   test("the check is asked for the mission's agent, and passes where the tool is on", () => {
     const asked: string[] = [];
-    const deps = { exists: () => true, missionOff: (id: string) => (asked.push(id), null), store: { get: () => null, startedByAgentSince: () => 0 }, now: 1 };
+    const deps = { exists: () => true, missionOff: (id: string) => (asked.push(id), null), store: { get: () => null, startedByAgentSince: () => 0, draftedByAppSince: () => 0 }, now: 1 };
     expect(startRefusal({ agentId: "nova", goal: "Tidy the logs.", startedBy: "8142", gatewayId: "telegram:nova", chatId: "8142" }, deps as never)).toBeNull();
     expect(asked).toEqual(["nova"]);
   });

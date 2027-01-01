@@ -39,6 +39,7 @@ const OUTSIDE: Record<string, [count: number, what: string]> = {
   "modules/automations/components/Reach.tsx": [1, "the manual"],
   "modules/box/components/LocalCard.tsx": [1, "this box by its name on the local network"],
   "modules/box/index.page.tsx": [2, "the box's own pages at Nouverse"],
+  "modules/connected-apps/components/SetUp.tsx": [1, "the manual, on how an app on the internet reaches this server"],
   "modules/license/components/ConnectCard.tsx": [1, "the page at Nouverse where a license is given to this machine"],
   "modules/license/components/Editions.tsx": [2, "Nouride Pro in the Nouverse Vault, for its price where none is here; the manual's page with Community's license"],
   "modules/license/components/HeldCard.tsx": [1, "the license in its owner's Nouverse Library, where it is moved"],

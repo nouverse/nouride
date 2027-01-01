@@ -443,17 +443,24 @@ mobile-starlight-toc a[aria-current='true'] {
   font-size: 1.05rem;
 }
 
-/* Tables in a soft frame: rounded, warm hairlines, a tinted head. */
+/* Tables in a soft frame: rounded, warm hairlines, a tinted head. One wider than the page scrolls in its frame. */
 .sl-markdown-content table:not(:where(.not-content *)) {
   border-collapse: separate;
   border-spacing: 0;
   border: 1px solid var(--nr-line);
   border-radius: var(--nr-radius-field);
-  overflow: hidden;
+  overflow-x: auto;
 }
 .sl-markdown-content :is(th, td):not(:where(.not-content *)) {
   border: 0;
   border-bottom: 1px solid var(--nr-line-soft);
+}
+/* The words keep off the frame: without one, as Starlight has it, they are flush with the page. */
+.sl-markdown-content :is(th, td):first-child:not(:where(.not-content *)) {
+  padding-inline-start: 1rem;
+}
+.sl-markdown-content :is(th, td):last-child:not(:where(.not-content *)) {
+  padding-inline-end: 1rem;
 }
 .sl-markdown-content tr:last-child td:not(:where(.not-content *)) {
   border-bottom: 0;

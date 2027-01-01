@@ -102,10 +102,12 @@ same violation as `from "node:path"`, and a dynamic `import("node:os")` or a bar
 `from "node:…"` and let four spellings through; each one is now planted in a comment
 above the check so the next narrowing has to argue with them.
 
-Three exemptions, all narrow. `bun:test` is the sanctioned test runner rather than a
+Four exemptions, all narrow. `bun:test` is the sanctioned test runner rather than a
 runtime API. **Test files and `*.config.ts` may import `node:*` freely** — a fixture that
 makes a temp directory is not shipped, so putting `mkdtempSync` in the adapter would grow
-its surface for nothing that runs in production. And `internals/` is skipped wholesale: a
+its surface for nothing that runs in production. `packages/session-hook/src/program` runs on
+another computer, by the Node.js or Bun that is there, so it has no adapter to call. And
+`internals/` is skipped wholesale: a
 private plugin is its own repository and may not import `packages/*` at all (§3
 ARCHITECTURE). `packages/wa-bridge` is not one of those — it is a workspace member and follows
 the rule like every other package, through `@nouride/runtime`.
@@ -193,6 +195,7 @@ policy   →  shared, runtime
 persona  →  shared, runtime, secrets, policy
 gateways →  shared, runtime
 mcp      →  shared, runtime
+session-hook  →  shared, secrets
 update, system-packages, wa-bridge  →  runtime
 ```
 
@@ -399,6 +402,8 @@ packages/
                client, the answers the CLI expects — imports nothing of the engine
   runtime/   the only Bun.* and node:* in the codebase
   secrets/   named credentials: env, or a writable store
+  session-hook/  a coding app's sessions saved from another computer: the program its hooks run
+               there, on that computer's Node.js or Bun, and the script that puts it in
   llm/       OpenAI + Anthropic clients, SSE, token estimation, price book
   queue/     keyed queue: ordered per key, parallel across keys
   policy/    exec permissions: the fixed list, approval levels, grant identity

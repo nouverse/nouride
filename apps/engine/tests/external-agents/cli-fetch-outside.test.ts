@@ -104,7 +104,7 @@ describe("a coding CLI's turn, its CLI a real process", () => {
     const service = new ExternalAgents({ rows: () => [row], workspaceDir: () => dir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} }, mcpUrl: () => (server ? `http://127.0.0.1:${server.port}/mcp/agent` : undefined) });
     cleanups.push(() => service.stopAll());
     const app = new Hono();
-    mountAgentMcp(app, { lent: service.lent, version: "test" });
+    mountAgentMcp(app, { config: { attachments: { maxSizeMb: 1 } }, lent: service.lent, version: "test" });
     server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request, info) => app.fetch(request, { peerAddress: info.address }) });
     cleanups.push(() => server!.stop(true));
     const { agent, deps, req, asked, ran } = lending(dir, { cli: "fake", permissions: "risky" });

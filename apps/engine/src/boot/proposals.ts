@@ -16,6 +16,7 @@ import type { CronExecutors } from "@/modules/cron/scheduler.ts";
 import { senderIsOwner } from "@/modules/people/match.ts";
 import { createScheduleTool } from "@/modules/tools/builtins/schedule.ts";
 import { describeAddress, type SendMessageOptions } from "@/modules/tools/builtins/send-message.ts";
+import type { PlaceForApp } from "@/modules/tools/app-place.ts";
 import { readBrief } from "./missions.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
 
@@ -39,6 +40,8 @@ export function buildProposals(params: {
   people: () => readonly Person[];
   /** The job's card on the Schedule page, in the tool's answer (`web/links.ts`, 0.8.11). */
   linkFor?: LinkFor;
+  /** Where one asked for through a connected app is told, and whose it is. */
+  forApp?: PlaceForApp;
   /** Whether a script an agent proposes could run here (`cron/scripts.ts`). */
   scripts?: ScriptFacts;
   /** Where a change to the automation a person has open on its page is held for that page (`modules/live-edit`). */
@@ -53,6 +56,7 @@ export function buildProposals(params: {
     voice: (agentId, gatewayId, chatId) => params.pipeline().voiceGatewayId(agentId, gatewayId, chatId),
     isAdmin: (who) => params.pipeline().isAdmin(who),
     isOwner: (who, owner) => senderIsOwner(params.people(), who, owner),
+    nameOf: (agentId) => params.registry.get(agentId)?.config.displayName || agentId,
     when: (job) => describeTrigger(job.trigger, params.timezone()),
     results: (job) => (job.delivery.gatewayId && job.delivery.chatId ? describeAddress(chats(job.agentId), { gatewayId: job.delivery.gatewayId, chatId: job.delivery.chatId }) : null),
   });
@@ -63,6 +67,7 @@ export function buildProposals(params: {
     post: (job) => cards.post(job),
     chats,
     ...(params.linkFor ? { linkFor: params.linkFor } : {}),
+    ...(params.forApp ? { forApp: params.forApp } : {}),
     ...(params.scripts ? { scripts: params.scripts } : {}),
     ...(params.liveEdits ? { proposeLiveEdit: (offer) => params.liveEdits!.propose(offer) } : {}),
     readBrief,

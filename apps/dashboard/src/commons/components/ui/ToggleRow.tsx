@@ -22,7 +22,7 @@ export function ToggleRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <label className={cn("flex cursor-pointer gap-3", end ? "flex-row-reverse items-center justify-between gap-5" : "items-start")}>
+    <label className={cn("flex cursor-pointer gap-3", end ? "flex-row-reverse items-center justify-between gap-5 by-finger:min-h-11" : "items-start")}>
       <input
         type="checkbox"
         className={cn("toggle shrink-0", end ? "toggle-success" : "toggle-primary toggle-sm mt-0.5")}
@@ -32,7 +32,7 @@ export function ToggleRow({
       />
       <span className="space-y-0.5">
         <span className={cn("block text-sm text-base-content", end ? "font-bold" : "font-medium")}>{label}</span>
-        {hint ? <span className={cn("text-base-content/65 block leading-relaxed", end ? "text-sm" : "text-xs")}>{hint}</span> : null}
+        {hint ? <span className={cn("text-base-content/65 block leading-relaxed", end ? "text-sm text-pretty" : "text-xs")}>{hint}</span> : null}
       </span>
     </label>
   );

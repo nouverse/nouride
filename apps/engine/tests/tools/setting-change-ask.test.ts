@@ -227,7 +227,7 @@ describe("the yes is to that very question", () => {
       ["other-words", { ...yes, reason: NIX_FOUR_ASKED.replace("to 4", "to 3") }],
     ]);
     const { tool, ran } = tooling(kept);
-    const ctx = (id?: string) => ({ agentId: "nouva", chatId: "555", gatewayId: "telegram:nouva", workspaceRoots: [bench.dir], signal: new AbortController().signal, ...(id ? { approved: { id } } : {}) }) as unknown as ToolContext;
+    const ctx = (id?: string) => ({ agentId: "nouva", chatId: "555", gatewayId: "telegram:nouva", workspaceDir: bench.dir, workspaceRoots: [bench.dir], signal: new AbortController().signal, ...(id ? { approved: { id } } : {}) }) as unknown as ToolContext;
     for (const id of [undefined, "ghost", "denied", "other-agent", "other-tool", "other-class", "other-words"]) {
       expect([id, (await tool.execute({ args: NIX_FOUR }, ctx(id))).isError, ran()]).toEqual([id, true, null]);
     }

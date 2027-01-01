@@ -14,7 +14,6 @@ import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { toTurnPayload } from "@/modules/turns/transcript.ts";
 import { FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
-import { eventually } from "../wait.ts";
 
 let bench: Bench | undefined;
 afterEach(() => bench?.dispose());
@@ -42,8 +41,6 @@ describe("a file sent from a page of the agent's own artifact", () => {
     for (const path of ["artifacts/laporan/laporan.pdf", "notes/catatan.md"]) expect((await tool.execute({ path }, ctx)).isError).toBe(false);
     // A set is recorded file by file, as one is.
     expect((await tool.execute({ paths: ["artifacts/laporan/index.html", "artifacts/laporan/grafik.png", "artifacts/laporan/assets/data.csv"] }, ctx)).isError).toBe(false);
-    await eventually(() => (made.turns.get(turn)?.attachments ?? []).length === 5, 4_000, "the five kept copies");
-
     const kept = Object.fromEntries((made.turns.get(turn)!.attachments ?? []).map((file) => [file.name, file.page]));
     expect(kept).toEqual({
       "laporan.pdf": "/artifacts/nouva/artifacts/laporan/laporan.pdf",

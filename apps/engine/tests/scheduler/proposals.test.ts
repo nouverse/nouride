@@ -16,7 +16,7 @@ import { migrate } from "@/db/index.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
-import { CronStore } from "@/modules/cron/cron.store.ts";
+import { CronStore, type JobInput } from "@/modules/cron/cron.store.ts";
 import { ProposalCards } from "@/modules/cron/proposal-cards.ts";
 import { proposalCard } from "@/modules/cron/proposals.ts";
 import { createScheduleTool } from "@/modules/tools/builtins/schedule.ts";
@@ -34,6 +34,8 @@ let settled: { messageId: string; text: string }[];
 let cards: ProposalCards;
 let tool: Tool;
 const ADMINS = new Set(["admin-7"]);
+/** How far the store's clock is ahead: what a card left unanswered sees. */
+let ahead = 0;
 
 const DM = { agentId: "nouva", gatewayId: "telegram:main", chatId: "8142", senderId: "8142", workspaceRoots: [] } as unknown as ToolContext;
 const ROOM = { agentId: "nouva", gatewayId: "telegram:main", chatId: "-100team", senderId: "8142" } as ToolContext;
@@ -42,7 +44,8 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "proposals-"));
   db = openDatabase(join(dir, "t.db"));
   await migrate(db);
-  store = new CronStore({ db, config: DEFAULT_CONFIG.cron, timezone: "Asia/Jakarta" });
+  ahead = 0;
+  store = new CronStore({ db, config: DEFAULT_CONFIG.cron, timezone: "Asia/Jakarta", now: () => Date.now() + ahead });
   asked = [];
   settled = [];
   cards = new ProposalCards({
@@ -55,6 +58,7 @@ beforeEach(async () => {
     isAdmin: (who) => ADMINS.has(who.senderId),
     // People, as far as these tests go: a sender owns what was made or turned on under their Telegram id.
     isOwner: (who, owner) => owner === `telegram:${who.senderId}`,
+    nameOf: (id) => id[0]!.toUpperCase() + id.slice(1),
     when: (job) => (job.trigger.kind === "cron" ? `cron ${job.trigger.expr}` : job.trigger.kind),
     results: () => null,
   });
@@ -171,13 +175,13 @@ describe("proposing", () => {
     await propose({ name: "mail", text: undefined, mission: "Sum up the customer mail.", checks: ["test -s summary.md"], no_review: true, when: "cron 0 9 * * 1" });
     const texts = asked.map((one) => one.text);
     expect(texts[0]).toContain("Does: runs `sh -lc scripts/idle.sh --off` on this machine, with no model");
-    expect(texts[1]).toContain('Does: nouva works on: "Report the server\'s health."');
-    expect(texts[2]).toContain('Does: a mission for nouva: "Sum up the customer mail.", done when `test -s summary.md` pass, no reviewer');
+    expect(texts[1]).toContain('Does: Nouva works on: "Report the server\'s health."');
+    expect(texts[2]).toContain('Does: a mission for Nouva: "Sum up the customer mail.", done when `test -s summary.md` pass, no reviewer');
     expect(texts[2]).toContain("It stays off until somebody turns it on.");
     // Without buttons, the card says the words that answer it.
     const job = store.list({ includeDisabled: true }).find((one) => one.name === "mail")!;
-    expect(proposalCard(job, "every Monday", { buttons: false })).toContain(`Turn on: /schedule on ${job.id}`);
-    expect(texts[2]).toContain("proposes a scheduled job: **mail**");
+    expect(proposalCard(job, "every Monday", { buttons: false, nameOf: String })).toContain(`Turn on: /schedule on ${job.id}`);
+    expect(texts[2]).toStartWith("📋 **Nouva** proposes a scheduled job: **mail**");
   });
 
   test("a proposed webhook is called one on its card, and its URL waits until it is on", async () => {
@@ -410,23 +414,23 @@ describe("an agent never schedules directly", () => {
   });
 });
 
-describe("from the dashboard", () => {
-  const TOKEN = "control-token-for-tests-0000000000";
-  function control(): Hono {
-    const app = new Hono();
-    mountControlRoutes(app, {
-      ctx: { config: structuredClone(DEFAULT_CONFIG), db, gateways: new Map(), startedAt: Date.now(), status: "ready", agentCount: 1, providerErrors: new Map() },
-      token: TOKEN,
-      audit: new AuditLog(db),
-      users: new UserStore({ db }),
-      files: {},
-      cron: { store, scheduler: { runNow: async () => ({ status: "success" }) }, timezone: "UTC", proposals: cards },
-      registry: { get: () => ({ dir: "/packs/nouva", config: {} }), reload: async () => {} },
-    } as unknown as ControlDeps);
-    return app;
-  }
-  const call = (app: Hono, path: string, method = "POST") => app.request(`/api/control${path}`, { method, headers: { "x-nouride-token": TOKEN } }, { clientAddress: "203.0.113.10" });
+const TOKEN = "control-token-for-tests-0000000000";
+function control(): Hono {
+  const app = new Hono();
+  mountControlRoutes(app, {
+    ctx: { config: structuredClone(DEFAULT_CONFIG), db, gateways: new Map(), startedAt: Date.now(), status: "ready", agentCount: 1, providerErrors: new Map() },
+    token: TOKEN,
+    audit: new AuditLog(db),
+    users: new UserStore({ db }),
+    files: {},
+    cron: { store, scheduler: { runNow: async () => ({ status: "success" }) }, timezone: "UTC", proposals: cards },
+    registry: { get: () => ({ dir: "/packs/nouva", config: {} }), reload: async () => {} },
+  } as unknown as ControlDeps);
+  return app;
+}
+const call = (app: Hono, path: string, method = "POST") => app.request(`/api/control${path}`, { method, headers: { "x-nouride-token": TOKEN } }, { clientAddress: "203.0.113.10" });
 
+describe("from the dashboard", () => {
   test("enable turns a proposal on and its card says so; run waits until it is on; delete discards it", async () => {
     await propose({});
     const job = only();
@@ -445,3 +449,113 @@ describe("from the dashboard", () => {
   });
 });
 
+
+describe("a one-time job whose time has passed", () => {
+  const HOUR = 3_600_000;
+  const WORDS = /^Its time, \d{4}-\d\d-\d\d \d\d:\d\d, has passed: give it a new one\.$/;
+  const once = (at: number, extra: Partial<Parameters<CronStore["create"]>[0]> = {}) =>
+    store.create({ agentId: "nouva", name: "once", trigger: { kind: "at", at }, payload: { kind: "systemEvent", text: "x" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142", ...extra });
+  const proposed = (at: number, replaces?: string) => once(at, { proposal: { by: "nouva", gatewayId: "telegram:main", chatId: "8142", for: "8142", at: Date.now(), ...(replaces ? { replaces } : {}) } });
+
+  test("a card pressed after it is refused with why, and keeps its buttons", async () => {
+    const job = proposed(Date.now() + HOUR);
+    ahead = 2 * HOUR;
+    const answer = await cards.press(press(`job:on:${job.id}`));
+    expect(answer.notice).toMatch(WORDS);
+    expect(answer.settled).toBeUndefined();
+    expect(store.get(job.id)).toMatchObject({ enabled: false });
+    expect(store.get(job.id)?.proposal).toBeDefined();
+  });
+
+  test("a change to a job is refused the same way, and the job stays as it was", async () => {
+    const live = once(Date.now() + 5 * HOUR);
+    const change = proposed(Date.now() + HOUR, live.id);
+    ahead = 2 * HOUR;
+    expect((await cards.press(press(`job:on:${change.id}`))).notice).toMatch(WORDS);
+    expect(store.get(live.id)?.trigger).toEqual(live.trigger);
+    expect(store.get(change.id)?.proposal).toBeDefined();
+  });
+
+  test("a change the store will not take is refused with its words", async () => {
+    const live = once(Date.now() + HOUR);
+    const change = proposed(Date.now() + 5 * HOUR, live.id);
+    db.prepare("UPDATE cron_jobs SET schedule = ? WHERE id = ?").run(JSON.stringify({ kind: "every", everyMs: 1 }), change.id);
+    const answer = await cards.press(press(`job:on:${change.id}`));
+    expect(answer.notice).not.toBe("Turned on.");
+    expect(store.get(change.id)?.proposal).toBeDefined();
+  });
+
+  test("Enable says why it will not, and leaves what is written about it", async () => {
+    const job = once(Date.now() + HOUR);
+    store.turnOff(job.id, "missed");
+    ahead = 2 * HOUR;
+    expect(() => store.setEnabled(job.id, true, "tester")).toThrow(WORDS);
+    const app = control();
+    const res = await call(app, `/cron/${job.id}/enable`);
+    expect(res.status).toBe(409);
+    expect((await res.json()) as object).toEqual({ error: expect.stringMatching(WORDS), plain: "Its time has passed: give it a new one." });
+    expect(store.get(job.id)).toMatchObject({ enabled: false, disabledReason: "missed" });
+    // One still proposed is answered the same, not with a bare "not changed".
+    ahead = 0;
+    const waiting = proposed(Date.now() + HOUR);
+    ahead = 2 * HOUR;
+    expect((await (await call(app, `/cron/${waiting.id}/enable`)).json()) as object).toMatchObject({ plain: "Its time has passed: give it a new one." });
+  });
+});
+
+describe("a change to a job that is off", () => {
+  test("turned on, the job is on, with its failures and the reason it was off cleared", async () => {
+    const live = store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142" });
+    for (let i = 0; i < DEFAULT_CONFIG.cron.failStreakLimit; i++) store.settle(store.get(live.id)!, { status: "error", result: "boom" });
+    expect(store.get(live.id)).toMatchObject({ enabled: false, disabledReason: "consecutive-failures" });
+    await propose({ name: "report", text: undefined, prompt: "fixed", when: "cron 0 7 * * *", replaces: live.id });
+    const change = store.list({ includeDisabled: true }).find((one) => one.proposal)!;
+    expect((await cards.press(press(`job:on:${change.id}`))).notice).toBe("Turned on.");
+    const after = store.get(live.id)!;
+    expect(after).toMatchObject({ enabled: true, failStreak: 0, payload: { kind: "agentTurn", message: "fixed" } });
+    expect(after.disabledReason).toBeUndefined();
+    expect(after.nextRunAt).toBeGreaterThan(Date.now());
+  });
+});
+
+describe("a change keeps what it does not name", () => {
+  /** An automation as its page saves one, told to say nothing to its chat and to keep its own notes. */
+  const live = (more: Partial<JobInput> = {}) =>
+    store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, delivery: { mode: "none", atOnce: true }, session: "isolated", createdBy: "cli", owner: "telegram:8142", ...more });
+  const change = (id: string, args: Record<string, unknown> = {}) => propose({ name: "report", text: undefined, prompt: "old", when: "cron 0 10 * * *", replaces: id, ...args });
+  const waiting = () => store.list({ includeDisabled: true }).find((one) => one.proposal)!;
+  const accepted = async (id: string, args: Record<string, unknown> = {}) => {
+    expect((await change(id, args)).isError).toBe(false);
+    expect((await cards.press(press(`job:on:${waiting().id}`))).notice).toBe("Turned on.");
+    return store.get(id)!;
+  };
+
+  test("accepted, a quiet one stays quiet, tells at once as it did and keeps its memory", async () => {
+    expect(await accepted(live().id)).toMatchObject({ trigger: { expr: "0 10 * * *" }, delivery: { mode: "none", atOnce: true }, session: "isolated" });
+  });
+
+  test("an address its results go to is kept, and so is telling once, unless the call says not to", async () => {
+    const delivery = { mode: "webhook" as const, webhookUrl: "https://example.com/hook", once: true as const };
+    expect((await accepted(live({ delivery }).id)).delivery).toEqual(delivery);
+    expect((await accepted(live({ delivery: { mode: "announce", once: true } }).id, { once: false })).delivery).toEqual({ mode: "announce" });
+  });
+
+  test("a waiting change rewritten keeps them too", async () => {
+    const job = live();
+    await change(job.id);
+    await change(waiting().id, { when: "cron 0 11 * * *" });
+    expect(waiting()).toMatchObject({ trigger: { expr: "0 11 * * *" }, delivery: { mode: "none", atOnce: true }, session: "isolated" });
+  });
+
+  test("one that read its chat and becomes a list starts clean, and one that becomes a mission tells its chat", async () => {
+    const listed = live({ delivery: { mode: "announce" }, session: "chat" });
+    expect(await accepted(listed.id, { prompt: undefined, steps: [{ prompt: "look" }, { prompt: "say" }] })).toMatchObject({ session: "fresh", payload: { kind: "steps" } });
+    // Rewritten as a list while it waits: the chat's history would have had the rewrite refused.
+    await change(live({ delivery: { mode: "announce" }, session: "chat" }).id);
+    expect((await change(waiting().id, { prompt: undefined, steps: [{ prompt: "look" }, { prompt: "say" }] })).isError).toBe(false);
+    expect(waiting().session).toBe("fresh");
+    await cards.press(press(`job:no:${waiting().id}`));
+    const quiet = live();
+    expect((await accepted(quiet.id, { prompt: undefined, mission: "The report is written.", checks: ["true"] })).delivery.mode).toBe("announce");
+  });
+});

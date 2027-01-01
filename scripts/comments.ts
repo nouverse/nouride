@@ -70,6 +70,9 @@ export function comments(source: string, jsx = false): Comment[] {
       const stop = end === -1 ? n : end + 2;
       out.push({ start: i, text: source.slice(i, stop) });
       i = stop;
+    } else if (jsx && c === "'" && /\w/.test(source[i - 1] ?? "")) {
+      // An apostrophe in JSX text (a person's): no string in code opens right after a letter.
+      i += 1;
     } else if (c === '"' || c === "'") {
       // Ends at a line's end too: an apostrophe in JSX text opens no string past it.
       i += 1;

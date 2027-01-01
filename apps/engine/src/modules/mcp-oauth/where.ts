@@ -46,7 +46,7 @@ export function redirectUriFor(dashboard: DashboardAddress): string {
 }
 
 /**
- * Where a person logs a login in: the library's on Configure → MCP, an agent's own on that agent's MCP tab —
+ * Where a person logs a login in: the library's on Connectors, an agent's own on that agent's Connectors tab —
  * and the command for a terminal.
  */
 export function loginLinkFor(dashboard: DashboardAddress, holder: string, server: string): string {

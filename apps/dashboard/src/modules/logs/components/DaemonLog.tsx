@@ -5,10 +5,10 @@ import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { AlertTriangle, ChevronDown, Info, Loader2, RefreshCw, ScrollText, Search, TriangleAlert, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { StoredLogEntry } from "@nouride/wire";
-import { Card, EmptyState } from "@/commons/components/ui/ui";
+import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { useDebounced } from "@/commons/hooks/use-debounced";
 import { SearchSelect } from "@/commons/components/ui/SearchSelect";
-import { Panel } from "./Panel";
+import { notKept, Panel } from "./Panel";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 
 const PAGE = 200;
@@ -57,7 +57,8 @@ export function DaemonLog() {
   const entries = pages.flatMap((page) => page.entries);
   const head = pages[0];
 
-  if (logs.error) {
+  if (logs.error && !logs.data) {
+    if (!notKept(logs.error)) return <ErrorNote error={logs.error} />;
     return (
       <Card className="shrink-0">
         <EmptyState

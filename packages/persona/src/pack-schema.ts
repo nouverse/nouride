@@ -109,7 +109,7 @@ export const PACK_FIELDS: readonly PackField[] = [
   { path: "tools.approval_required", type: "string[]", default: DEFAULT_APPROVAL_REQUIRED, description: "The tools that ask a person before they run. Left out, it is Nouride's own list: commands, files written, agents made or changed." },
   { path: "tools.blocked", type: "string[]", default: [], description: "Commands this agent may never run, whatever else lets them." },
 
-  { path: "security.sender_allowlist", type: "string[]", default: [], description: "The only people this agent answers, among those the install lets in. Empty is everyone let in." },
+  { path: "security.sender_allowlist", type: "string[]", default: [], description: "The only people this agent answers, among those the install lets in, written as `[security.access] allowlist` takes them. Empty is everyone let in." },
   { path: "security.exec_secrets", type: "table", description: "The saved secrets this agent's commands are handed, by name, each with the commands that get it." },
   { path: "security.ssh_agent", type: "boolean", default: false, description: "Whether this agent's commands may use the SSH keys the server's ssh-agent holds, to reach other machines." },
   { path: "security.credentials", type: "boolean", default: true, description: "Whether this agent's commands may use the files in the install's credentials folder." },

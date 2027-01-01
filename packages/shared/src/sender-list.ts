@@ -4,8 +4,8 @@
  *
  * One sender a line: their id as written, and after a comma, a semicolon or a tab the name to keep for them, which is
  * everything after that first mark. An empty line and one that starts with `#` are passed over, and a spreadsheet's
- * export works as it is: its quotes are taken off a cell. What an id means is the connection's to say
- * (`Gateway.senderIdOf`), not this file's.
+ * export works as it is: its quotes are taken off a cell. What an id means is the platform's to say
+ * (`senderIdWritten` in `@nouride/gateways`), not this file's.
  */
 
 /** The senders a list names, a line each: its id as written, and the name after it where one is given. */

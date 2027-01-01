@@ -43,6 +43,16 @@ describe("ordering", () => {
   });
 });
 
+describe("two pre-releases", () => {
+  test("are ordered part by part: numbers as numbers and below words, fewer parts first", () => {
+    const inOrder = ["1.0.0-2", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-rc.2", "1.0.0-rc.10", "1.0.0"];
+    for (const [at, older] of inOrder.slice(0, -1).entries()) {
+      const newer = inOrder[at + 1]!;
+      expect([older, newer, isNewer(older, newer), isNewer(newer, older)]).toEqual([older, newer, true, false]);
+    }
+  });
+});
+
 describe("isNewer", () => {
   test("says yes only for something actually newer", () => {
     expect(isNewer("0.3.2", "v0.3.3")).toBe(true);

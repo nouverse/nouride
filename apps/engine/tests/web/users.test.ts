@@ -417,6 +417,17 @@ describe("bootstrap", () => {
     expect(users.byUsername("gading")).not.toBeNull();
   });
 
+  test("a name no account may have is not what the first start ends on: the account is admin's", async () => {
+    for (const env of [{ INITIAL_ADMIN_USERNAME: "John Doe", INITIAL_ADMIN_PASSWORD: GOOD }, { INITIAL_ADMIN_USERNAME: "John Doe" }]) {
+      db.exec("DELETE FROM users");
+      const lent = seedSharedInitialAdmin({ firstRun: true, env: { ...env } });
+      const result = await ensureInitialAdmin(users, env);
+      expect(result).toMatchObject({ created: true, username: "admin", generatedPassword: expect.any(String) });
+      // The gateway hosted in the same process is lent the same name.
+      if (lent?.mode === "generated") expect(lent.username).toBe("admin");
+    }
+  });
+
   test("does nothing once an account exists", async () => {
     await ensureInitialAdmin(users, {});
     const second = await ensureInitialAdmin(users, {});

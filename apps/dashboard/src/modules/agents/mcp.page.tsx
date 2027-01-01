@@ -1,6 +1,6 @@
 /**
  * The MCP servers one agent uses (0.7.19): the install's library, each a switch here, with the credential this agent
- * uses for it. Servers are added and changed on Configure → MCP; this page only says which this agent has.
+ * uses for it. Servers are added and changed on Connectors; this page only says which this agent has.
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,7 +39,7 @@ export default function AgentMcpPage({ agentId }: { agentId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-base-content/65 max-w-xl text-sm leading-relaxed">
           The connectors this agent uses: tools from other services, like GitHub or Notion. Switch one on here. They are
-          added, with their shared key and login, in Configure → Connectors. For other apps using Nouride, see Integrations.
+          added, with their shared key and login, on the Connectors page. For other apps using Nouride, see Connected apps.
         </p>
         <Link to="/mcp" className="btn btn-ghost btn-sm rounded-xl gap-1.5 border border-base-content/15">
           Manage connectors <ArrowUpRight size={14} aria-hidden="true" />
@@ -57,9 +57,9 @@ export default function AgentMcpPage({ agentId }: { agentId: string }) {
 
       {mcp.isPending ? (
         <ListLoading />
-      ) : servers.length === 0 ? (
+      ) : !mcp.data ? null : servers.length === 0 ? (
         <Card>
-          <EmptyState pose="delivery" title="No connectors yet" description="Add one in Configure → Connectors (from the catalog, or by hand) and switch it on here." />
+          <EmptyState pose="delivery" title="No connectors yet" description="Add one on the Connectors page (from the catalog, or by hand) and switch it on here." />
         </Card>
       ) : (
         <div className="space-y-3">

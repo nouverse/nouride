@@ -284,16 +284,14 @@ recognises. What it does beyond `Restart=always`:
 
 ### Running the test suite on the box
 
-Safe now, and it was not. `bun run verify` on a 2-core / 2 GB LXC used to take the container down —
-not the tests, which peak at 556 MB and finish in 28 seconds, but `lint:types`, which spawned all
-twelve `tsc` processes at once. One of them (`apps/engine`) peaks at 694 MB on its own; twelve is
-three to four gigabytes against two, with the daemon, its agents and its gateway connections living
-in the same container.
+`bun run verify` on a 2-core / 2 GB LXC used to take the container down — not the tests, which peaked
+at 556 MB, but `lint:types`, which spawned all twelve `tsc` processes at once: three to four gigabytes
+against two, with the daemon, its agents and its gateway connections living in the same container.
 
 `scripts/check-types.ts` now sizes the pool from the machine — CPU count, and `MemAvailable` against
-a measured 700 MB per job — and prints the width it chose. On that box it picks two and the whole of
-`verify` runs in 49 seconds at a 1242 MB peak, with the daemon answering throughout.
-`NOURIDE_TYPECHECK_JOBS=1` forces it lower if a box is smaller still.
+what each project was measured to take (`scripts/typecheck-pool.ts`) — and prints the width it chose.
+`NOURIDE_TYPECHECK_JOBS=1` forces it lower. For 2 GB even one at a time is too much since the engine
+grew: `apps/engine` alone takes 2.4 GB. There, leave `lint:types` to a larger machine or to CI.
 
 Three things guard the rest, because the next runaway will not be ours:
 

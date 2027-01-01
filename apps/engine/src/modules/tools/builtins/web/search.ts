@@ -7,7 +7,7 @@
  * file only knows it has an endpoint, some headers, and something that turns a body into results.
  */
 
-import type { Tool } from "@nouride/shared";
+import { toJson, type Tool, wholeJson } from "@nouride/shared";
 import {
   resolveSearch,
   SEARCH_BACKENDS,
@@ -16,6 +16,7 @@ import {
   type SearchKind,
   type SearchResult,
 } from "@/modules/tools/builtins/search-backends.ts";
+import { stripTags } from "@/modules/tools/builtins/keyless-extract.ts";
 import { KEYLESS_PROVIDERS } from "@/modules/tools/builtins/keyless-sources.ts";
 import { DEFAULT_SEARCH_INTENT, SEARCH_GROUPS, type SearchGroup, type SearchIntent } from "@/modules/tools/builtins/keyless-types.ts";
 import { searchKeyless } from "@/modules/tools/builtins/web/keyless-search.ts";
@@ -130,7 +131,7 @@ async function callBackend(
   const init: RequestInit =
     payload === undefined
       ? { headers: backend.headers(apiKey), signal }
-      : { method: "POST", headers: { ...backend.headers(apiKey), "content-type": "application/json" }, body: JSON.stringify(payload), signal };
+      : { method: "POST", headers: { ...backend.headers(apiKey), "content-type": "application/json" }, body: toJson(payload), signal };
   const res = await untilAborted(doFetch(backend.buildUrl(endpoint, query, MAX_SEARCH_RESULTS), init), signal);
 
   if (!res.ok) return { error: httpError(res.status) };
@@ -138,11 +139,12 @@ async function callBackend(
   // A self-hosted instance answering HTML — the usual sign that its `json` format is off — fails here.
   // Reported as a content-type problem rather than a bare parse error, because the fix is one line in
   // someone's settings file and nothing else would point at it.
-  const body = await res.json().catch(() => null);
+  const body = await wholeJson(res).catch(() => null);
   if (body === null) {
     return { error: "the endpoint did not answer with JSON (if this is SearXNG, add `json` to `search.formats`)" };
   }
-  return { hits: backend.parse(body).slice(0, MAX_SEARCH_RESULTS) };
+  // Services mark the words that matched, and write a sign as an entity: the words are read out of that once, here.
+  return { hits: backend.parse(body).slice(0, MAX_SEARCH_RESULTS).map((hit) => ({ title: stripTags(hit.title), url: hit.url, snippet: stripTags(hit.snippet) })) };
 }
 
 /**
@@ -261,6 +263,7 @@ async function searchImages(
   query: string,
   doFetch: typeof fetch,
   apiKey: string | undefined,
+  turn: AbortSignal,
 ): Promise<{ hits: ImageResult[] } | { error: string }> {
   const { backend, endpoint } = resolved;
   if (!backend.images) {
@@ -273,9 +276,8 @@ async function searchImages(
   }
 
   const target = backend.images.endpointFor(endpoint);
-  const res = await doFetch(backend.images.buildUrl(target, query, MAX_SEARCH_RESULTS), {
-    headers: backend.headers(apiKey),
-  });
+  const signal = AbortSignal.any([turn, AbortSignal.timeout(SEARCH_TIMEOUT_MS)]);
+  const res = await untilAborted(doFetch(backend.images.buildUrl(target, query, MAX_SEARCH_RESULTS), { headers: backend.headers(apiKey), signal }), signal);
   if (!res.ok) {
     const isTransient = res.status === 429 || res.status >= 500;
     return {
@@ -285,7 +287,7 @@ async function searchImages(
     };
   }
 
-  const body = await res.json().catch(() => null);
+  const body = await wholeJson(res).catch(() => null);
   if (body === null) {
     return {
       error:
@@ -381,7 +383,7 @@ export function createWebSearchTool(options: WebToolOptions = {}): Tool | null {
       },
     },
 
-    async execute(args) {
+    async execute(args, ctx) {
       const targets = parseQueries(args.query, args.queries);
       if (typeof targets === "string") return { content: targets, isError: true };
       const intent = parseIntent(args.sources, args.lang, args.recent);
@@ -411,7 +413,8 @@ export function createWebSearchTool(options: WebToolOptions = {}): Tool | null {
           query,
           doFetch,
           options.searchApiKey,
-        );
+          ctx.signal,
+        ).catch((err: unknown) => ({ error: `Image search failed: ${String(err)}` }));
         if ("error" in images) return { content: images.error, isError: true };
         if (images.hits.length === 0) return { content: "No images found.", isError: false };
 
@@ -453,7 +456,7 @@ export function createWebSearchTool(options: WebToolOptions = {}): Tool | null {
       if (results.hits.length === 0) return { ok: true, text: "No results.", metadata: { count: 0 } };
 
       const rendered = results.hits
-        .map((r, i) => `${i + 1}. ${r.title || "(untitled)"}\n   ${r.url}\n   ${stripTags(r.snippet)}`)
+        .map((r, i) => `${i + 1}. ${r.title || "(untitled)"}\n   ${r.url}\n   ${r.snippet}`)
         .join("\n\n");
 
       /**
@@ -484,10 +487,6 @@ export function createWebSearchTool(options: WebToolOptions = {}): Tool | null {
   }
 
   return tool;
-}
-
-function stripTags(text: string): string {
-  return text.replace(/<[^>]+>/g, "").trim();
 }
 
 /** `sources`, `lang` and `recent`, or a sentence saying what is wrong with them. */

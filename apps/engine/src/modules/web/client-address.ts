@@ -10,18 +10,29 @@
  *
  * Behind a proxy that is not trusted, every request comes from the proxy's address: everybody shares one allowance,
  * and a stranger's wrong guesses make the owner wait.
+ *
+ * Of an IPv6 address the network is counted, its first half (/64): whoever has one address there has all the others to
+ * come from, so one by one no limit would ever be met.
  */
 
 import { isIP } from "@nouride/runtime";
+import { canonicalAddress } from "@/modules/tools/url-safety.ts";
 
 export function clientAddress(peer: string | null, forwardedFor: string | null | undefined, trusted: ReadonlySet<string>): string | null {
-  if (peer === null || trusted.size === 0 || !trusted.has(plain(peer)) || !forwardedFor) return peer;
-  const hops = forwardedFor.split(",").map((hop) => plain(hop.trim()));
+  const asker = askedBy(peer, forwardedFor, trusted);
+  if (asker === null) return null;
+  const address = canonicalAddress(asker);
+  return isIP(address) === 6 ? `${address.split(":").slice(0, 4).join(":")}::/64` : address;
+}
+
+function askedBy(peer: string | null, forwardedFor: string | null | undefined, trusted: ReadonlySet<string>): string | null {
+  if (peer === null || trusted.size === 0 || !trusted.has(compared(peer)) || !forwardedFor) return peer;
+  const hops = forwardedFor.split(",").map((hop) => hop.trim());
   for (let at = hops.length - 1; at >= 0; at -= 1) {
     const hop = hops[at]!;
     // Not an address: the proxy did not write it, so nothing past it can be read either.
     if (!isIP(hop)) return peer;
-    if (!trusted.has(hop)) return hop;
+    if (!trusted.has(compared(hop))) return hop;
   }
   // Every hop a trusted proxy: the request began at one of them.
   return hops[0] ?? peer;
@@ -29,10 +40,14 @@ export function clientAddress(peer: string | null, forwardedFor: string | null |
 
 /** The addresses a list names, as `clientAddress` compares them. */
 export function trustedSet(addresses: readonly string[]): ReadonlySet<string> {
-  return new Set(addresses.map((address) => plain(address.trim())));
+  return new Set(addresses.map((address) => compared(address.trim())));
 }
 
-/** An IPv4 address a dual-stack socket reports as `::ffff:10.0.0.1` is `10.0.0.1`. */
-function plain(address: string): string {
-  return address.toLowerCase().startsWith("::ffff:") && isIP(address.slice(7)) === 4 ? address.slice(7) : address;
+/**
+ * An address in the one spelling it is compared by, for an IPv6 one has many. An IPv4 one is the IPv6 one that a socket
+ * for both kinds reports it as, `::ffff:10.0.0.1`: no other that carries it is where the proxy asks from.
+ */
+function compared(address: string): string {
+  const spelled = isIP(address) === 4 ? `::ffff:${address}` : address.replace(/%.*$/, "");
+  return isIP(spelled) === 6 ? new URL(`http://[${spelled}]`).hostname : address;
 }

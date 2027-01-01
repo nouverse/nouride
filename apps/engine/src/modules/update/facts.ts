@@ -7,7 +7,7 @@
  * honestly says so rather than guessing.
  */
 
-import { dirname, fileExists, isWritableDir, runningPlatform } from "@nouride/runtime";
+import { dirname, isWritableDir, runningLibc, runningPlatform } from "@nouride/runtime";
 import { VERSION } from "@/commons/version.ts";
 import { COMPILED, EDITION } from "@/commons/build.ts";
 import { hostedByNouverse } from "@/service/supervisor.ts";
@@ -38,25 +38,6 @@ export interface InstallFacts {
  */
 export function installDirFor(dataDir: string): string {
   return dirname(dirname(dataDir));
-}
-
-/**
- * Is this a musl system?
- *
- * The same question `install.sh` answers, and the reason it matters is the same: the
- * `-musl` tarballs and the glibc ones are different builds, and the wrong one fails on
- * its first run with an error that reads like a corrupt download.
- *
- * Checked by looking for musl's own loader, plus Alpine's release file. `install.sh` runs
- * `ldd /bin/sh` and greps, which is the more thorough test and needs a subprocess; this
- * is the file test that gets the same answer on every system either of them has met.
- * A wrong answer here is visible before it does harm — the artifact name is part of the
- * plan, and the plan is what the operator approves.
- */
-async function detectMusl(arch: string): Promise<boolean> {
-  if (await fileExists("/etc/alpine-release")) return true;
-  const loader = arch === "arm64" ? "/lib/ld-musl-aarch64.so.1" : "/lib/ld-musl-x86_64.so.1";
-  return await fileExists(loader);
 }
 
 /**
@@ -95,6 +76,7 @@ export async function gatherInstallFacts(dataDir: string): Promise<InstallFacts>
     ...(hostedByNouverse(EDITION) ? { hosted: true } : {}),
     platform,
     arch,
-    musl: platform === "linux" ? await detectMusl(arch) : false,
+    // The `-musl` tarballs are different builds, and the wrong one does not start.
+    musl: runningLibc() === "musl",
   };
 }

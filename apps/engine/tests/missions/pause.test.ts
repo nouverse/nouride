@@ -234,7 +234,7 @@ describe("pause through `mission`", () => {
     const paused = await call("nova", { action: "pause", id: short(theirs) });
     expect(paused.isError).toBe(false);
     expect(paused.content).toBe(`Mission ${short(theirs)} (nox) is paused: its turn is cut, its background jobs are ended, and its work and folder are kept. \`resume\` goes on with it; its person can too.`);
-    expect(now(h, theirs)).toMatchObject({ status: "waiting", waitKind: "paused", pausedBy: "agent nova", pausedByAgent: "nova" });
+    expect(now(h, theirs)).toMatchObject({ status: "waiting", waitKind: "paused", pausedBy: "Nova", pausedByAgent: "nova" });
     // Listing and stopping stay each agent's own: the orchestrator reaches it for a pause and nothing else.
     expect((await call("nova", { action: "stop", id: theirs.id })).isError).toBe(true);
     expect((await call("nova", { action: "list" })).content).not.toContain(short(theirs));
@@ -268,7 +268,7 @@ describe("pause through `mission`", () => {
     const { h, call } = await setup();
     const own = await h.start("kuro's own", { agentId: "kuro" });
     expect((await call("kuro", { action: "pause", id: own.id })).isError).toBe(false);
-    expect((await call("kuro", { action: "list" })).content).toContain(`${short(own)} · kuro · paused by agent kuro`);
+    expect((await call("kuro", { action: "list" })).content).toContain(`${short(own)} · kuro · paused by Kuro`);
     expect((await call("kuro", { action: "resume", id: own.id })).isError).toBe(false);
     expect(now(h, own).status).toBe("running");
 
@@ -293,7 +293,7 @@ describe("pause through `mission`", () => {
 describe("the ways a person pauses one", () => {
   const hook = (h: Harness, args: string[], sender = "8142", chatType = "dm") =>
     missionHooks[0]!.handler({
-      deps: { missions: h.missions, isAdmin: () => false },
+      deps: { missions: h.missions, isAdmin: () => false, registry: { get: () => undefined } },
       args,
       gatewayId: "telegram:nova",
       chatId: "8142",
@@ -385,7 +385,7 @@ describe("after a restart", () => {
     h.restart();
     h.missions.afterRestart();
     await h.settle();
-    expect(now(h, mission)).toMatchObject({ status: "waiting", waitKind: "paused", pausedBy: "agent nova", pausedByAgent: "nova" });
+    expect(now(h, mission)).toMatchObject({ status: "waiting", waitKind: "paused", pausedBy: "Nova", pausedByAgent: "nova" });
     expect(h.queued.length).toBe(queued);
   });
 });

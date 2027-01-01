@@ -6,7 +6,8 @@
  * the sync gives it what it is found by, its title and what is written about it (`sync.ts`).
  */
 
-import { basename, extname, readTextFile } from "@nouride/runtime";
+import { basename, extname, readTextFileIfExists } from "@nouride/runtime";
+import { htmlText } from "./html-text.ts";
 import { officeKind, readOffice, type OfficeReader } from "./office.ts";
 import { normalizeTags } from "../tags.ts";
 import { sectionsOfTable, sectionsOfText, tagsOf, titleOf, type Section } from "./sections.ts";
@@ -18,29 +19,13 @@ const SECTIONS_MAX = 2_000;
 
 export type Extracted =
   | { kind: "read"; title: string; sections: Section[]; note?: string; tags?: string[] }
-  /** Kept and shown, its words not read, and why, for a person; `needs`, the program that would read it, when one is missing. */
-  | { kind: "listed" | "unreadable"; title: string; reason: string; needs?: string };
+  /**
+   * Kept and shown, its words not read, and why, for a person; `needs`, the program that would read it, when one is
+   * missing; `passing`, where the read failed for a reason that is not the file's, so that it is read again.
+   */
+  | { kind: "listed" | "unreadable"; title: string; reason: string; needs?: string; passing?: true };
 
 const name = (path: string) => basename(path, extname(path));
-
-/** A web page's words, its headings kept as Markdown's so they still cut the sections. */
-export function htmlText(html: string): string {
-  return html
-    .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, "")
-    .replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (_, level: string, text: string) => `\n\n${"#".repeat(Number(level))} ${text.replace(/<[^>]+>/g, "").trim()}\n\n`)
-    .replace(/<(br|\/p|\/div|\/li|\/tr)[^>]*>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "- ")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
 
 /** The sections of one file, at most `SECTIONS_MAX`, and what a person is told of the rest. */
 function capped(title: string, sections: Section[]): Extracted {
@@ -60,6 +45,13 @@ function tagged(read: Extracted, raw: readonly string[]): Extracted {
   return read.kind === "read" && tags.length ? { ...read, tags } : read;
 }
 
+/** A document's text. A pipe put in its place since it was listed is not waited for. */
+async function textOf(path: string): Promise<string> {
+  const text = await readTextFileIfExists(path, FILE_MAX_BYTES);
+  if (text === null) throw new Error(`${path} is not there any more`);
+  return text;
+}
+
 /** What a file says, by its kind. `size` is its size in bytes, as stat saw it; `office`, where `doc.py` is. */
 export async function extract(path: string, size: number, office?: OfficeReader): Promise<Extracted> {
   const title = name(path);
@@ -75,18 +67,18 @@ export async function extract(path: string, size: number, office?: OfficeReader)
     case ".markdown":
     case ".txt":
     case ".text": {
-      const text = await readTextFile(path);
+      const text = await textOf(path);
       const named = titleOf(text, title);
       return tagged(capped(named, sectionsOfText(text, named)), tagsOf(text));
     }
     case ".json":
-      return capped(title, sectionsOfText(await readTextFile(path), title));
+      return capped(title, sectionsOfText(await textOf(path), title));
     case ".csv":
     case ".tsv":
-      return capped(title, sectionsOfTable(await readTextFile(path), title));
+      return capped(title, sectionsOfTable(await textOf(path), title));
     case ".html":
     case ".htm": {
-      const text = htmlText(await readTextFile(path));
+      const text = htmlText(await textOf(path));
       const named = titleOf(text, title);
       return capped(named, sectionsOfText(text, named));
     }

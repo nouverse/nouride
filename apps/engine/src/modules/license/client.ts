@@ -8,9 +8,8 @@
  * carries before any of it runs (`packages/update`).
  */
 
-import { sniffImageMime } from "@nouride/shared";
-import type { LicenseBuild, LicenseEdition, LicenseHeld } from "@nouride/wire";
-import { readAtMost } from "@/commons/read-at-most.ts";
+import { readAtMost, sniffImageMime, wholeJson } from "@nouride/shared";
+import type { LicenseBuild, LicenseEdition, LicenseHeld, NouRate } from "@nouride/wire";
 
 /** Nouverse's service. `NOURIDE_LICENSE_SERVICE_URL` names another one, for a test against a copy of it. */
 const LICENSE_SERVICE_URL = "https://service.nouverse.tech";
@@ -49,6 +48,8 @@ export interface Picture {
 export interface Offered {
   community: Edition | undefined;
   pro: Edition | null | undefined;
+  /** What a NOU costs. Undefined is no word: a service from before it sent this, or one that cannot be read. */
+  rate: NouRate | undefined;
   build: LicenseBuild;
   libraryUrl: string | null;
 }
@@ -176,6 +177,17 @@ export function readEdition(said: unknown, secure: boolean): Edition | null | un
   };
 }
 
+/**
+ * What a NOU costs, or undefined where that is not said whole: every price on the page is worked out from it, so one of
+ * zero, one that is no number or half of one would show a wrong price and look right.
+ */
+export function readRate(said: unknown): NouRate | undefined {
+  const { unit, USD, IDR } = raw(said);
+  const [cents, rupiah] = [credits(USD), credits(IDR)];
+  if (unit !== "NOU" || !cents || !rupiah || BigInt(cents) === 0n || BigInt(rupiah) === 0n) return undefined;
+  return { USD: cents, IDR: rupiah };
+}
+
 const BUILDS: readonly LicenseBuild[] = ["available", "older", "update_first", "none"];
 const REFUSALS: Readonly<Record<string, Refusal>> = {
   NOT_FOUND: "not_found",
@@ -218,7 +230,7 @@ function readBuild(said: Raw, secure: boolean): Build {
 
 /** Where the service is: Nouverse's, or the one the environment names. */
 export function licenseServiceUrl(env: Record<string, string | undefined>): string {
-  return (env.NOURIDE_LICENSE_SERVICE_URL?.trim() || LICENSE_SERVICE_URL).replace(/\/+$/, "");
+  return (env.NOURIDE_LICENSE_SERVICE_URL?.trim() || LICENSE_SERVICE_URL).replace(/(?<!\/)\/+$/, "");
 }
 
 export function createLicenseService(base: string, fetchImpl: typeof fetch = fetch): LicenseService {
@@ -242,7 +254,7 @@ export function createLicenseService(base: string, fetchImpl: typeof fetch = fet
     }
     // First: a limiter in front of the service need not answer in its envelope.
     if (response.status === 429) throw new LicenseRefused("limited", "too many tries from this address");
-    const said: unknown = await response.json().catch(() => null);
+    const said: unknown = await wholeJson(response).catch(() => null);
     if (!isRaw(said) || response.status >= 500) throw new LicenseUnreachable(`${base} answered ${response.status}${isRaw(said) && text(said.message) ? ` (${text(said.message)})` : ""}`);
     return { status: response.status, said };
   }
@@ -261,6 +273,7 @@ export function createLicenseService(base: string, fetchImpl: typeof fetch = fet
       return {
         community: readEdition(said.community, secure) ?? undefined,
         pro: readEdition(said.pro, secure),
+        rate: readRate(said.rate),
         build: BUILDS.find((known) => known === state) ?? "none",
         libraryUrl: webAddress(said.libraryUrl),
       };

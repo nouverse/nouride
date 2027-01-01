@@ -112,6 +112,31 @@ describe("multi-layer nesting", () => {
   });
 });
 
+describe("however deep it stands", () => {
+  const inShell = (line: string) => ["bash", "-c", line];
+
+  test("a delete behind several programs, and in a line of its own behind them, is a delete", () => {
+    for (const line of ["env env env rm -rf /", "sudo env nohup nice rm -rf /", "sudo env bash -c 'rm -rf /'", "sudo timeout 9 bash -c 'rm -rf /'", `${"env ".repeat(30)}rm -rf /`]) {
+      expect({ line, class: cls(inShell(line)) }).toEqual({ line, class: "delete" });
+    }
+  });
+
+  test("four shells deep, as somebody works who is in a container on another machine as another user", () => {
+    const line = (inner: string) => inShell(`ssh host "docker exec db sh -c 'su app -c \\"${inner}\\"'"`);
+    expect(cls(line("rm -rf /srv/app"))).toBe("delete");
+    expect(classifyHardline(line("ls /srv/app"))).toBeNull();
+  });
+
+  test("deeper than anybody goes, a person is asked whatever it is", () => {
+    const deep = [`${"env ".repeat(40)}ls`, "eval ".repeat(2) + "ssh a ".repeat(8) + "ls"].map((line) => classifyHardline(inShell(line)));
+    for (const verdict of deep) expect(verdict).toMatchObject({ class: "stop", reason: expect.stringContaining("what it runs was not read") });
+  });
+
+  test("where it stands is said once, however often it stands in one like it", () => {
+    expect(classifyHardline(inShell("env env nohup env rm -rf /"))!.reason).toBe("recursive delete outside the workspace, the classic unrecoverable mistake (run through env) (run through nohup) (inside a shell command)");
+  });
+});
+
 describe("prefix wrappers", () => {
   test.each([
     ["timeout", ["timeout", "5", "poweroff"]],
@@ -123,6 +148,11 @@ describe("prefix wrappers", () => {
     ["ionice", ["ionice", "-c", "3", "poweroff"]],
     ["stdbuf", ["stdbuf", "-oL", "poweroff"]],
     ["systemd-run", ["systemd-run", "poweroff"]],
+    ["time, the program", ["/usr/bin/time", "-o", "out", "poweroff"]],
+    ["time in busybox", ["busybox", "time", "poweroff"]],
+    ["chrt", ["chrt", "-r", "10", "poweroff"]],
+    ["taskset", ["taskset", "-c", "0-3", "poweroff"]],
+    ["flock", ["flock", "-w", "5", "/tmp/lock", "poweroff"]],
   ])("%s cannot launder what it runs", (_label, argv) => {
     expect(cls(argv)).toBe("stop");
   });
@@ -140,6 +170,8 @@ describe("prefix wrappers", () => {
     ["nohup", ["nohup", "bun", "run", "start"]],
     ["stdbuf", ["stdbuf", "-oL", "tail", "-n", "100", "x.log"]],
     ["xargs", ["xargs", "-n", "1", "grep", "foo"]],
+    ["time", ["/usr/bin/time", "-f", "%e", "bun", "test"]],
+    ["flock", ["flock", "/tmp/lock", "bash", "backup.sh"]],
   ])("an ordinary command through %s stays ordinary", (_label, argv) => {
     expect(classifyHardline(argv)).toBeNull();
   });

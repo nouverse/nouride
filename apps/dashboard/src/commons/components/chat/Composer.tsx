@@ -13,7 +13,7 @@
  * the honest shape of the entanglement rather than a way of hiding it.
  */
 
-import { enterSends } from "@/commons/lib/enter-sends";
+import { composing, enterSends } from "@/commons/lib/enter-sends";
 import type { ReactNode, RefObject } from "react";
 import { Send, Square, SquareSlash } from "lucide-react";
 import type { Room, SlashCommand } from "@nouride/wire";
@@ -25,7 +25,7 @@ import { AskRows } from "./AskRows.tsx";
 import { MentionMenu, type MentionCandidate } from "./MentionMenu.tsx";
 import { SlashMenu } from "./SlashMenu.tsx";
 import { completionKey } from "@/commons/lib/completion";
-import { pastedAsFile } from "@/commons/lib/pasted-text";
+import { pastedAsFile, pastedFiles } from "@/commons/lib/pasted-text";
 import { continueListOnNewLine } from "@/commons/lib/list-continue";
 
 
@@ -68,6 +68,7 @@ export interface ComposerProps {
     add: (files: File[]) => void;
     remove: (id: string) => void;
     uploading: boolean;
+    unsent: boolean;
   };
   /**
    * The live conversation, narrowed to what the composer reads: the error to show above the box, the
@@ -106,7 +107,6 @@ export function Composer(props: ComposerProps) {
   const slashActive = props.slash.active;
   const setSlashActive = props.slash.setActive;
   const slashOpen = props.slash.open;
-  const toggleSlash = props.slash.toggle;
   const closeSlash = props.slash.close;
   const pickCommand = props.slash.pick;
   const pickMention = (agentId: string) => {
@@ -145,7 +145,7 @@ export function Composer(props: ComposerProps) {
           {over}
           <div className="flex items-end gap-1 p-2 sm:p-2.5">
             <AttachButton onFiles={attachments.add} disabled={!writable} />
-            <SlashButton isOpen={slashOpen} disabled={!writable} onClick={toggleSlash} />
+            <SlashButton isOpen={slashOpen} disabled={!writable} onClick={props.slash.toggle} />
             <textarea
               ref={textareaRef}
               // What a new build's reload waits on (`shell-worker.ts`): a message half written here, focused or not.
@@ -182,6 +182,7 @@ export function Composer(props: ComposerProps) {
                 props.mention.onTyped();
               }}
               onKeyDown={(e) => {
+                if (composing(e)) return;
                 /**
                  * The mention menu first, because the two cannot both be open: a slash command is
                  * the first word and a mention is at the caret. Ordered anyway rather than left to
@@ -232,7 +233,7 @@ export function Composer(props: ComposerProps) {
                 // A screenshot on the clipboard is the most common attachment there is, and the
                 // browser offers it here as a file. A long text paste becomes one too (`pastedAsFile`).
                 const long = pastedAsFile(e.clipboardData.getData("text/plain"), attachments.files.length + 1);
-                const pasted = [...e.clipboardData.files, ...(long ? [long] : [])];
+                const pasted = [...pastedFiles(e.clipboardData), ...(long ? [long] : [])];
                 if (pasted.length > 0) {
                   e.preventDefault();
                   attachments.add(pasted);
@@ -275,7 +276,7 @@ export function Composer(props: ComposerProps) {
             <button
               type="button"
               onClick={submit}
-              title={attachments.uploading ? "waiting for the upload to finish" : busy && !room ? "Send: read before its next step" : "Send"}
+              title={attachments.uploading ? "waiting for the upload to finish" : attachments.unsent ? "A file was not uploaded: take it out to send" : busy && !room ? "Send: read before its next step" : "Send"}
               disabled={!canSend}
               className="btn btn-primary btn-sm btn-circle shrink-0 shadow-md shadow-primary/25 active:scale-90 transition-all disabled:opacity-30 mb-1"
               aria-label="Send message"

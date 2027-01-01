@@ -61,7 +61,7 @@ export function registerSystemUploadRoute(control: ControlApp, deps: ControlDeps
     const sub = c.req.query("sub") ?? "";
     const badName = nameRefusal(name) ?? subRefusal(sub);
     if (badName) return c.json({ error: "bad name", reason: "name", plain: badName }, 400);
-    const path = [folder.replace(/\/+$/, ""), ...(sub ? [sub] : []), name].join("/");
+    const path = [folder.replace(/(?<!\/)\/+$/, ""), ...(sub ? [sub] : []), name].join("/");
     const credential = () => c.json({ error: "a credential's name", reason: "credential", plain: "This looks like a credential. Keep it in the secret store, where an agent's command is handed it by name and nothing shows its value." }, 422);
     // Asked of the name before anything else: nothing of a credential is written anywhere, and no folder made for it.
     if (leftOut(path.replace(/^\/+/, ""))) return credential();

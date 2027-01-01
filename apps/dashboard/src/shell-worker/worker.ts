@@ -5,7 +5,8 @@
  * HTTP cache warm, because `index.html` and every script it names were asked about over that link first.
  *
  * Nothing else is kept. The API, the event stream and any other answer go to the network as they did: the worker
- * answers only GET requests for the shell, and leaves every other request alone.
+ * answers only GET requests for the shell, and leaves every other request alone. A tap on a notification it showed for
+ * a page (`notifyThroughWorker` in `commons/lib/shell-worker.ts`) comes to it too, and opens what the notice is about.
  *
  * A build never runs against another build's files, which is what kept a cache out of the dashboard before:
  * - the cache is named by the build (`nouride-shell-<build>`), and a worker keeps only its own;
@@ -25,8 +26,13 @@
 export interface ShellScope {
   addEventListener(type: "install" | "activate", listener: (event: ShellExtendableEvent) => void): void;
   addEventListener(type: "fetch", listener: (event: ShellFetchEvent) => void): void;
+  addEventListener(type: "notificationclick", listener: (event: ShellTapEvent) => void): void;
   readonly caches: CacheStorage;
-  readonly clients: { claim(): Promise<void>; matchAll(options: { type: "window" }): Promise<readonly { postMessage(message: unknown): void }[]> };
+  readonly clients: {
+    claim(): Promise<void>;
+    matchAll(options: { type: "window" }): Promise<readonly { postMessage(message: unknown): void; focus(): Promise<unknown> }[]>;
+    openWindow(url: string): Promise<unknown>;
+  };
   readonly registration: { update(): Promise<unknown>; unregister(): Promise<boolean> };
   readonly location: { readonly origin: string };
   skipWaiting(): Promise<void>;
@@ -40,6 +46,11 @@ export interface ShellExtendableEvent {
 export interface ShellFetchEvent extends ShellExtendableEvent {
   readonly request: Request;
   respondWith(response: Promise<Response>): void;
+}
+
+/** A tap on a notification: `data.page` is the address, in the dashboard, of what it was about. */
+export interface ShellTapEvent extends ShellExtendableEvent {
+  readonly notification: { readonly data?: { page?: string } | null; close(): void };
 }
 
 /** What the worker tells the pages it controls: the build now kept, or null when it took itself out. */
@@ -147,6 +158,20 @@ export function shellWorker(scope: ShellScope, build: string, shell: readonly st
     }
     return answer;
   };
+
+  scope.addEventListener("notificationclick", (event) => {
+    event.notification.close();
+    const page = event.notification.data?.page ?? "/";
+    event.waitUntil(
+      (async () => {
+        // The browser lists the tab last in front first. It goes there by its own router: a load would drop what is typed.
+        const [tab] = await scope.clients.matchAll({ type: "window" });
+        if (!tab) return await scope.clients.openWindow(`${BASE}${page.slice(1)}`);
+        await tab.focus();
+        tab.postMessage({ type: "nouride-open", page });
+      })(),
+    );
+  });
 
   scope.addEventListener("fetch", (event) => {
     const { request } = event;

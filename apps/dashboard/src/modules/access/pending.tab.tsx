@@ -8,6 +8,9 @@
  * Two ways to say no, and they are different answers:
  * - **Deny** — no, this time. They are ignored for a day, then may ask again; Reset on Denied ends it sooner.
  * - **Block** — no, until somebody unblocks them. For the person who should not be asking at all.
+ *
+ * Where only who is let in is answered, somebody else who writes is here too, and heard nothing (`told`): the answers
+ * are the same, and the row says so in place of a code they were never given.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +26,18 @@ import { useConfirm } from "@/commons/components/ui/confirm";
 import { PersonPicker } from "@/commons/components/people/PersonPicker";
 import { ago, inTime } from "@/commons/lib/format";
 import { BUTTON, NoMatch, SenderLine, useSenderFilter } from "./sender-line";
+
+/** What the list is, and what to expect of it: who was given a code, and who was given no answer. */
+function about(senders: readonly SenderRecord[], pairingOn: boolean): string {
+  if (senders.some((sender) => sender.told)) return "Someone new messaged an agent. Codes expire 15 minutes after they were given.";
+  if (senders.length > 0) return "Someone new messaged an agent that answers only who is let in. They got no answer, and stay listed for a week.";
+  return pairingOn ? "Nobody is waiting. A stranger who messages a bot gets a code and appears here." : "Nobody is waiting. A stranger who messages a bot gets no answer, and appears here.";
+}
+
+function when(sender: SenderRecord): string {
+  if (!sender.told) return `Wrote ${ago(sender.requestedAt)} · got no answer`;
+  return `Asked ${ago(sender.requestedAt)}${sender.expiresAt ? ` · the code expires ${inTime(sender.expiresAt)}` : ""}`;
+}
 
 export function PendingTab({
   senders,
@@ -78,13 +93,7 @@ export function PendingTab({
     {dialog}
     <ListCard
       title={`Waiting to be approved (${senders.length})`}
-      description={
-        senders.length > 0
-          ? "Someone new messaged an agent. Codes expire 15 minutes after they were given."
-          : pairingOn
-            ? "Nobody is waiting. A stranger who messages a bot gets a code and appears here."
-            : "New senders are being turned away without a code, so nobody new will appear here."
-      }
+      description={about(senders, pairingOn)}
       className={senders.length > 0 ? "border-warning/40 bg-warning/5" : ""}
       {...search}
     >
@@ -103,13 +112,13 @@ export function PendingTab({
                 sender={sender}
                 agent={agentOf(sender.gatewayId)}
                 badge={
-                  sender.code ? (
+                  sender.told && sender.code ? (
                     <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-warning/20 text-warning border border-warning/30">
                       {sender.code}
                     </span>
                   ) : null
                 }
-                when={`Asked ${ago(sender.requestedAt)}${sender.expiresAt ? ` · the code expires ${inTime(sender.expiresAt)}` : ""}`}
+                when={when(sender)}
                 actions={
                   <>
                     {selfLinked ? (

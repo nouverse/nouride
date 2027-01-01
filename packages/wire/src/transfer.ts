@@ -18,6 +18,10 @@ export interface ExportPlan {
   folders: TransferPart;
   /** Everything asked for, before it is compressed. */
   bytes: number;
+  /** Files and folders, nearly always in the agents' own folders, that Nouride's account may not read: they stay out. */
+  unread: number;
+  /** Files and folders in the agents' own folders that stay out for their names, which say a key or a sign-in. */
+  named: number;
   /** How many secrets there are to seal, and room on the disk the file is made on. */
   secrets: number;
   freeBytes: number | null;
@@ -35,6 +39,10 @@ export interface ExportStatus {
   madeAt?: number;
   secrets?: boolean;
   folders?: boolean;
+  /** When ready: how many files and folders were left out because Nouride's account may not read them. */
+  unread?: number;
+  /** When ready: how many files and folders were left out because their names say a key or a sign-in. */
+  named?: number;
   error?: string;
 }
 
@@ -60,8 +68,8 @@ export interface ImportReport {
   secrets: number | null;
   folders: boolean;
   parts: TransferParts;
-  /** Passed over when the file was made: links, and files that hold a sign-in or a key. */
-  passed: { links: number; credentials: number };
+  /** Passed over when the file was made: links, what is named as a sign-in or a key, and what could not be read. */
+  passed: { links: number; credentials: number; unread?: number };
   /** Sign-ins ended by it. */
   ended: { sessions: number; devices: number };
   /** What waits for "Go live": the connections that were on, how many automations, the missions it paused. */

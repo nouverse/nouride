@@ -30,6 +30,7 @@
 import { agentReadableMode, basename, copyFileAtomic, createHash, ensureDir, join, listDir, openFileWriter, randomHex, readHeadBytes, removePath, renamePath, setFileMode, statFile, writeFileAtomic } from "@nouride/runtime";
 import { contained, createLogger, sniffImageMime, type Attachment, type AttachmentStream, formatBytes } from "@nouride/shared";
 import { untilAborted } from "@/commons/abort.ts";
+import { fitName } from "@/commons/file-name.ts";
 
 const log = createLogger("attachments");
 
@@ -107,23 +108,14 @@ export function isStored(outcome: AttachmentOutcome): outcome is StoredAttachmen
 /**
  * A filename safe to write and safe to show.
  *
- * Everything model- or platform-supplied is stripped to a conservative set. A filename arriving
- * from a chat platform is attacker-controlled: `../../.ssh/authorized_keys` as a Telegram
+ * A filename arriving from a chat platform is attacker-controlled: `../../.ssh/authorized_keys` as a Telegram
  * `file_name` would otherwise be written wherever that resolves to.
  */
 export function safeFilename(name: string | undefined, fallback: string): string {
-  const base = (name ?? "").split(/[/\\]/).pop() ?? "";
-  const cleaned = base
-    .replace(/[^A-Za-z0-9._-]/g, "_")
-    // Leading dots would make the file hidden, and `..` is the traversal case the split above
-    // already defeats — belt and braces, because this is the one function that must not be wrong.
-    .replace(/^\.+/, "")
-    .slice(0, 120);
-
-  // A name of only separators survives the substitution as `___`, which is safe but meaningless —
-  // useless to the operator reading the prompt and to the agent choosing what to open. Require at
-  // least one alphanumeric before trusting it.
-  return /[A-Za-z0-9]/.test(cleaned) ? cleaned : fallback;
+  const fit = fitName(name ?? "");
+  // A name of only separators comes out as `___`, which is safe but meaningless — useless to the operator reading the
+  // prompt and to the agent choosing what to open. Require at least one letter or digit before trusting it.
+  return /[\p{L}\p{N}]/u.test(fit) ? fit : fallback;
 }
 
 /**
@@ -442,8 +434,8 @@ export function describeStoredAttachments(
      * failure from the same incident: an agent that still could not find what it needed reached for
      * `exec` and wrote a pixel-counting script, so the note says where the answer actually is.
      */
-    const attachedImages = stored.filter((item) => item.type === "image");
-    if (options.native && attachedImages.length > 0) {
+    const attachedImages = options.native ? stored.filter((item) => item.type === "image" && !item.visionError) : [];
+    if (attachedImages.length > 0) {
       lines.push(
         ``,
         `The ${attachedImages.length} image(s) above are in your context as pictures: you are looking`,
@@ -456,11 +448,10 @@ export function describeStoredAttachments(
 
     // Only when an image was NOT described and is not attached. Saying it unconditionally would
     // make the agent disclaim an ability it has, right after using it.
-    const blindImages = options.native
-      ? []
-      : stored.filter((item) => item.type === "image" && !item.description);
+    const blindImages = stored.filter((item) => item.type === "image" && !item.description && !attachedImages.includes(item));
     if (blindImages.length > 0 && options.ownTools) {
-      lines.push(`The ${blindImages.length} image(s) above are not in your context: open each at its path with your file-reading tool to look at it.`);
+      const named = attachedImages.length > 0 ? ` (${blindImages.map((item) => item.filename ?? item.localPath).join(", ")})` : "";
+      lines.push(`The ${blindImages.length} image(s) above${named} are not in your context: open each at its path with your file-reading tool to look at it.`);
     } else if (blindImages.length > 0) {
       lines.push(
         `${blindImages.length} image(s) are on disk but were not read: ${blindImages

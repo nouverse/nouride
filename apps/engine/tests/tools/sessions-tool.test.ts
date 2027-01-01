@@ -12,6 +12,8 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { findBlocked } from "@nouride/policy";
+import { isProcessAlive } from "@nouride/runtime";
 import type { ApprovalLevel, GateAsk, Tool, ToolCall, ToolContext } from "@nouride/shared";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
 import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts";
@@ -21,8 +23,8 @@ import {
   closeAllSessions,
   createSessionTool,
 } from "@/modules/tools/builtins/sessions.ts";
-import { commandEnv, findBlocked, normalizeCommand, resolveCwd } from "@/modules/tools/builtins/exec.ts";
-import { sleep } from "../wait.ts";
+import { commandEnv, normalizeCommand, resolveCwd } from "@/modules/tools/builtins/exec.ts";
+import { eventually, sleep } from "../wait.ts";
 
 // Per run, not a fixed name: two suites at once shared it and deleted each other's files.
 const dir = mkdtempSync(join(tmpdir(), "nouride-sessions-"));
@@ -126,6 +128,44 @@ describe("session wait, called by a coding CLI over MCP", () => {
     const waited = await lentTool.execute({ action: "wait", id, timeout_ms: 8000, quiet_ms: 8000 }, ctx());
     expect(waited.content).toContain("done-late");
     expect(waited.metadata?.reason).toBe("exited");
+  });
+});
+
+describe("a program that never goes quiet", () => {
+  const STILL = "[it is still printing: read or wait for more]";
+
+  test("is answered for once there is as much as a wait collects, and goes on", async () => {
+    // `yes` typed into a session: the call never came back, and the daemon kept all it printed.
+    const started = await tool.execute({ action: "start", command: ["yes", "hello"] }, ctx());
+    expect(started.content.length).toBeGreaterThan(64 * 1024);
+    expect(started.content.length).toBeLessThan(700 * 1024);
+    expect(started.content.endsWith(`\n${STILL}`)).toBe(true);
+    const id = started.metadata?.session as string;
+    const sent = await tool.execute({ action: "send", id, input: "stop" }, ctx());
+    expect(sent.content.endsWith(`\n${STILL}`)).toBe(true);
+    expect(sent.metadata?.running).toBe(true);
+  });
+
+  test("a server that logs without a pause is waited on no longer than a lent call waits", async () => {
+    const lentTool = createSessionTool({ normalizeCommand, resolveCwd, env: (c) => commandEnv(c), findBlocked: () => undefined, lentWaitMs: 400 });
+    const began = Date.now();
+    const started = await lentTool.execute({ action: "start", command: ["sh", "-c", "while :; do echo tick; sleep 0.02; done"] }, { ...ctx(), lent: true } as ToolContext);
+    expect(Date.now() - began).toBeLessThan(3_000);
+    expect(started.content).toContain("tick");
+    expect(started.content).toContain(STILL);
+  });
+
+  test("and no longer than its turn goes on", async () => {
+    const turn = new AbortController();
+    setTimeout(() => turn.abort(), 300);
+    const started = await tool.execute({ action: "start", command: ["sh", "-c", "while :; do echo tick; sleep 0.02; done"] }, { ...ctx(), signal: turn.signal });
+    expect(started.content).toContain(STILL);
+  });
+
+  test("one that says its line and waits is not said to go on", async () => {
+    const started = await tool.execute({ action: "start", command: ["sh", "-c", "echo ready; cat"] }, ctx());
+    expect(started.content).toContain("ready");
+    expect(started.content).not.toContain(STILL);
   });
 });
 
@@ -303,17 +343,21 @@ describe("session", () => {
   test("start and send ask; read, list and close do not", () => {
     // A session is a live process accepting arbitrary input. Approving `ssh prod` once and then
     // typing freely into it would be a weaker gate than `exec` has, not a stronger one.
-    expect(tool.gate?.({ action: "start" }, ctx())).toMatchObject({ action: "ask" });
+    expect(tool.gate?.({ action: "start", command: "cat" }, ctx())).toMatchObject({ action: "ask" });
     expect(tool.gate?.({ action: "send" }, ctx())).toMatchObject({ action: "ask" });
     expect(tool.gate?.({ action: "read" }, ctx())).toMatchObject({ action: "run" });
     expect(tool.gate?.({ action: "list" }, ctx())).toMatchObject({ action: "run" });
     expect(tool.gate?.({ action: "close" }, ctx())).toMatchObject({ action: "run" });
   });
 
+  test("nobody is asked about a start that names no program", () => {
+    expect(tool.gate?.({ action: "start" }, ctx())).toMatchObject({ action: "refuse", reason: expect.stringContaining("`command` must be") });
+  });
+
   test("neither start nor send is grantable", () => {
     // "Always allow typing into this process" is the gate turned off for whatever the process turns
     // out to be.
-    expect(tool.gate?.({ action: "start" }, ctx())).toMatchObject({ grantable: false });
+    expect(tool.gate?.({ action: "start", command: "cat" }, ctx())).toMatchObject({ grantable: false });
     expect(tool.gate?.({ action: "send" }, ctx())).toMatchObject({ grantable: false });
   });
 
@@ -323,6 +367,24 @@ describe("session", () => {
 
     const mine = await tool.execute({ action: "list" }, ctx("nouva"));
     expect(mine.metadata).toMatchObject({ count: 1 });
+  });
+
+  test("one its agent never comes back to is closed by itself, its program with it", async () => {
+    const quick = createSessionTool({ normalizeCommand, resolveCwd, env: (c) => commandEnv(c), findBlocked: () => undefined, idleMs: 700 });
+    const left = await quick.execute({ action: "start", command: ["cat"] }, ctx());
+    const { pid } = left.metadata as { pid: number };
+    expect(isProcessAlive(pid)).toBe(true);
+    // No call follows, of this agent's or of another's.
+    await eventually(() => activeSessionCount() === 0 && !isProcessAlive(pid), 5_000, "the program ended");
+  });
+
+  test("one that is waited for is in use, though it says nothing for longer than that", async () => {
+    const quick = createSessionTool({ normalizeCommand, resolveCwd, env: (c) => commandEnv(c), findBlocked: () => undefined, idleMs: 700 });
+    const started = await quick.execute({ action: "start", command: ["sh", "-c", "sleep 2; echo built"] }, ctx());
+    const { session: id } = started.metadata as { session: string };
+    const waited = await quick.execute({ action: "wait", id, quiet_ms: 10_000, timeout_ms: 10_000 }, ctx());
+    expect(waited.metadata).toMatchObject({ reason: "exited" });
+    expect(waited.content).toContain("built");
   });
 
   test("shutdown closes everything", async () => {

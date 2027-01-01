@@ -23,13 +23,16 @@ export function AgentMcpRow({ agentId, server, admin, onChanged }: { agentId: st
   const [own, setOwn] = useState(server.credential === "own");
   const [token, setToken] = useState("");
   const [login, setLogin] = useState(server.loginAs === "own");
-  const [rows, setRows] = useState<SecretEnvRow[]>(secretEnvRows(server));
+  // A variable reads as stored only for an agent on its own: the library's is not kept by a blank box.
+  const [rows, setRows] = useState<SecretEnvRow[]>(() => secretEnvRows(server).map((row) => ({ ...row, set: row.set && server.credential === "own" })));
 
   const change = useMutation({
     mutationFn: (body: { on?: boolean; credential?: AgentMcpCredential }) => api.setAgentMcp(agentId, server.name, body),
     onSuccess: (answer, body) => {
       saved(answer, body.on === undefined ? `${server.name}'s credential for ${agentId}` : `${server.name} ${body.on ? "on" : "off"} for ${agentId}`);
       setToken("");
+      // What is stored for this agent has just changed: all it sent, or nothing once it is back on the library's.
+      if (body.credential) setRows((current) => current.map((row) => ({ ...row, value: "", set: body.credential !== "library" })));
       onChanged();
     },
   });
@@ -37,6 +40,10 @@ export function AgentMcpRow({ agentId, server, admin, onChanged }: { agentId: st
   const ownCredential = (): AgentMcpCredential =>
     remote ? { ...(token.trim() ? { token: token.trim() } : {}), login } : { envSecrets: secretEnvPayload(rows) };
   const envProblem = !remote && own ? secretEnvProblem(rows) : null;
+  // With no key of its own, none typed and no login, the save writes nothing and the agent stays on the library's.
+  const nothingToSave = remote && !login && !token.trim() && server.credential !== "own";
+  // `hasCredential` is of the key the agent reaches with, which is the library's unless it has one of its own.
+  const keyStored = server.credential === "own" && server.hasCredential && (server.perAgent === true || server.loginAs !== "own");
 
   return (
     <div className="rounded-2xl border border-base-content/[0.08] bg-base-100/80 p-4 shadow-xs space-y-3">
@@ -127,7 +134,7 @@ export function AgentMcpRow({ agentId, server, admin, onChanged }: { agentId: st
                       className="input input-sm w-full rounded-lg font-mono"
                       type="password"
                       autoComplete="off"
-                      placeholder={server.hasCredential ? "A key is stored. Paste one to replace it" : "Its own key"}
+                      placeholder={keyStored ? "A key is stored. Paste one to replace it" : "Its own key"}
                       value={token}
                       onChange={(event) => setToken(event.target.value)}
                     />
@@ -137,7 +144,7 @@ export function AgentMcpRow({ agentId, server, admin, onChanged }: { agentId: st
                 <McpSecretEnv rows={rows} onChange={setRows} />
               )}
               {envProblem && rows.length > 0 ? <p className="text-xs text-warning">{envProblem}</p> : null}
-              <button type="submit" className="btn btn-primary btn-xs rounded-lg" disabled={change.isPending || Boolean(envProblem)}>
+              <button type="submit" className="btn btn-primary btn-xs rounded-lg" disabled={change.isPending || Boolean(envProblem) || nothingToSave}>
                 Save its credential
               </button>
             </form>

@@ -6,13 +6,14 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { linksFor } from "@/modules/web/links.ts";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentRegistry } from "@nouride/persona";
 import type { ToolContext } from "@nouride/shared";
 import { parseToml } from "@nouride/runtime";
 import { createAgentConfigureTool, createAgentCreateTool } from "@/modules/tools/builtins/harness.ts";
+import { diskFullAt } from "../disk-full.ts";
 
 let agentsDir: string;
 beforeEach(() => {
@@ -55,6 +56,18 @@ describe("agent_create", () => {
     }).execute(args, ctx);
     expect(result).toMatchObject({ isError: true, content: expect.stringContaining("nothing was kept") });
     expect(existsSync(join(agentsDir, "helper"))).toBe(false);
+  });
+
+  test("one whose files could not all be written is removed, and a folder that was there before is only emptied of them", async () => {
+    mkdirSync(join(agentsDir, "helper"));
+    for (const id of ["helper", "fresh"]) {
+      const full = diskFullAt(join(id, "MEMORY.md"));
+      const result = await tool(async () => {}).execute({ ...args, id }, ctx);
+      full.mockRestore();
+      expect(result).toMatchObject({ isError: true, content: expect.stringContaining(`agents/${id}/ could not be written, so nothing was kept: ENOSPC`) });
+    }
+    expect(readdirSync(join(agentsDir, "helper"))).toEqual([]);
+    expect(existsSync(join(agentsDir, "fresh"))).toBe(false);
   });
 
   test("one that loads stays", async () => {

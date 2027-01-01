@@ -76,7 +76,8 @@ export function Card({
   title?: string;
   description?: string;
   actions?: ReactNode;
-  children: ReactNode;
+  /** Left out, the card is its header alone: no line under it, no empty body. */
+  children?: ReactNode;
   className?: string;
   /** For a card whose body scrolls on its own under a header that stays put. */
   bodyClassName?: string;
@@ -88,6 +89,7 @@ export function Card({
   /** A card as long as its list: its shadow is a picture, `shadow-soft-long`, which a scroll does not pay for. */
   long?: boolean;
 }) {
+  const body = children !== undefined && (!folded || folded.open);
   return (
     <section
       className={cn(
@@ -98,7 +100,7 @@ export function Card({
       )}
     >
       {(title ?? actions) && (
-        <div className={cn("flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4", (!folded || folded.open) && "border-b border-base-content/[0.08]")}>
+        <div className={cn("flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4", body && "border-b border-base-content/[0.08]")}>
           {/* A long path in the description breaks inside the card (`overflow-wrap: anywhere`): a brief's — "Named in its
               goal: /srv/nouride/.nouride/workspace/…/BRIEF.md" — ran past the card's edge and under its header's button on
               a phone (0.8.12). A folded card's title takes 16rem before its actions sit beside it, so on a phone the
@@ -127,7 +129,7 @@ export function Card({
         </div>
       )}
       {/* 16px on a phone, where a card inside the page's own 16px kept 72px of a 390px screen for its edges. */}
-      {(!folded || folded.open) && <div className={cn("p-4 sm:p-6", bodyClassName)}>{children}</div>}
+      {body && <div className={cn("p-4 sm:p-6", bodyClassName)}>{children}</div>}
     </section>
   );
 }

@@ -128,7 +128,10 @@ The other half of the same idea is `exec_secrets`: secret names whose values arr
 process as environment variables at the moment the command runs, and never in the prompt. If a
 command prints one anyway, every tool result is masked before the model sees it: the value, its
 base64 and URL-encoded forms, and its first eight characters, so a print that stops short is caught
-too. It reads `[REDACTED:NAME]`.
+too. It reads `[REDACTED:NAME]`. From 0.8.74 the value is found in hex and in JSON as well, in base64 wherever
+it stands in what was encoded, and by any eight characters of a key that a program made up. Eight characters of a
+name, a host or a passphrase are ordinary words, so those go whole, or by the most of one that is saved under a
+name such as `db_password`. A command written to print a value backwards gets past all of it.
 [Approvals & permissions →](/en/docs/manual/approvals/#secrets-an-agent-may-spend-but-never-read)
 
 ## Credential files in a project
@@ -143,9 +146,10 @@ A command meets the same since 0.7.17. One that reads a credential file has its 
 what it prints, so `cat .env` shows what `read` shows; a `git add`, `commit` or `push` that would carry
 one is refused at every approval level, naming the file; and one that sends one off this machine
 (`scp`, an upload with `curl`, a gist) asks first, under the secret guard. Nouride's own are held
-tighter: a command, or a line typed into a session, that names the secret store, a copy of it, or the
-control token is refused at every level, and what the store, the control token and the credentials
-directory's files hold is masked out of every tool's result, however a command came to print it.
+tighter: a command, or a line typed into a session, that would read the secret store, a copy of it, its key or
+the control token is refused at every level, from 0.8.74 also where a pattern or a whole folder takes one in. What
+the store, the control token and the credentials directory's files hold is masked out of every tool's result,
+however a command came to print it.
 
 `send` will not send a credential file, or any text file holding the value of one of the
 agent's own secrets. A file on a chat platform goes as it is, and nothing can mask it there.

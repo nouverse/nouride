@@ -42,6 +42,11 @@ function kept(key: string, make: () => HTMLCanvasElement): HTMLCanvasElement {
   return sprite;
 }
 
+/** Every cat drawn so far let go, to be drawn anew. */
+export function forgetSprites(): void {
+  cache.clear();
+}
+
 /** A cat, as its look in this pose. */
 export function catSprite(look: Look, pose: Pose, blink = false): HTMLCanvasElement {
   return kept(`${JSON.stringify(look)}:${pose}:${blink}`, () => gridCanvas(compose(look, pose, blink)));

@@ -25,6 +25,7 @@ export {
 } from "./tokens.ts";
 export { outputLimitInfo } from "./output-limits.ts";
 export { estimateCost, type CostEstimate, type ModelPrice } from "./cost.ts";
+export { gathered } from "./collect.ts";
 export { flattenSystem, systemBlocks, SYSTEM_BLOCK_SEPARATOR } from "./system.ts";
 
 export interface ProviderSpec {

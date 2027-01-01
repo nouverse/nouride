@@ -70,4 +70,6 @@ test("its words: a done one how it passed, a question in the agent's words, an e
   expect(doneHow({ checks: [], reviewed: false, reason: null })).toBe("");
   expect(noticeWords(ASKING, "needs you", "Nero")).toMatchObject({ label: "Mission needs you", pose: "waiting", tone: "accent", line: "Nero asks: “Singapore or Jakarta?”" });
   expect(noticeWords({ ...AT_WORK, status: "failed", reason: "its checks failed" }, "failed", "Nix")).toEqual({ label: "Mission failed", pose: "stuck", tone: "plain", line: "Nix · its checks failed" });
+  expect(noticeWords({ ...AT_WORK, status: "stopped", reason: "stopped by Sam" }, "stopped", "Nix")).toMatchObject({ label: "Mission stopped", line: "Nix · stopped by Sam" });
+  expect(noticeWords({ ...AT_WORK, status: "stopped", startedAt: null, reason: "dropped by Sam" }, "stopped", "Nix")).toMatchObject({ label: "Mission dropped", line: "Nix · dropped by Sam" });
 });

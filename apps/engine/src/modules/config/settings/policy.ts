@@ -128,6 +128,11 @@ export async function setMentionsEnabled(deps: SettingsDeps, params: {
   return { ok: true, restartRequired: false };
 }
 
+/** Why a hop limit is not one, or null: asked by a route that writes something else beside it, before it writes either. */
+export function mentionHopsRefusal(maxHops: number): string | null {
+  return Number.isInteger(maxHops) && maxHops >= 1 && maxHops <= 20 ? null : "mention_max_hops must be a whole number between 1 and 20";
+}
+
 /**
  * How many agent-to-agent hops a mention chain may take before the daemon stops forwarding.
  *
@@ -139,9 +144,8 @@ export async function setMentionMaxHops(deps: SettingsDeps, params: {
   actor?: string;
 }): Promise<SaveResult> {
   const { maxHops } = params;
-  if (!Number.isInteger(maxHops) || maxHops < 1 || maxHops > 20) {
-    return { ok: false, error: "mention_max_hops must be a whole number between 1 and 20" };
-  }
+  const refused = mentionHopsRefusal(maxHops);
+  if (refused) return { ok: false, error: refused };
 
   const previous = deps.config.agents.mentionMaxHops;
   if (maxHops === previous) return { ok: true, restartRequired: false };
@@ -233,7 +237,8 @@ export function dailyCostRefusal(usd: number): string | null {
    * Rounding silently would accept `0.005` and save `0.01` — twice what was typed, in the one
    * setting where the number *is* the point. Refusing says which part was not understood.
    */
-  if (Math.round(usd * 100) !== usd * 100) return "max_daily_cost_usd takes at most two decimal places";
+  // Asked of the number as two decimals write it: `1.1 * 100` is 110.00000000000001, which refused the amount.
+  if (Number(usd.toFixed(2)) !== usd) return "max_daily_cost_usd takes at most two decimal places";
   /**
    * An upper bound, because the failure this guards is a typo and not an intention.
    *

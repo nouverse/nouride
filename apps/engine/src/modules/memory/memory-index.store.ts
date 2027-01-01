@@ -16,6 +16,7 @@ import type { Port } from "@nouride/shared";
 import { likeLiteral } from "@/commons/text.ts";
 import type { EpisodeKind, EpisodeStatus } from "./episode.ts";
 import { marks, where, type EpisodeFilter } from "./episode-filter.ts";
+import type { FactMarks } from "./fact-marks.ts";
 import { MemoryFtsStore } from "./memory-fts.store.ts";
 import type { Readers } from "./profile.ts";
 import type { FtsDoc, FtsQuery } from "./terms.ts";
@@ -43,7 +44,7 @@ export interface IndexedEpisode {
   documents?: string[];
 }
 
-export interface IndexedFact {
+export interface IndexedFact extends FactMarks {
   id: string;
   subject: string;
   section: string;
@@ -87,6 +88,8 @@ interface FactRow {
   readers: string | null;
   readers_chat: string | null;
   readers_direct: number;
+  doubts: string | null;
+  still: string | null;
 }
 
 /** `,a,b,` — so `LIKE '%,sam,%'` never matches `rinaldi`. */
@@ -405,10 +408,10 @@ export class MemoryIndexStore {
     this.db.transaction(() => {
       this.deleteFacts(subject);
       const insert = this.db.prepare(
-        "INSERT INTO memory_facts (id, subject, position, section, text, source, readers, readers_chat, readers_direct) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+        "INSERT INTO memory_facts (id, subject, position, section, text, source, readers, readers_chat, readers_direct, doubts, still) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
       );
       for (const [position, fact] of facts.entries()) {
-        insert.run(fact.id, subject, position, fact.section, fact.text, fact.source ?? null, fact.readers ? delimited(fact.readers.people) : null, fact.readers?.chat ?? null, fact.readers?.direct ? 1 : 0);
+        insert.run(fact.id, subject, position, fact.section, fact.text, fact.source ?? null, fact.readers ? delimited(fact.readers.people) : null, fact.readers?.chat ?? null, fact.readers?.direct ? 1 : 0, fact.doubts?.join(" ") ?? null, fact.still ?? null);
         this.fts.put(fact.id, fact.doc);
       }
       this.setFile(file.path, file.state);
@@ -439,6 +442,8 @@ export class MemoryIndexStore {
         text: row.text,
         ...(row.source ? { source: row.source } : {}),
         ...(row.readers !== null ? { readers: readersOfRow(row) } : {}),
+        ...(row.doubts ? { doubts: row.doubts.split(" ") } : {}),
+        ...(row.still ? { still: row.still } : {}),
       }));
   }
 

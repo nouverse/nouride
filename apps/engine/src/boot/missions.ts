@@ -9,8 +9,10 @@ import { fileExistsSync, freeDiskBytes, join, readPlainTextFile, readTextFileSyn
 import { contained, createLogger, type Attachment, type GlobalConfig, type ImageRefPart, type Job, type LeftProcess, type LeftRunning, type LoadedAgent, type MessageEnvelope, type Tool, type ToolContext } from "@nouride/shared";
 import { privateWorkspace, sharedWorkspace, type AgentRegistry } from "@nouride/persona";
 import { sessionIdFor, type SessionKey } from "@nouride/shared";
+import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { deliveryPorts } from "./mission-delivery.ts";
 import { givenFilePorts, noteFilePorts, ownFolderPorts } from "./mission-folders.ts";
+import { Heard } from "@/commons/heard.ts";
 import type { Notifier } from "@/commons/notify.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
@@ -19,13 +21,16 @@ import { ownUserEnv } from "@/modules/toolchain/env.ts";
 import { isMissionChat, MISSION_GATEWAY_ID, MissionGateway } from "@/modules/missions/gateway.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import { jobMissionEnd, startJobRun } from "@/modules/missions/job-runs.ts";
+import { offHours } from "@/modules/missions/off-hours.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
-import { SimilarAllowed } from "@/modules/missions/similar.ts";
-import { missionOffFor } from "@/modules/missions/start.ts";
+import { DraftCardStore } from "@/modules/missions/draft-cards.store.ts";
+import { SimilarAllowed } from "@/modules/missions/similar-calls.ts";
 import { gateSide } from "@/modules/missions/gate-side.ts";
 import { OptionPresses } from "@/modules/missions/options.ts";
 import { ActionPresses } from "@/modules/missions/actions.ts";
+import { missionAgents } from "./mission-agents.ts";
 import { missionLeft } from "./mission-left.ts";
+import { rememberMission } from "./mission-record.ts";
 import { heardOn } from "./heard-on.ts";
 import { missionTelling } from "./mission-telling.ts";
 import { missionTools } from "./mission-tools.ts";
@@ -38,8 +43,8 @@ import type { MayNot, Mission } from "@/modules/missions/types.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { CutCall } from "@/modules/turns/cut-calls.ts";
 import { describeApprovalParams } from "@/modules/pipeline/messages.ts";
-import { personFor } from "@/modules/pipeline/known-rooms.ts";
 import type { Memory } from "@/modules/memory/index.ts";
+import type { PlaceForApp } from "@/modules/tools/app-place.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
@@ -111,6 +116,25 @@ function gitFile(path: string): string | null {
   }
 }
 
+/** A mission's own chat, where its turns are on record. */
+const chatOf = (mission: Pick<Mission, "agentId" | "id">): SessionKey => ({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id });
+
+/**
+ * After the gateways are up and the restart's own debts are paid: running missions go on, each told the call its last
+ * turn was cut off in (`cutIn`, `durable.ts`), and the timer starts. `recovered`: the turns lost with their process.
+ */
+function beginner(missions: Missions, store: MissionStore, state: DaemonStateStore) {
+  return (recovered: readonly { chatId: string; gatewayId: string }[], cutIn: (key: SessionKey) => readonly CutCall[], handed: (key: SessionKey) => boolean): ReturnType<typeof setInterval> => {
+    // What the last process still owed, before anything of this one is.
+    missions.words.sendOwed(missions.now());
+    const alive = offHours(state, store);
+    alive.leaveOut();
+    missions.afterRestart(new Set(recovered.filter(isMissionChat).map((turn) => turn.chatId)), (mission) => cutIn(chatOf(mission)), (mission) => handed(chatOf(mission)));
+    log.info("missions resumed", { open: store.open().length });
+    return setInterval(contained(log, "a mission timer tick failed", () => (alive.beat(), missions.tick())), TICK_MS);
+  };
+}
+
 /** What the missions reach once the pipeline and the tools exist. */
 export interface MissionsLate {
   queueTurn: (envelope: MessageEnvelope) => boolean;
@@ -159,7 +183,7 @@ export function buildMissions(params: {
   notes: NotesPort;
   jobs: JobsPort;
   approvals: () => Pick<ApprovalGate, "pending" | "expireAll"> & Pick<SqliteApprovalGate, "recentlySettledForChat" | "settled" | "get">;
-  notifier: Pick<Notifier, "ask" | "edit" | "settle" | "fitsOne">;
+  notifier: Pick<Notifier, "ask" | "edit" | "settle" | "fitsOne" | "drawsButtons">;
   chatEvents: Pick<ChatEventsPort, "record">;
   /** Where an ended mission is remembered — one episode, from its report. */
   memory?: Pick<Memory, "saveConversation">;
@@ -187,17 +211,19 @@ export function buildMissions(params: {
   fileChecks: () => FileChecks;
   /** Dashboard links for a chat (`web/links.ts`, 0.8.11): a mission's page in its notices and its tools' answers. */
   linkFor?: LinkFor;
+  /** Where one drafted in a connected app's conversation is told, and whose it is. */
+  forApp?: PlaceForApp;
   /** Where a mission started on a person's words is recorded, with the words (`now`, and `mission` run). */
   audit?: Pick<AuditPort, "record">;
   /** Where a mission that ended done is looked at for a skill (`ReflectionEngine.observeMission`), with its own conversation's id. */
   learn?: (mission: Mission, sessionId: string) => void;
 }) {
   const store = new MissionStore(params.db);
-  /** What *Approve similar from this mission* allowed, per open mission (0.8.7, `missions/similar.ts`). */
+  /** What *Approve similar from this mission* allowed, per open mission (0.8.7, `missions/similar-calls.ts`). */
   const similar = new SimilarAllowed();
   /** The chat a mission reports to, on the connection it is heard on there. */
-  const reportsTo = (mission: Mission) => ({ gatewayId: late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? mission.gatewayId, chatId: mission.chatId });
-  const { forget, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, reportsTo, linkFor: params.linkFor, wake: (...woken) => late?.wakeForMission(...woken) });
+  const reportsTo = (mission: Pick<Mission, "agentId" | "gatewayId" | "chatId">) => ({ gatewayId: late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? mission.gatewayId, chatId: mission.chatId });
+  const { forget, moved, answering, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, cards: new DraftCardStore(params.db), reportsTo, linkFor: params.linkFor, wake: (...woken) => late?.wakeForMission(...woken) });
   const gateway = new MissionGateway();
   let late: MissionsLate | undefined;
 
@@ -237,22 +263,16 @@ export function buildMissions(params: {
     };
   };
 
-  /** Who else hears a mission change: the scheduler, for a job's step that waits for one. Named once it exists. */
-  let heard: ((mission: Mission) => void) | undefined;
+  /** Who else hears a mission change: the scheduler, for a job's step that waits for one, and the apps that listen. */
+  const changes = new Heard<Mission>(log, "a mission's change was not heard");
   const missions = new Missions({
     store,
-    changed: (mission) => heard?.(mission),
+    changed: (mission) => (moved(mission), changes.tell(mission)),
     ...(params.jobAllowed ? { jobAllowed: params.jobAllowed } : {}),
     // Read at each decision: unset, the slots on the box are the machine's, held to the agents that are on
     // (`missions/slots.ts`). Each agent's own `per_agent` is its pack's as loaded now, so a save from its page counts.
     settings: () => inForceFor(params.config().missions, atOnceBy(params.machine), params.registry),
-    agents: {
-      exists: (agentId) => params.registry.get(agentId)?.config.enabled === true,
-      asleep: (agentId) => params.registry.isPaused(agentId),
-      privateDir: (agentId) => privateWorkspace(params.config().daemon.workspaceDir, agentId),
-      nameOf: (agentId) => params.registry.get(agentId)?.config.displayName ?? agentId,
-      missionOff: (agentId) => missionOffFor(params.registry.get(agentId)),
-    },
+    agents: missionAgents(params),
     notes: params.notes,
     // With whether each serves until it is stopped: a mission does not wait for the end of one that never ends.
     jobs: { running: (agentId) => params.jobs.runningWithService(agentId), kill: (id, why) => params.jobs.kill(id, why) },
@@ -283,7 +303,7 @@ export function buildMissions(params: {
       if (!fileExistsSync(join(repo, ".git"))) return `\`branch\` names a worktree's branch, and ${workdir} is not in a git repository.`;
       return await branchRefusal(repo, branch, asTheAgent(agentId));
     },
-    prepare: async (mission) => {
+    prepare: async (mission, cutOff) => {
       if (!params.registry.get(mission.agentId)) return;
       const run = asTheAgent(mission.agentId);
       const own = ownFolderOf(privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), mission.id);
@@ -296,7 +316,7 @@ export function buildMissions(params: {
         repoOf: repositoryOf,
         isRepo: (dir) => fileExistsSync(join(dir, ".git")),
         roomForCli: () => params.roomForCli?.() ?? false,
-        freeBytes: freeDiskBytes,
+        freeBytes: freeDiskBytes, cutOff,
         run,
         told: (why) => log.info("a mission works in its folder, not a worktree of its own", { mission: mission.id, why }),
       });
@@ -309,19 +329,7 @@ export function buildMissions(params: {
     // One another agent started: kept as it ends, so the agent that ran it and the one that started it are told of it.
     helped: (mission) => keepDone(new WorkDoneStore(params.db), missionDone(mission)),
     learn: (mission) => params.learn?.(mission, sessionIdFor({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id })),
-    remember: async (mission) => {
-      if (!params.memory) return;
-      const person = personFor(params.config().people, mission.gatewayId, mission.startedBy)?.key ?? `${mission.gatewayId}:${mission.startedBy}`;
-      const outcome = `Mission ${mission.status}${mission.reason ? ` (${mission.reason})` : ""}.${mission.report ? ` ${mission.report}` : ""}`;
-      const saved = await params.memory.saveConversation({
-        person,
-        agentId: mission.agentId,
-        label: "mission",
-        session: mission.id,
-        turns: [{ role: "user", text: `Mission: ${mission.goal}` }, { role: "assistant", text: outcome.slice(0, 6_000) }],
-      });
-      if ("refused" in saved) throw new Error(saved.refused);
-    },
+    remember: async (mission) => (params.memory ? await rememberMission(params.memory, params.config().people, mission) : undefined),
     ...ownFolderPorts(params, asTheAgent),
     sourceRepository: (workdir) => sourceRepositoryOf(workdir, gitFile),
     readBrief, readOwnBrief,
@@ -332,11 +340,11 @@ export function buildMissions(params: {
     personSaid: (mission) => params.lastSaid?.(mission.gatewayId, mission.chatId, mission.startedBy) ?? null,
     turnStartedAt: (turnId) => params.turnStartedAt?.(turnId) ?? null,
     helperTokens: (mission, since) => late?.helpers(sessionIdFor({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }), since) ?? 0,
-    review: async (mission, earlier) => {
+    review: async (mission, signal, earlier) => {
       const ctx = commandContext(mission);
       if (!late || !ctx) throw new Error("this daemon cannot run a reviewer for that agent");
       const since = Date.now();
-      const handoff = await late.helper({ brief: reviewBrief(mission, earlier), ctx: { ...ctx, deadlineAt: since + REVIEW_MS }, tier: "high", readOnly: true });
+      const handoff = await late.helper({ brief: reviewBrief(mission, earlier), ctx: { ...ctx, signal, deadlineAt: since + REVIEW_MS }, tier: "high", readOnly: true });
       if (handoff.status === "failed") throw new Error(handoff.reason ?? "the reviewer failed");
       return reviewOf(handoff, late.spent(ctx.sessionId, since));
     },
@@ -366,11 +374,11 @@ export function buildMissions(params: {
       const ctx = exec ? commandContext({ id: "", agentId: request.agentId, startedBy: "", workdir }) : null;
       return exec && ctx ? checkRefusal(command, exec, ctx, workdir) : null;
     },
-    check: async (mission) => {
+    check: async (mission, signal) => {
       const exec = late?.exec();
       const ctx = commandContext(mission);
       if (!exec || !ctx) return { passed: false, failed: { command: mission.checks[0] ?? "", output: "This daemon cannot run commands for that agent." } };
-      return await runChecks(mission.checks, exec, ctx, mission.workdir);
+      return await runChecks(mission.checks, exec, { ...ctx, signal }, mission.workdir);
     },
   });
 
@@ -410,14 +418,14 @@ export function buildMissions(params: {
     tools: missionTools(missions, params, () => late),
     /** A `mission` job's run (0.8.0): the scheduler's `startMission`. */
     runJob: (job: Job, body: string | undefined) => startJobRun({ missions, store }, job, body),
-    /** Told each time a mission changes status. */
-    watch: (watcher: (mission: Mission) => void) => void (heard = watcher),
+    /** Told each time a mission changes, until the function this returns is called. */
+    watch: (watcher: (mission: Mission) => void) => changes.on(watcher),
     /** How a mission stands, for a job's step that waits for it (`missions/job-runs.ts`). */
     endOf: (id: string) => jobMissionEnd(store, id),
     /** Presses on a mission's buttons (0.8.7): a question's options (`missions/options.ts`), Accept/Continue/Stop (`actions.ts`). */
     presses: (pipeline: Pick<Pipeline, "isAdmin">) => {
       const isAdmin = (who: { gatewayId: string; senderId: string }) => pipeline.isAdmin(who);
-      return [new OptionPresses({ missions, isAdmin, pageOf: telling.pageOf }), new ActionPresses({ missions, isAdmin, pageOf: telling.pageOf })];
+      return answering([new OptionPresses({ missions, isAdmin, pageOf: telling.pageOf }), new ActionPresses({ missions, isAdmin, pageOf: telling.pageOf })]);
     },
     // What the approval gate and its prompts ask of a mission's turn (`missions/gate-side.ts`).
     ...gateSide(store, similar, (mission) => reportsTo(mission).gatewayId),
@@ -445,18 +453,8 @@ export function buildMissions(params: {
         status: (ctx) => pipeline.sessionStatus(ctx),
       };
       // A `tell` its turn read is marked read on the mission (0.8.10).
-      pipeline.onToldRead((id, tellIds) => missions.toldRead(id, tellIds));
+      pipeline.onToldRead((id, tellIds, read) => missions.toldRead(id, tellIds, read));
     },
-    /**
-     * After the gateways are up and the restart's own debts are paid: running missions go on, each told the call its last
-     * turn was cut off in (`cutIn`, `durable.ts`), and the timer starts. `recovered`: the turns lost with their process.
-     */
-    begin(recovered: readonly { chatId: string; gatewayId: string }[], cutIn: (key: SessionKey) => readonly CutCall[]): ReturnType<typeof setInterval> {
-      // What the last process still owed, before anything of this one is.
-      missions.words.sendOwed(missions.now());
-      missions.afterRestart(new Set(recovered.filter(isMissionChat).map((turn) => turn.chatId)), (mission) => cutIn({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }));
-      log.info("missions resumed", { open: store.open().length });
-      return setInterval(contained(log, "a mission timer tick failed", () => missions.tick()), TICK_MS);
-    },
+    begin: beginner(missions, store, new DaemonStateStore(params.db)),
   };
 }

@@ -1,6 +1,6 @@
 /**
- * What waits for the person, a card each, answered where it is read: a tool call an agent is blocked on (Allow once,
- * Deny) and a step of an automation that asks before it goes on (Continue, Stop). A mission that waits is a row of the
+ * What waits for the person, a card each, answered where it is read: a tool call an agent is blocked on (a yes, by
+ * `yesTo`, or Deny) and a step of an automation that asks before it goes on (Continue, Stop). A mission that waits is a row of the
  * Missions card under them (`MissionsCard`), which opens its page: a mission's row holds no button.
  */
 

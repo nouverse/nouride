@@ -24,6 +24,10 @@ export const OUT_OF_TIME = "turn deadline";
 export const OUT_OF_ROUNDS = "iteration cap";
 /** Ended by `SameAnswers` (`nudges.ts`): the same call kept giving the same answer, and the work was not done. */
 export const SAME_ANSWER = "same_answer";
+/** Its replies were cut off at the output limit while it still thought (`cutOffThinking`): asked again, it did it again. */
+export const OUT_OF_OUTPUT = "output limit";
+/** The provider declined: a coding CLI's prompt that ended as a refusal, its words still sent to its chat. */
+export const DECLINED = "declined";
 
 export type RoundDecision =
   | { kind: "proceed" }
@@ -68,6 +72,8 @@ export interface SettleState {
   finalText: string;
   toolCallCount: number;
   aborted: boolean;
+  /** The last reply was cut off at the output limit while the model still thought (`cut-off.ts`). */
+  cutOff?: boolean;
   /** A tool ended the turn with its reply written (`ToolControl` "end"): an empty one is what it meant to say. */
   endedByTool?: boolean;
   /** That the cap is a setting and how it is changed, for an agent that can change it (`capDial`). */
@@ -81,6 +87,11 @@ export type Rescue = { instruction: string; reason: string } | null;
 
 const ITERATION_CAP_PROMPT =
   "[system] Tool call limit reached. Summarize what you found or changed so far, then ask how to proceed. Do not request more tools.";
+
+const OUT_OF_OUTPUT_PROMPT =
+  "[system] Your reply was cut off at the output limit while you were still thinking, and this turn ends here. What ran out" +
+  " is the room for one reply, not for the conversation. Do not think it through any more: say in one short message what you" +
+  " got done, and what is not done yet. Do not call the work finished, and do not request more tools.";
 
 const EMPTY_REPLY_PROMPT =
   "[system] Your last reply came back empty. Say what you found or changed, in one short" +
@@ -106,6 +117,15 @@ function iterationCap(state: SettleState): Rescue {
   return state.iterations >= state.maxIterations && state.stopReason === "tool_calls"
     ? { instruction: state.capDial ? `${ITERATION_CAP_PROMPT} ${state.capDial}` : ITERATION_CAP_PROMPT, reason: OUT_OF_ROUNDS }
     : null;
+}
+
+/**
+ * Cut off while it thought, and asked again it was cut off again, or there was no round left to ask it in. Not an empty
+ * reply: a turn that is not finished, and its last words have to say so. With no work behind it there is nothing to
+ * sum up, and whoever asked is told that it ran out of room (`emptyTurnMessage`, `tools/handoff.ts`).
+ */
+function outOfOutput(state: SettleState): Rescue {
+  return state.cutOff === true && state.toolCallCount > 0 && !state.aborted ? { instruction: OUT_OF_OUTPUT_PROMPT, reason: OUT_OF_OUTPUT } : null;
 }
 
 /**
@@ -139,7 +159,7 @@ function emptyReply(state: SettleState): Rescue {
  * comes back empty the empty-reply rule still gets its turn. Once each, because a rule that fired and
  * got nothing better must not fire forever — `wrapUp` has a last-resort sentence for that.
  */
-export const SETTLE_RULES: ReadonlyArray<(state: SettleState) => Rescue> = [iterationCap, emptyReply];
+export const SETTLE_RULES: ReadonlyArray<(state: SettleState) => Rescue> = [iterationCap, outOfOutput, emptyReply];
 
 /**
  * One final prompt when a tool wants the turn to stop early.

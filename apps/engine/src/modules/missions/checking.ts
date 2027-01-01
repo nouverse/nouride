@@ -71,6 +71,11 @@ export class Checking {
    * its checks" all along: a person took a mission under review for a stuck one (live, 0.8.10).
    */
   private readonly reviewing = new Map<string, Reviewing>();
+  /**
+   * The run judging a result now, by mission. Aborted, its checks and its reviewer end and what they say is dropped: one
+   * left running after a stop judged the mission opened again, which ended done with its own checks still running.
+   */
+  private readonly judging = new Map<string, AbortController>();
 
   constructor(
     private readonly missions: Missions,
@@ -81,6 +86,13 @@ export class Checking {
   forget(id: string): void {
     this.same.delete(id);
     this.rejected.delete(id);
+  }
+
+  /** The mission ended, or another result is to be judged: what judges it now ends, and decides nothing. */
+  stop(id: string): void {
+    this.judging.get(id)?.abort();
+    this.judging.delete(id);
+    this.reviewing.delete(id);
   }
 
   /** The reviewer at work on this mission, or null — `Missions.reviewing`. */
@@ -105,13 +117,25 @@ export class Checking {
   async run(id: string): Promise<void> {
     const mission = this.deps.store.get(id);
     if (!mission || mission.status !== "checking") return;
+    this.stop(id);
+    const judging = new AbortController();
+    this.judging.set(id, judging);
+    try {
+      await this.judge(mission, judging.signal);
+    } finally {
+      if (this.judging.get(id) === judging) this.judging.delete(id);
+    }
+  }
+
+  private async judge(mission: Mission, signal: AbortSignal): Promise<void> {
+    const id = mission.id;
     let result: CheckResult;
     try {
-      result = mission.checks.length > 0 ? await this.deps.check(mission) : { passed: true, failed: null };
+      result = mission.checks.length > 0 ? await this.deps.check(mission, signal) : { passed: true, failed: null };
     } catch (err) {
       result = { passed: false, failed: { command: mission.checks[0] ?? "(checks)", output: `The checks could not run: ${String(err)}` } };
     }
-    const checked = this.current(id);
+    const checked = this.current(id, signal);
     if (!checked) return;
     if (!result.passed && result.failed) {
       const { command, output, refused } = result.failed;
@@ -128,7 +152,7 @@ export class Checking {
       checked.lastCheck = null;
       this.deps.store.save(checked);
     }
-    if (checked.reviewOn) return await this.review(id, checked);
+    if (checked.reviewOn) return await this.review(id, checked, signal);
     this.passed(checked);
   }
 
@@ -138,21 +162,22 @@ export class Checking {
    * next reviewer ran out of time again — four rounds and 28M tokens, going on by itself to its limits. The next pass
    * goes on from its notes instead; when none of them finishes, or a limit is reached first, a person decides.
    */
-  private async review(id: string, checked: Mission): Promise<void> {
+  private async review(id: string, checked: Mission, signal: AbortSignal): Promise<void> {
     try {
-      await this.passes(id, checked);
+      await this.passes(id, checked, signal);
     } finally {
-      this.reviewing.delete(id);
+      // Stopped, the entry is gone already, or is the next run's.
+      if (!signal.aborted) this.reviewing.delete(id);
     }
   }
 
-  private async passes(id: string, checked: Mission): Promise<void> {
+  private async passes(id: string, checked: Mission, signal: AbortSignal): Promise<void> {
     let mission = checked;
     let earlier: string | undefined;
     for (let pass = 1; ; pass += 1) {
       this.reviewing.set(id, { pass, of: REVIEW_PASSES, since: (this.deps.now ?? Date.now)() });
-      const review = await this.reviewed(mission, earlier);
-      const reviewedNow = this.current(id);
+      const review = await this.reviewed(mission, signal, earlier);
+      const reviewedNow = this.current(id, signal);
       if (!reviewedNow) return;
       // A reviewer that could not run is not a pass: a person accepts instead.
       if (!review) {
@@ -196,14 +221,14 @@ export class Checking {
   }
 
   /** Still checking — a person may have stopped it meanwhile. */
-  private current(id: string): Mission | null {
+  private current(id: string, signal: AbortSignal): Mission | null {
     const mission = this.deps.store.get(id);
-    return mission && mission.status === "checking" ? mission : null;
+    return mission && mission.status === "checking" && !signal.aborted ? mission : null;
   }
 
-  private async reviewed(mission: Mission, earlier?: string): Promise<Review | null> {
+  private async reviewed(mission: Mission, signal: AbortSignal, earlier?: string): Promise<Review | null> {
     try {
-      return await this.deps.review(mission, earlier);
+      return await this.deps.review(mission, signal, earlier);
     } catch (err) {
       log.warn("a mission's reviewer could not run, so a person accepts it instead", { mission: mission.id, error: String(err) });
       return null;

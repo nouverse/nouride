@@ -31,8 +31,9 @@ function chatWith(script: string): { sent: string[] | null; opened: string[]; en
         const encoder = new TextEncoder();
         return new ReadableStream({ start(controller) { push = (text) => controller.enqueue(encoder.encode(text)); } });
       },
-      post: async (path, body) => {
+      post: async (path, body, options) => {
         sent.push(body.text);
+        if (options?.wait) console.log("WAITED " + body.text);
         const turn = "turn_" + sent.length;
         row(turn, "turn", { phase: "start", prompt: body.text });
         row(turn, "reasoning", { step: 1, text: "thinking about " + body.text });
@@ -62,6 +63,10 @@ describe("nouride chat with a script on stdin", () => {
     expect(run.sent).toEqual(["one", "two", "three"]);
   }, 30_000);
 
+  test("a message's answer is waited for however long its turn takes", () => {
+    expect(chatWith("one\n").stdout).toContain("WAITED one");
+  }, 30_000);
+
   test("a last line with no newline is sent, and the chat still ends", () => {
     const run = chatWith("one\ntwo");
     expect(run.ended).toBe(true);
@@ -83,6 +88,12 @@ describe("nouride chat with a script on stdin", () => {
     );
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  }, 30_000);
+
+  test("what a turn did is drawn with its control characters written out", () => {
+    const { stdout } = chatWith("a\u001b]0;b\n");
+    expect(stdout).toContain("thinking about a\\u{1b}]0;b");
+    expect(stdout).not.toContain("thinking about a\u001b");
   }, 30_000);
 
   test("progress is this conversation's stream — its chat on the dashboard's connection, from now, with the thinking frames", () => {

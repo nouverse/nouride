@@ -10,7 +10,7 @@
  * a new version proves itself by what runs at the time, and a build without the plugin starts beside a server's license.
  */
 
-import { afterAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, mock, test, spyOn } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -229,9 +229,14 @@ describe("a new version proving itself", () => {
           asked += 1;
           return { how: "current", brought: [] };
         });
-        Object.assign(ctx, { startedAt: licensed ? Date.now() : Date.now() - 6 * 60_000 });
-        await boot(ctx);
-        await eventually(() => asked === 1, 2_000, "the root helper asked");
+        // Six minutes up with nothing handled: proof enough where no license syncs.
+        const up = spyOn(performance, "now").mockReturnValue(6 * 60_000);
+        try {
+          await boot(ctx);
+          await eventually(() => asked === 1, 2_000, "the root helper asked");
+        } finally {
+          up.mockRestore();
+        }
       });
     }
   });

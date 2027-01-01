@@ -112,7 +112,7 @@ function tool(): Tool {
 }
 
 const ctx = (agentId: string, approved?: string): ToolContext =>
-  ({ agentId, gatewayId: `telegram:${agentId}`, chatId: "42", senderId: "5550001111", workspaceRoots: [bench.dir], turnStartedAt: 0, ...(approved ? { approved: { id: approved } } : {}) }) as unknown as ToolContext;
+  ({ agentId, gatewayId: `telegram:${agentId}`, chatId: "42", senderId: "5550001111", workspaceDir: bench.dir, workspaceRoots: [bench.dir], turnStartedAt: 0, ...(approved ? { approved: { id: approved } } : {}) }) as unknown as ToolContext;
 
 /** The call asked, answered yes by a person, and run, as the executor runs one. */
 async function askedAndRun(args: string[], agentId = "nouva") {

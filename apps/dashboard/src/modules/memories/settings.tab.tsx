@@ -12,6 +12,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
+import { without } from "@/commons/lib/unsent";
 import { useEffect, useState } from "react";
 import { Save } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -254,18 +255,28 @@ export function SettingsTab({ editable, admin, section }: { editable: boolean; a
   const [draft, setDraft] = useState<Partial<Editable>>({});
   const [semanticDraft, setSemanticDraft] = useState<Partial<Semantic>>({});
 
+  // Read again, what was typed stays; only what now says the same as the saved one is nothing left to save. Cleared
+  // whole, a change made elsewhere took the unsaved draft with it.
   useEffect(() => {
-    setDraft({});
-    setSemanticDraft({});
+    const saved = settings.data;
+    if (!saved) return;
+    setDraft((before) => without(before, saved));
+    setSemanticDraft((before) => without(before, saved.semantic));
   }, [settings.data]);
 
   const save = useShownMutation({
-    mutationFn: () => api.setMemorySettings({ ...draft, ...(Object.keys(semanticDraft).length ? { semantic: semanticDraft } : {}) }),
-    onSuccess: async (answer) => {
+    mutationFn: async () => ({
+      answer: await api.setMemorySettings({ ...draft, ...(Object.keys(semanticDraft).length ? { semantic: semanticDraft } : {}) }),
+      sent: { draft, semanticDraft },
+    }),
+    onSuccess: async ({ answer, sent }) => {
       saved(answer, "Memory settings", "In effect from the next turn.");
       await queryClient.invalidateQueries({ queryKey: ["memory-settings"] });
       await queryClient.invalidateQueries({ queryKey: ["memory-people"] });
       await queryClient.invalidateQueries({ queryKey: ["memory-status"] });
+      // What was sent is saved now, however the daemon wrote it. A field typed in since keeps its words.
+      setDraft((before) => without(before, sent.draft));
+      setSemanticDraft((before) => without(before, sent.semanticDraft));
     },
   });
 
@@ -280,14 +291,15 @@ export function SettingsTab({ editable, admin, section }: { editable: boolean; a
   const set = <K extends keyof Editable>(key: K, next: Editable[K]) =>
     setDraft((before) => {
       const copy = { ...before, [key]: next };
-      if (JSON.stringify(next) === JSON.stringify(current[key])) delete copy[key];
+      // Put back to the saved value while a save is on its way, it is still a change: the saved one is about to be another.
+      if (!save.isPending && JSON.stringify(next) === JSON.stringify(current[key])) delete copy[key];
       return copy;
     });
   const semantic = <K extends keyof Semantic>(key: K): Semantic[K] => (key in semanticDraft ? (semanticDraft[key] as Semantic[K]) : current.semantic[key]);
   const setSemantic = <K extends keyof Semantic>(key: K, next: Semantic[K]) =>
     setSemanticDraft((before) => {
       const copy = { ...before, [key]: next };
-      if (next === current.semantic[key]) delete copy[key];
+      if (!save.isPending && next === current.semantic[key]) delete copy[key];
       return copy;
     });
   const dirty = Object.keys(draft).length > 0 || Object.keys(semanticDraft).length > 0;

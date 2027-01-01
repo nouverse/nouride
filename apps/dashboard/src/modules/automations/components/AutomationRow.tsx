@@ -160,7 +160,7 @@ export function AutomationRow({
             ) : (
               <span>Has not run yet</span>
             )}
-            {automation.start === "scheduled" && automation.enabled && automation.nextRunAt ? <span>Next: {whenWords(automation.nextRunAt).replace(/^Today /, "today ").replace(/^Tomorrow /, "tomorrow ")}</span> : null}
+            {automation.start === "scheduled" && automation.enabled && automation.nextRunAt ? <span>Next: {whenWords(automation.nextRunAt, Date.now(), home).replace(/^Today /, "today ").replace(/^Tomorrow /, "tomorrow ")}</span> : null}
           </span>
         )}
       </footer>

@@ -13,12 +13,12 @@
  */
 
 import { skillEnabled, type ProjectSkills } from "@nouride/persona";
-import { escapes, fileExistsSync, isAbsolute, readPlainTextFile, realPath, realPathStrict, relative } from "@nouride/runtime";
+import { escapes, fileExistsSync, isAbsolute, nearestThere, readPlainTextFile, realPath, realPathStrict, relative } from "@nouride/runtime";
 import { createLogger, type LoadedAgent, type Skill, type ToolCall, type ToolContext, type ToolResult } from "@nouride/shared";
 import { resolveCwd } from "@/modules/tools/builtins/exec.ts";
 import { resolveToolPath } from "@/modules/tools/builtins/files.ts";
 import { resolveRequested } from "@/modules/tools/builtins/search.ts";
-import type { TurnRequest } from "./executor/types.ts";
+import type { CallRequest } from "./executor/types.ts";
 import { workspaceView } from "./executor/workspace-view.ts";
 import { conventionFiles, conventionsNote, projectOf, type ConventionsPart } from "./project-conventions.ts";
 
@@ -115,9 +115,9 @@ export class ProjectNotes {
      * Each path a step wrote at (a file tool's `write` or `edit`, a coding CLI's step): the active artifact's to read.
      * What it answers is the dashboard page of what the step made, which the step then carries (`ToolResult.page`).
      */
-    private readonly wrote?: (req: TurnRequest, path: string) => string | null,
+    private readonly wrote?: (req: CallRequest, path: string) => string | null,
     /** The page of the artifact changed since a time, for a step that names no file it wrote (`pageMadeSince`). */
-    private readonly changedSince?: (req: TurnRequest, since: number) => string | null,
+    private readonly changedSince?: (req: CallRequest, since: number) => string | null,
   ) {}
 
   /**
@@ -125,7 +125,7 @@ export class ProjectNotes {
    * conversation was not told of. A call that failed carries none and tells nothing, so the next one that works does.
    * After the result's cap, which would cut the note or write it to a file with the output.
    */
-  async noted(req: TurnRequest, ran: CallRan, result: ToolResult): Promise<ToolResult> {
+  async noted(req: CallRequest, ran: CallRan, result: ToolResult): Promise<ToolResult> {
     if (result.turnOnly !== undefined || !ran.call || !ran.ctx) return result;
     if (result.isError) return this.madeAllTheSame(req, ran, result);
     // The page it made holds whatever the project's note does: a note that could not be read takes nothing from it.
@@ -148,7 +148,7 @@ export class ProjectNotes {
    * A coding CLI's own step worked at `path`, as its CLI said: the project's note is owed to the conversation's next
    * turn, where it was not told. A path that is not absolute is not read: its CLI's folder may have moved since.
    */
-  stepped(req: TurnRequest, path: string): string | null {
+  stepped(req: CallRequest, path: string): string | null {
     let page: string | null = null;
     try {
       page = isAbsolute(path) ? (this.wrote?.(req, path) ?? null) : null;
@@ -167,13 +167,13 @@ export class ProjectNotes {
    * render`, the render failing), and the page is on disk. One that never ran (refused, not allowed) began at no time
    * and is not looked for. No note of a project is told on a failure, as before.
    */
-  private madeAllTheSame(req: TurnRequest, ran: CallRan, result: ToolResult): ToolResult {
+  private madeAllTheSame(req: CallRequest, ran: CallRan, result: ToolResult): ToolResult {
     const page = ran.call?.name === COMMAND && ran.startedAt !== undefined ? this.madeSince(req, ran.startedAt) : null;
     return page ? { ...result, page } : result;
   }
 
   /** A step that named no artifact ended (a coding CLI's own, a command): the page of the one changed while it ran, if any. */
-  madeSince(req: TurnRequest, since: number): string | null {
+  madeSince(req: CallRequest, since: number): string | null {
     try {
       return this.changedSince?.(req, since) ?? null;
     } catch (err) {
@@ -187,7 +187,7 @@ export class ProjectNotes {
    * where none is owed. `cliSession` is the CLI's own session the turn prompts: one that is not the session the
    * conversation was told in began with nothing of it, so each project is told again as it is worked in.
    */
-  async opening(req: TurnRequest, cliSession: string): Promise<string> {
+  async opening(req: CallRequest, cliSession: string): Promise<string> {
     try {
       const told = this.of(req.sessionId);
       if (told.cliSession !== undefined && told.cliSession !== cliSession) told.projects.clear();
@@ -233,10 +233,11 @@ export class ProjectNotes {
 
   /**
    * The project a path is in, both as the disk has them: a tool's path is resolved through every link, so the
-   * agent's folders are too, or a folder reached by a link would hold none of its own paths.
+   * agent's folders are too, or a folder reached by a link would hold none of its own paths. A part of it that is not
+   * there holds no project and no rules, so none of that is looked in.
    */
   private projectAt(agent: LoadedAgent, own: readonly string[], path: string): { project: string; path: string } | null {
-    const real = realPath(path);
+    const real = nearestThere(realPath(path));
     const project = projectOf(real, own.map((root) => realPath(root)), realPath(agent.dir), fileExistsSync);
     return project === null ? null : { project, path: real };
   }
@@ -245,7 +246,7 @@ export class ProjectNotes {
    * The note itself. A project that is one of the agent's skill roots has its skills in the agent's own list already,
    * from the first step of every turn: its note carries the `AGENTS.md` alone.
    */
-  private async written(req: TurnRequest, at: { project: string; path: string }, ownTools: boolean): Promise<string | null> {
+  private async written(req: CallRequest, at: { project: string; path: string }, ownTools: boolean): Promise<string | null> {
     const files = conventionFiles(at.project, at.path, fileExistsSync);
     const listed = req.agent.config.skillRoots.some((root) => realPath(root) === at.project);
     return conventionsNote({

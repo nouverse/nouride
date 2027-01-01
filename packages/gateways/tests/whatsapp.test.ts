@@ -1120,7 +1120,7 @@ describe("sending", () => {
 
     const parts = fake.written.filter((cmd) => cmd.type === "send") as { text: string; replyTo?: string }[];
     expect(parts.length).toBeGreaterThan(1);
-    for (const part of parts) expect(part.text.length).toBeLessThanOrEqual(65_536);
+    for (const part of parts) expect(part.text.length).toBeLessThanOrEqual(4096);
     // Repeating the quote on every part of a long answer is unreadable.
     expect(parts[0]?.replyTo).toBe("MSG1");
     expect(parts.slice(1).every((part) => part.replyTo === undefined)).toBe(true);

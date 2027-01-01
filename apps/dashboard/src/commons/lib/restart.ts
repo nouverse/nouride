@@ -66,17 +66,19 @@ const RELOAD_DELAY_MS = 1_500;
 
 let state: RestartState = { phase: "idle" };
 /**
- * Whether a follow is running — not whether the last one left something to say. A rollback stays said on the update
+ * The follow that is running — not whether the last one left something to say. A rollback stays said on the update
  * page's card and `stuck` stays on the strip, and both used to count as following: an outage after either went
  * unfollowed, with no strip and nothing held, and Restart did nothing. Found by a test that ran after one ending in a
  * rollback (2026-10-17).
  */
-let active = false;
+let running: { io: RestartIo } | null = null;
 const listeners = new Set<() => void>();
 /** The restarts that finished here, for whatever wants to say so once (`RestartFollower`). */
 let finished = 0;
 /** Saves since the last restart that wait for one, by what was saved (`useSaved`). */
 let pending: string[] = [];
+/** When each of them was saved, the last time. */
+const savedAt = new Map<string, number>();
 /** Whether a slow answer's one look at `/health` is out (`afterSlowAnswer`). */
 let asking = false;
 
@@ -114,9 +116,23 @@ export function useRestartPending(): readonly string[] {
 }
 
 /** A save that takes effect only after a restart: said until one happens. */
-export function markRestartPending(what: string): void {
+export function markRestartPending(what: string, at = Date.now()): void {
+  savedAt.set(what, at);
   if (pending.includes(what)) return;
   pending = [...pending, what];
+  for (const listener of listeners) listener();
+}
+
+/**
+ * What an answer of `/health` says of the saves that wait: a process that began after one was saved has read it. By when
+ * it began and by no silence before: a phone's network that was gone is no restart, and one that came while the tab was
+ * asleep left no silence here.
+ */
+export function readBySince(uptimeSeconds: number, seenAt: number): void {
+  const began = seenAt - uptimeSeconds * 1000;
+  const left = pending.filter((what) => savedAt.get(what)! > began);
+  if (left.length === pending.length) return;
+  pending = left;
   for (const listener of listeners) listener();
 }
 
@@ -124,12 +140,15 @@ export function markRestartPending(what: string): void {
  * The tab as if it had never followed a restart: idle, nothing running, nothing waiting for one. All of it is this
  * module's, so it outlives a page and a test: a save left "Saved, takes effect after a restart" above every page
  * mounted after it, and a follow that ended stuck or rolled back left its phase for the next test, so a test that
- * expected an idle tab failed whenever the order put one after it (`--randomize`). The mount harness calls this after
- * each test, the restart tests before each.
+ * expected an idle tab failed whenever the order put one after it (`--randomize`). A follow still running ends with it
+ * (`follow`) and what it held runs again: left polling, it found no daemon in the next test's answers and held every
+ * query of the files after it. The mount harness calls this after each test, the restart tests before each.
  */
 export function forgetRestart(): void {
+  const forgotten = running;
+  running = null;
+  forgotten?.io.setOnline(true);
   state = { phase: "idle" };
-  active = false;
   asking = false;
   finished = 0;
   pending = [];
@@ -138,7 +157,7 @@ export function forgetRestart(): void {
 
 /** Whether a restart is being followed now — what starting another one waits for. */
 export function following(): boolean {
-  return active;
+  return running !== null;
 }
 
 /** The daemon not answering, as opposed to answering no — `session.ts` reads a session the same way. */
@@ -165,26 +184,41 @@ export function entryScript(html: string): string | null {
 export async function follow(io: RestartIo, start: { kind: RestartKind; before: number | null; note?: string | null; expected?: string; held?: boolean }): Promise<void> {
   const startedAt = io.now();
   const base = { kind: start.kind, note: start.note ?? null, startedAt, ...(start.expected ? { expected: start.expected } : {}) };
-  let watch: RestartWatch = { before: start.before, awaySince: null };
+  let watch: RestartWatch = { before: start.before, since: startedAt, awaySince: null };
   let held = start.held === true;
   // Before the first await, so two callers in one tick cannot both start one.
-  active = true;
+  const mine = (running = { io });
+  /** Whether the tab has let go of this one since (`forgetRestart`): asked after each wait, it says and holds nothing more. */
+  const forgotten = () => running !== mine;
   if (held) io.setOnline(false);
   // Waiting is for a daemon that said it waits for running work; one going down at once is restarting from the start.
   set({ phase: held ? "restarting" : "waiting", ...base });
 
   try {
     let phase: InstallPhase = "waiting";
-    let running: string | undefined;
+    let version: string | undefined;
+    /** How long the process that answered last had been running, and when it said so. */
+    let answered: { uptime: number; at: number } | null = null;
     while (io.now() - startedAt < WAIT_PATIENCE_MS) {
       await io.sleep(POLL_MS);
       const health = await io.health().catch(() => null);
+      if (forgotten()) return;
       const look = start.expected ? lookAtInstall(watch, health, start.expected, io.now()) : lookAgain(watch, health, io.now());
       watch = look.watch;
       phase = look.phase;
-      running = health?.version ?? running;
+      version = health?.version ?? version;
+      if (health) answered = { uptime: health.uptime, at: io.now() };
       // Answering, and the same process, after a query could not reach it: a blip, not a restart — nothing to wait for.
       if (start.kind === "outage" && phase === "waiting") phase = "back";
+      // The process asked to restart answered again, so it had not gone: its silence counts towards no "stuck", and
+      // the queries held for it run again.
+      if (phase === "waiting" && watch.awaySince !== null) {
+        watch = { ...watch, awaySince: null };
+        if (held && !start.held) {
+          held = false;
+          io.setOnline(true);
+        }
+      }
       if (phase === "back" || phase === "rolled-back") break;
       if (phase !== "waiting" && !held) {
         held = true;
@@ -195,17 +229,21 @@ export async function follow(io: RestartIo, start: { kind: RestartKind; before: 
     if (phase !== "back" && phase !== "rolled-back") return set({ phase: "stuck", ...base });
 
     // Back on /health, which answers before the routes do: the session's own answer is the one the page needs.
-    while (!(await io.answersForSession().catch(() => false))) await io.sleep(POLL_MS);
+    while (!(await io.answersForSession().catch(() => false)) && !forgotten()) await io.sleep(POLL_MS);
+    if (forgotten()) return;
 
     if (phase === "rolled-back") {
       io.setOnline(true);
       io.refetchAll();
-      return set({ phase: "rolled-back", kind: "install", running: running ?? "the previous version", expected: start.expected!, startedAt });
+      return set({ phase: "rolled-back", kind: "install", running: version ?? "the previous version", expected: start.expected!, startedAt });
     }
 
-    // A restart applies every save that waited for one; a blip — the same process, answering again — applies nothing.
-    if (start.kind !== "outage" || watch.awaySince !== null) pending = [];
+    // A restart asked for here applies every save that waited for one, the one it was pressed with too. After a silence
+    // nobody asked for, the process that answers says which: a blip is the same one again, and applies nothing.
+    if (start.kind !== "outage") pending = [];
+    else if (answered) readBySince(answered.uptime, answered.at);
     const served = await io.servedBuild().catch(() => null);
+    if (forgotten()) return;
     const page = io.pageBuild();
     const newBuild = served !== null && page !== null && served !== page;
     // An update always reloads: the files its page came from were replaced. A restart reloads only into a new build,
@@ -213,7 +251,7 @@ export async function follow(io: RestartIo, start: { kind: RestartKind; before: 
     if (start.kind === "install" || (start.kind === "restart" && newBuild)) {
       set({ phase: "back", ...base });
       await io.sleep(start.kind === "install" ? RELOAD_DELAY_MS : 0);
-      return io.reload();
+      return forgotten() ? undefined : io.reload();
     }
     io.setOnline(true);
     io.refetchAll();
@@ -221,8 +259,10 @@ export async function follow(io: RestartIo, start: { kind: RestartKind; before: 
     set({ phase: "idle" });
   } finally {
     // However it ended, nothing stays held but a page that is about to reload.
-    if (state.phase !== "back") io.setOnline(true);
-    active = false;
+    if (!forgotten()) {
+      if (state.phase !== "back") io.setOnline(true);
+      running = null;
+    }
   }
 }
 
@@ -232,11 +272,11 @@ export async function follow(io: RestartIo, start: { kind: RestartKind; before: 
  * while it ran on. So one look first, and an outage is followed only when that look finds nothing answering.
  */
 export async function afterSlowAnswer(io: RestartIo): Promise<void> {
-  if (asking || active) return;
+  if (asking || running) return;
   asking = true;
   try {
     const health = await io.health().catch(() => null);
-    if (readRestart(health, null, false) !== "away" || active) return;
+    if (readRestart(health, null, null) !== "away" || running) return;
   } finally {
     asking = false;
   }
@@ -289,6 +329,7 @@ const browser: RestartIo = {
  * route's own reason. A second press while one is followed joins it.
  */
 export async function restartDaemon(): Promise<void> {
+  if (following()) return;
   await restartThrough(async () => {
     const ack = await api.restartDaemon();
     return { waiting: ack.waiting, note: ack.plain ?? ack.note };
@@ -299,12 +340,15 @@ export async function restartDaemon(): Promise<void> {
  * A restart another request asks for, followed as Restart's is: `ask` makes the request and answers the restart it
  * started, or null when it started none — turning the LLM gateway off, which restarts only where something runs.
  * Rejects with the request's own refusal.
+ *
+ * The request is made whatever is followed already. While a restart waited for running work, up to hours, Go live, an
+ * import's Replace everything and Nougate's Turn off were not sent, and ended as if they had been. The restart they ask
+ * for is the one that waits: the daemon goes down once, and one follower brings the page back.
  */
 export async function restartThrough(ask: () => Promise<{ waiting: boolean; note: string } | null>): Promise<void> {
-  if (following()) return;
   const before = await api.health().then((health) => health.uptime).catch(() => null);
   const ack = await ask();
-  if (!ack) return;
+  if (!ack || following()) return;
   void follow(browser, { kind: "restart", before, note: ack.waiting ? ack.note : null, held: !ack.waiting });
 }
 

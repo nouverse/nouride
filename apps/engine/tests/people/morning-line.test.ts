@@ -12,7 +12,9 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { newMission } from "@/modules/missions/start.ts";
+import { directChat } from "@/modules/gateways/app.ts";
 import { MorningLines, morningText, type MorningFacts } from "@/modules/people/morning-line.ts";
+import { whoseOneToOne } from "@/modules/pipeline/known-rooms.ts";
 import { lineOn, morningFacts, morningRoute } from "@/boot/morning-lines.ts";
 import { tempDir, turnStore } from "../helpers.ts";
 
@@ -173,22 +175,100 @@ describe("whose news it is", () => {
     missions.save({ ...draft, status: "waiting", waitKind: "accept", startedAt: null });
     mission("Mira's done work", "555", "done");
     mission("Someone else's work", "777", "done");
-    const approvals: ApprovalRequest[] = [
-      { id: "apr_1", agentId: "nox", gateway: "telegram", chatId: "555", tool: "exec", status: "pending" } as ApprovalRequest,
-      { id: "apr_2", agentId: "nox", gateway: "telegram", chatId: "777", tool: "write", status: "pending" } as ApprovalRequest,
+    const asked = (one: Partial<Omit<ApprovalRequest, "gateway">> & { gateway?: string }) => ({ agentId: "nox", gateway: "telegram", status: "pending", ...one }) as ApprovalRequest;
+    const approvals = [
+      asked({ id: "apr_1", chatId: "555", tool: "exec" }),
+      asked({ id: "apr_2", chatId: "777", tool: "write" }),
+      // Asked in the conversations of two apps: one she connected, one somebody else did.
+      asked({ id: "apr_3", agentId: "nouva", gateway: "web:app", chatId: "app-1", tool: "fetch", requestedBy: "web:usr_mira" }),
+      asked({ id: "apr_4", agentId: "nouva", gateway: "web:app", chatId: "app-2", tool: "send", requestedBy: "web:usr_rio" }),
     ];
     return morningFacts({
       cron,
       missions,
       approvals: () => ({ pending: () => approvals }),
       usage: { since: () => ({ usd: 2.5, inputTokens: 100, outputTokens: 50, unpricedRequests: 0 }) as never, spenders: () => [{ agentId: "nouva", model: "big-1", usd: 2.5, tokens: 150 }] },
+      whose: (_gatewayId, chatId) => ({ "app-1": "web:usr_mira", "app-2": "web:usr_rio" })[chatId],
+      nameOfApp: () => null,
+      nameOf: (agentId) => agentId,
     });
   }
 
-  test("a person hears about their own chats, the jobs they turned on and their missions — nothing of the box's spend", async () => {
+  test("a chat, a mission or an automation is theirs by whose it is, where its id is no account of theirs", async () => {
+    // Left out before: what waited in a Discord one-to-one, which is a channel of its own, in a chat of the dashboard,
+    // in a mission started there and in an automation's own conversation.
+    const db = await openAndMigrate(join(tempDir("morning"), "nouride.db"));
+    const cron = new CronStore({ db, config: DEFAULT_CONFIG.cron, timezone: "UTC" });
+    const missions = new MissionStore(db);
+    const job = (name: string, where: Partial<Parameters<CronStore["create"]>[0]>) => {
+      const created = cron.create({ agentId: "nouva", name, trigger: { kind: "every", everyMs: 3_600_000 }, payload: { kind: "systemEvent", text: "x" }, target: { gatewayId: "discord:main", chatId: "-9" }, createdBy: "cli", ...where });
+      cron.finishRun(cron.startRun(created.id).id, { status: "error", result: "broke" });
+      return created;
+    };
+    const hers = job("In her Discord chat", { target: { gatewayId: "discord:main", chatId: "9001" } });
+    job("Owned by her", { owner: "web:usr_mira" });
+    const rios = job("In Rio's Discord chat", { target: { gatewayId: "discord:main", chatId: "9002" } });
+    const mission = (goal: string, over: object) => {
+      const one = newMission({ agentId: "nouva", goal, startedBy: "usr_x", gatewayId: "web:dashboard", chatId: "missions" }, { id: MissionStore.newId(), settings: DEFAULT_CONFIG.missions as never, privateDir: "/p", now: Date.now() });
+      missions.save({ ...one, status: "waiting", waitKind: "input", reason: "Which disk?", startedAt: Date.now(), ...over });
+      return one.id;
+    };
+    const started = mission("Started on the Missions page", { startedBy: "usr_mira", owner: "web:usr_mira" });
+    const other = mission("Rio's, from there too", { startedBy: "usr_rio", owner: "web:usr_rio" });
+    const asked = (tool: string, gateway: string, chatId: string) => ({ id: tool, agentId: "nox", gateway, chatId, tool, status: "pending" }) as unknown as ApprovalRequest;
+    const approvals = [
+      asked("discord", "discord:main", "9001"),
+      asked("dashboard", "web:dashboard", "web-1"),
+      asked("mission", "web:mission", started),
+      asked("automation", "web:cron", `cron:${hers.id}`),
+      asked("rio-discord", "discord:main", "9002"),
+      asked("rio-mission", "web:mission", other),
+      asked("rio-automation", "web:cron", `cron:${rios.id}`),
+      asked("nobody", "telegram:main", "-100"),
+    ];
+    const opened: Record<string, string> = { "discord:main 9001": "discord:214", "discord:main 9002": "discord:777", "web:dashboard web-1": "web:usr_mira" };
+    const facts = morningFacts({
+      cron,
+      missions,
+      approvals: () => ({ pending: () => approvals }),
+      usage: { since: () => ({}) as never, spenders: () => [] },
+      whose: (gatewayId, chatId) => opened[`${gatewayId} ${chatId}`],
+      nameOfApp: () => null,
+      nameOf: (agentId) => agentId,
+    })({ ...MIRA, ids: [...MIRA.ids!, "discord:214"] }, 0, false);
+    expect(facts.approvals.map((one) => one.what)).toEqual(["discord", "dashboard", "mission", "automation"]);
+    expect(facts.failed.map((one) => one.job).sort()).toEqual(["In her Discord chat", "Owned by her"]);
+    expect(facts.needsYou).toEqual([{ goal: "Started on the Missions page", what: "Which disk?" }]);
+  });
+
+  test("what a connected app asks to do by itself is asked by the app; what it set an agent to is asked by the agent", () => {
+    const connection = "0123456789ab";
+    const asked = (chatId: string) => ({ id: chatId, agentId: "nox", gateway: "web:app", chatId, tool: "exec", status: "pending" }) as unknown as ApprovalRequest;
+    const facts = morningFacts({
+      cron: { recentRuns: () => [], get: () => null, waitingRuns: () => [] },
+      missions: undefined,
+      approvals: () => ({ pending: () => [asked(directChat(connection, "web:usr_mira")), asked(`mcp-${connection}-00112233aabb`)] }),
+      usage: { since: () => ({}) as never, spenders: () => [] },
+      whose: () => "web:usr_mira",
+      nameOfApp: (id) => (id === connection ? "Zed" : null),
+      nameOf: (id) => (id === "nox" ? "Nox _Two_" : "another"),
+    })(MIRA, 0, false);
+    // The agent by the name people know it by, its marks said as they are.
+    expect(facts.approvals).toEqual([{ agent: "Zed", what: "exec as Nox _Two_" }, { agent: "Nox _Two_", what: "exec" }]);
+    expect(morningText(facts)).toContain("• Zed asks to run exec as Nox \\_Two\\_\n");
+  });
+
+  test("whose a one-to-one is: whoever opened it; a group is nobody's, whoever wrote there first", () => {
+    const sessions = { openerOfChat: () => "discord:214" };
+    const rooms = { get: () => null };
+    const kind = (isRoom: boolean) => whoseOneToOne({ sessions, rooms, roomMessages: { isRoom: () => isRoom } } as never, "discord:main", "9001");
+    expect([kind(false), kind(true)]).toEqual(["discord:214", undefined]);
+  });
+
+  test("a person hears about their own chats and apps, the jobs they turned on and their missions — nothing of the box's spend", async () => {
     const facts = (await sources())(MIRA, 0, false);
     expect(facts.failed.map((one) => one.job).sort()).toEqual(["Mira's report", "Turned on by Mira"]);
-    expect(facts.approvals).toEqual([{ agent: "nox", what: "exec" }]);
+    expect(facts.approvals).toEqual([{ agent: "nox", what: "exec" }, { agent: "nouva", what: "fetch" }]);
     expect(facts.needsYou).toEqual([{ goal: "Mira's question", what: "Which disk?" }, { goal: "Mira's deploy", what: "Deploy now?" }]);
     expect(facts.ended.map((one) => one.goal)).toEqual(["Mira's done work"]);
     expect(facts.spent).toBeUndefined();
@@ -197,7 +277,7 @@ describe("whose news it is", () => {
   test("an admin hears all of it, and what was spent", async () => {
     const facts = (await sources())(MIRA, 0, true);
     expect(facts.failed).toHaveLength(3);
-    expect(facts.approvals).toHaveLength(2);
+    expect(facts.approvals).toHaveLength(4);
     expect(facts.needsYou.map((one) => one.goal).sort()).toEqual(["Mira's deploy", "Mira's question", "Someone else's deploy"]);
     expect(facts.ended).toHaveLength(2);
     expect(facts.spent).toEqual({ usd: 2.5, tokens: 150, top: [{ agent: "nouva", model: "big-1", usd: 2.5, tokens: 150 }] });
@@ -217,9 +297,13 @@ describe("whose news it is", () => {
           { agentId: "nix", model: "local", usd: 0, tokens: 1_700_000 },
         ],
       },
+      whose: () => undefined,
+      nameOfApp: () => null,
+      nameOf: (agentId) => `${agentId} _Two_`,
     })(MIRA, 0, true);
     expect(facts.spent?.usd).toBeNull();
-    expect(facts.spent?.top.map((one) => one.agent)).toEqual(["nouva", "nestor", "nix"]);
+    expect(facts.spent?.top.map((one) => one.agent)).toEqual(["nouva _Two_", "nestor _Two_", "nix _Two_"]);
+    expect(morningText({ ...facts, ended: [{ goal: "Done.", status: "done" }] })).toContain("• nouva \\_Two\\_ on flash");
   });
 });
 

@@ -8,7 +8,7 @@
  * conversation (`web:mission`, the chat id its id), and the pipeline hands it back here to be shaped (`turn-shape.ts`).
  */
 
-import { createLogger, newId, type Attachment, type MessageEnvelope } from "@nouride/shared";
+import { clip, createLogger, newId, type Attachment, type MessageEnvelope } from "@nouride/shared";
 import { changeInputs, type KeptInput } from "./inputs.ts";
 import { changeLimits, type LimitsChanged, type LimitsRefused } from "./change-limits.ts";
 import type { MissionFile, MissionWaitKind } from "@nouride/wire";
@@ -23,17 +23,17 @@ import { changeRefusal } from "./check-change.ts";
 import { Checking, type Reviewing } from "./checking.ts";
 import { choiceAtStart, choiceRefusal, keepChoice } from "./choice.ts";
 import type { MissionJob, MissionsDeps } from "./deps.ts";
-import { afterTurn, answersWait, askEach, blockedBy, continueGives, heldByFirst, failuresAfter, limitReached, limitsNear, openInSameRepository, planSignature, stepsDone, type LimitsInForce, type MissionLimit, type Unsettled } from "./decide.ts";
+import { afterTurn, answersWait, askEach, blockedBy, continueGives, heldByFirst, failuresAfter, limitReached, limitsNear, openInSameRepository, planSignature, stepsDone, whyWith, type LimitsInForce, type MissionLimit, type Unsettled } from "./decide.ts";
 import { forStatus, type ForStatus } from "./for-status.ts";
 import { isMissionChat, MISSION_GATEWAY_ID } from "./gateway.ts";
-import { APPROVAL_ANSWERABLE_MS, MAX_RESUMES, STALL_AFTER_MS } from "./limits.ts";
+import { MISSED_CHARS, APPROVAL_ANSWERABLE_MS, MAX_RESUMES, STALL_AFTER_MS } from "./limits.ts";
 import { newMission, startRefusal, type StartRequest } from "./start.ts";
 import { acceptMission, acceptOutside, answerMission, continueMission, deleteMission, pauseMission, stopMission, type Acted, type Answering, type Deleted, type GoingOn, type Sayer } from "./person.ts";
 import { bringing, notePictures, type CameWith, type GivenToNote, type NotKept } from "./note-keeping.ts";
-import { markRead, readAtStart, tellMission, type TellAnswer } from "./tell.ts";
+import { markRead, markUnread, readAtStart, tellMission, type TellAnswer } from "./tell.ts";
 import { MissionStore } from "./missions.store.ts";
 import { missionOpen, type MissionOpen, type OpenedBy } from "./open-note.ts";
-import { pageOpens } from "./telling.ts";
+import { draftAnswered, pageOpens, type DraftAnswered } from "./telling.ts";
 import { announceDraft, behindNow, editDraft, type DraftEdited } from "./draft-edit.ts";
 import { briefPath, ownLimits, type DraftChange, type DraftEditor } from "./drafts.ts";
 import { tellEnded, tellGoesOn, tellQueued, tellWait } from "./results.ts";
@@ -50,7 +50,7 @@ import { worktreeBranch } from "./worktree.ts";
 const log = createLogger("missions");
 
 /** How a mission's later turns name the outside content an earlier one read — the record a memory write carries. */
-const OUTSIDE_EARLIER = "outside content this mission read earlier";
+export const OUTSIDE_EARLIER = "outside content this mission read earlier";
 
 /**
  * What the agent said in a turn about the mission itself — acted on when the turn ends. `ask`: it asked and stopped to
@@ -75,6 +75,8 @@ interface TurnState {
   retried: number;
   /** The approvals it waited on last, as its chat was told them, and whether its agent has spoken of them; null after another wait. */
   yes: { asked: string; spoken: boolean } | null;
+  /** What jobs reported while no turn could run (held up for its model, say): the next turns say it, until one ends well. */
+  missed: string[];
 }
 
 export class Missions implements TurnShaper {
@@ -116,7 +118,7 @@ export class Missions implements TurnShaper {
   private turnState(id: string): TurnState {
     let state = this.state.get(id);
     if (!state) {
-      state = { inFlight: false, queuedAt: null, plan: "", done: 0, idle: 0, failures: 0, retried: 0, yes: null };
+      state = { inFlight: false, queuedAt: null, plan: "", done: 0, idle: 0, failures: 0, retried: 0, yes: null, missed: [] };
       this.state.set(id, state);
     }
     return state;
@@ -222,7 +224,9 @@ export class Missions implements TurnShaper {
     // At least the four characters after `msn_` a person could tell apart — `msn_` alone names none.
     const prefix = wanted.startsWith("msn_") ? wanted : `msn_${wanted}`;
     if (prefix.length < "msn_".length + 4) return null;
-    const matches = this.deps.store.recent(500).filter((mission) => mission.id.startsWith(prefix));
+    // The open ones too, however old: one still waiting is typed by the id its notice gave long ago.
+    const known = new Map([...this.deps.store.open(), ...this.deps.store.recent(500)].map((mission) => [mission.id, mission]));
+    const matches = [...known.values()].filter((mission) => mission.id.startsWith(prefix));
     return matches.length === 1 ? matches[0]! : null;
   }
 
@@ -273,10 +277,11 @@ export class Missions implements TurnShaper {
     // The mission each was told to start after, before any slot (`heldByFirst`): it waits for that one by name, or,
     // that one failed or stopped, its start is its person's to decide and it is passed over here.
     const first = (mission: Mission) => heldByFirst(mission, (id) => open.find((one) => one.id === id) ?? this.deps.store.get(id));
+    const resting = (one: Mission) => !this.inFlight(one) && this.awaited(one).length === 0 && open.some((piece) => piece.parentId === one.id);
     // One started here is marked so in `open` itself: the next one is decided against it.
     for (const mission of open.filter((one) => one.status === "queued" && !first(one)?.ask)) {
       // An asleep agent's missions wait, marked so, and start when it wakes.
-      const blocked = first(mission)?.waits ?? (this.deps.agents.asleep(mission.agentId) ? `${this.deps.agents.nameOf?.(mission.agentId) ?? mission.agentId} is asleep` : blockedBy(mission, open, settings, undefined, this.deps.agents.nameOf));
+      const blocked = first(mission)?.waits ?? (this.deps.agents.asleep(mission.agentId) ? `${this.deps.agents.nameOf?.(mission.agentId) ?? mission.agentId} is asleep` : blockedBy(mission, open, settings, undefined, this.deps.agents.nameOf, resting));
       if (blocked) {
         if (!this.toldQueued.has(mission.id)) {
           this.toldQueued.set(mission.id, blocked);
@@ -352,6 +357,8 @@ export class Missions implements TurnShaper {
       this.deps.changed?.(mission);
     }
     if (mission.status !== "running" || this.deps.agents.asleep(agentId)) {
+      // A job's end is said once: dropped with its turn, the next one waited for a job that had already ended.
+      if (via === "job completion" && !isFinal(mission.status)) this.turnState(mission.id).missed.push(clip(envelope.text.trim(), MISSED_CHARS));
       log.info("a mission's turn not run: the mission is not running", { mission: mission.id, status: mission.status, wait: mission.waitKind, via: String(via) });
       return this.letGo(mission.id, mission);
     }
@@ -367,7 +374,7 @@ export class Missions implements TurnShaper {
     const parked = this.deps.parked(mission);
     // Its children report to its chat, so they are among that chat's missions.
     const handedOut = this.deps.store.forChat(mission.gatewayId, mission.chatId).filter((one) => one.parentId === mission.id);
-    const text = missionPage({ mission, why: envelope.text.trim() || "continue.", plan, parked, handedOut, now: this.now(), limits: this.counts.shown(mission), freeToDelete: this.deps.freeToDelete?.(mission.agentId) === true, onCli: this.deps.runsOnCli?.(mission.agentId) === true, again: again === true, personSaid: this.deps.personSaid?.(mission) ?? null, brief: this.deps.briefOf?.(mission) ?? null });
+    const text = missionPage({ mission, why: whyWith(envelope.text.trim() || "continue.", state.missed), plan, parked, handedOut, now: this.now(), limits: this.counts.shown(mission), freeToDelete: this.deps.freeToDelete?.(mission.agentId) === true, asksOthers: this.deps.agents.asksOthers?.(mission.agentId) === true, onCli: this.deps.runsOnCli?.(mission.agentId) === true, again: again === true, personSaid: this.deps.personSaid?.(mission) ?? null, brief: this.deps.briefOf?.(mission) ?? null });
     // What a person told it that no turn read is on this page, in full, and so is the answer this turn starts from. Their
     // pictures go with the turn as pictures, read before they are marked read.
     const pictures = notePictures(this.deps, mission);
@@ -419,6 +426,7 @@ export class Missions implements TurnShaper {
     }
     const state = this.turnState(id);
     state.inFlight = false;
+    if (!outcome.failed && !outcome.interrupted) state.missed = [];
     const now = this.now();
     this.counts.turnEnded(mission, outcome, now);
     mission.nudgedAt = null;
@@ -481,6 +489,7 @@ export class Missions implements TurnShaper {
       parked: this.deps.parked(mission).length,
       stood,
       finished,
+      outOfOutput: outcome.outOfOutput === true,
       jobRunning: this.awaits(mission),
     });
     if (next.kind === "wait") {
@@ -490,7 +499,9 @@ export class Missions implements TurnShaper {
     // Paused, said once: the tries after the first are quiet until it answers or a person is needed.
     if (next.kind === "retry") return this.wait(mission, "retry", next.reason, next.attempt === 1);
     this.deps.store.save(mission);
+    // Resting now, on a piece that may be queued for the slot this turn had.
     if (next.kind === "continue") this.queueTurn(mission, next.why);
+    else this.schedule();
   }
 
   /** Its result is in, and what judges it runs now: after its `done`, and once a check it waited on was replaced. */
@@ -552,8 +563,9 @@ export class Missions implements TurnShaper {
 
   // ── What a person says — `person.ts` ──────────────────────────────────────
 
-  stop(id: string, by: string): Acted {
-    return stopMission(this, this.deps, id, by);
+  /** `on`: the message whose button was pressed for it. */
+  stop(id: string, by: string, on?: string): Acted {
+    return stopMission(this, this.deps, id, by, on);
   }
 
   /** Paused until someone says to go on (`person.ts` `pauseMission`); `agent` where an agent's `mission` tool did it. */
@@ -603,10 +615,10 @@ export class Missions implements TurnShaper {
     return bringing(this, this.deps, id, given, say, opens);
   }
 
-  /** Told words its turn was handed — a steer it read (`ActiveTurns.takeSteers`): read in this turn. */
-  toldRead(id: string, tellIds: readonly string[]): void {
+  /** Told words its turn was handed — a steer it read (`ActiveTurns.takeSteers`): read in this turn; or not after all. */
+  toldRead(id: string, tellIds: readonly string[], read = true): void {
     const mission = this.deps.store.get(id);
-    if (!mission || !markRead(mission, tellIds)) return;
+    if (!mission || !(read ? markRead : markUnread)(mission, tellIds)) return;
     this.deps.store.save(mission);
     this.deps.changed?.(mission);
   }
@@ -639,6 +651,11 @@ export class Missions implements TurnShaper {
   /** Whether a mission's page opens from a chat (`telling.ts`): its notices there are cards, and a draft's says its summary. */
   opensFrom(chat: Pick<Mission, "gatewayId" | "chatId" | "startedBy">): boolean {
     return pageOpens(this.deps, { id: "", ...chat });
+  }
+
+  /** How its person starts or drops a draft from its chat (`telling.ts`): what its agent is told of the notice there. */
+  draftAnswered(mission: Pick<Mission, "id" | "agentId" | "gatewayId" | "chatId" | "startedBy">): DraftAnswered {
+    return draftAnswered(this.deps, mission);
   }
 
   /** A draft changed before it starts (`draft-edit.ts`): by its agent from its chat, or a person on the dashboard. */
@@ -764,7 +781,8 @@ export class Missions implements TurnShaper {
     this.counts.warnNear(mission, this.now(), unsettled);
   }
 
-  end(mission: Mission, status: "done" | "failed" | "stopped", why?: string, report?: string, accepted = false): void {
+  /** `accepted`: a person took it as it is. `on`: the message whose button they pressed to stop it. */
+  end(mission: Mission, status: "done" | "failed" | "stopped", why?: string, report?: string, { accepted = false, on }: { accepted?: boolean; on?: string | undefined } = {}): void {
     const now = this.now();
     // Its report went with the wait for an accept this end closes: one report reaches the chat once.
     const reportShown = mission.status === "waiting" && mission.waitKind === "accept";
@@ -789,12 +807,13 @@ export class Missions implements TurnShaper {
     this.timers.forget(mission.id);
     this.toldQueued.delete(mission.id);
     this.startBriefs.forget(mission.id);
+    this.checking.stop(mission.id);
     this.checking.forget(mission.id);
     this.asking.forget(mission.id);
     // A draft dropped — never started — takes its folder with it: its brief, and nothing else was ever written there.
     if (mission.startedAt === null) void this.deps.remove?.(mission).catch((err: unknown) => log.warn("a dropped draft's folder could not be removed", { mission: mission.id, error: String(err) }));
     log.info("mission ended", { mission: mission.id, status, turns: mission.turnsUsed, tokens: mission.tokensUsed, reason: why });
-    const { told, handed } = tellEnded(this.deps, mission, { why, accepted, reportShown });
+    const { told, handed } = tellEnded(this.deps, mission, { why, accepted, reportShown, on });
     this.endsTold.set(mission.id, told);
     void told.finally(() => this.endsTold.delete(mission.id)).catch(() => undefined);
     this.words.after(mission, handed);
@@ -858,9 +877,10 @@ export class Missions implements TurnShaper {
    * turns keep being cut off by restarts with no step finished in between fails — one that kills the daemon must not
    * loop. Only a turn lost with its process counts (`crashed`, by mission): every restart was, and a healthy mission on
    * one long step — a job running — failed at the third deploy. `cutIn`: the calls its last turn was cut off in, by a
-   * planned stop as by a crash.
+   * planned stop as by a crash. `handed`: whether it ever had a turn. One that had none was met before it was made
+   * ready, and is begun, not continued: continued, it worked in the folder it was given, a person's own checkout.
    */
-  afterRestart(crashed: ReadonlySet<string> = new Set(), cutIn: (mission: Mission) => readonly CutCall[] = () => []): void {
+  afterRestart(crashed: ReadonlySet<string> = new Set(), cutIn: (mission: Mission) => readonly CutCall[] = () => [], handed: (mission: Mission) => boolean = () => true): void {
     // Nothing of the last process's turns is in flight now.
     this.state.clear();
     for (const mission of this.deps.store.open()) {
@@ -869,6 +889,10 @@ export class Missions implements TurnShaper {
         continue;
       }
       if (mission.status !== "running") continue;
+      if (!handed(mission)) {
+        void beginMission(this, this.deps, this.startBriefs, mission, true);
+        continue;
+      }
       if (crashed.has(mission.id)) mission.resumes += 1;
       if (mission.resumes >= MAX_RESUMES) {
         this.end(mission, "failed", `it was cut off by ${MAX_RESUMES} restarts in a row with no step finished in between`);

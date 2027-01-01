@@ -15,6 +15,7 @@
  * matched over the final string.
  */
 
+import type { Attachment, OutboundMessage } from "@nouride/shared";
 import { flattenTable, safeHref, type Node } from "../../commons/markdown.ts";
 
 export function toWhatsAppText(nodes: Node[]): string {
@@ -71,7 +72,23 @@ function renderNode(node: Node): string {
  * one platform this file exists to serve.
  */
 function wrap(mark: string, inner: string): string {
-  // Every part of the pattern may be empty, so it matches any string; `?? []` is for the type alone.
-  const [, lead = "", body = "", tail = ""] = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner) ?? [];
-  return body ? `${lead}${mark}${body}${mark}${tail}` : inner;
+  const body = inner.trim();
+  if (!body) return inner;
+  const lead = inner.length - inner.trimStart().length;
+  return `${inner.slice(0, lead)}${mark}${body}${mark}${inner.slice(lead + body.length)}`;
+}
+
+/**
+ * A message with the words of its audio files moved into its text: WhatsApp draws none on an audio message, so sent as
+ * the file's caption they were lost. As text they go ahead of the file, and are not said again when the file is retried.
+ */
+export function audioWordsAsText(msg: OutboundMessage): OutboundMessage {
+  const wordless = (file: Attachment): boolean => Boolean(file.caption) && file.mimeType.startsWith("audio/");
+  const files = msg.attachments ?? [];
+  if (!files.some(wordless)) return msg;
+  return {
+    ...msg,
+    text: [msg.text, ...files.filter(wordless).map((file) => file.caption!)].filter((part) => part.trim()).join("\n\n"),
+    attachments: files.map(({ caption, ...file }) => (caption === undefined || wordless({ ...file, caption }) ? file : { ...file, caption })),
+  };
 }

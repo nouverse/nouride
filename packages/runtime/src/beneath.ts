@@ -10,6 +10,7 @@
 
 import { closeSync, constants, existsSync, fstatSync, openSync, read, readFileSync, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
 import { relative } from "node:path";
+import { ToolError } from "@nouride/shared";
 import { escapes } from "./path.ts";
 
 /** Why no file is read on a Linux whose `/proc` this process cannot read. */
@@ -56,8 +57,9 @@ function realRoot(root: string): string {
 /**
  * `path`, already resolved inside one of `roots`, opened to read and confirmed beneath one of them as it was opened:
  * `missing` where nothing is there, `moved` where a link stands where it was or what was opened is outside them all.
- * Any other failure (no right to read it, no `/proc` to say where it is) is thrown, as a read by path threw it. `open`:
- * where the kernel lists what this process has open (Linux).
+ * Any other failure (no right to read it, no `/proc` to say where it is) is thrown, one of rights in words for whoever
+ * asked: an agent that keeps a file to itself (`chmod 600`) was told that something went wrong here. `open`: where the
+ * kernel lists what this process has open (Linux).
  */
 export function openBeneath(roots: readonly string[], path: string, open = "/proc/self/fd"): Beneath | "missing" | "moved" {
   let fd: number;
@@ -68,6 +70,7 @@ export function openBeneath(roots: readonly string[], path: string, open = "/pro
     const code = (err as { code?: string }).code;
     if (code === "ENOENT" || code === "ENOTDIR") return "missing";
     if (code === "ELOOP") return "moved";
+    if (code === "EACCES" || code === "EPERM") throw new ToolError("files", String(err), closedWords(path), { cause: err });
     throw err;
   }
   const at = openedAt(fd, path, open);
@@ -141,6 +144,9 @@ export function streamBeneath(opened: Beneath, start = 0, end = opened.size): Re
     cancel: () => closeBeneath(opened),
   });
 }
+
+/** The words a tool says of a file only its owner may open. */
+const closedWords = (path: string): string => `\`${path}\` is closed to Nouride: only its owner may open it, or the folder it is in. Where a command of yours made it, \`chmod g+r\` (\`g+rx\` for a folder) opens it to the file tools.`;
 
 /** The words a tool says of a file that moved while it was read: the same everywhere. */
 export function movedWhileRead(shown: string): string {

@@ -18,6 +18,8 @@
 import {
   type ApprovalPreview,
   type ApprovalRequest,
+  type AskedForApp,
+  asksInWords,
   clip,
   COMMAND_READ_WHOLE,
   commandAsked,
@@ -27,6 +29,7 @@ import {
   type MessageButton,
   type MessageLink,
   previewHeadline,
+  saysItself,
   writtenOut,
 } from "@nouride/shared";
 import { escapeMarkdown } from "@nouride/gateways";
@@ -173,6 +176,11 @@ export class Notifier {
     }
   }
 
+  /** Whether what is asked on this connection carries its buttons (`Gateway.buttons`): where not, it is answered in words. */
+  drawsButtons({ gatewayId }: Pick<ChatTarget, "gatewayId">): boolean {
+    return this.options.gateways.get(gatewayId)?.buttons === true;
+  }
+
   /** Whether `text` is one message on this connection (`Gateway.maxMessageChars`): a rewrite of one cannot become two. */
   fitsOne(target: ChatTarget, text: string): boolean {
     const most = this.options.gateways.get(target.gatewayId)?.maxMessageChars;
@@ -269,7 +277,7 @@ export interface ApprovalNoticeLike {
     /**
      * Who is asking.
      *
-     * Named in the prompt, and it has to be. The request is posted under the asking agent's own bot
+     * Named in the prompt (`NameOf`), and it has to be. The request is posted under the asking agent's own bot
      * where it has one — but in a one-to-one chat a peer usually has no bot in the room, so its
      * question arrives wearing the face of the agent the person was talking to. Two questions in a
      * row from two different agents then look like one agent asking twice.
@@ -304,7 +312,9 @@ export interface ApprovalNoticeLike {
    * person may be talking to the agent about something else. Its short id and goal.
    */
   mission?: { id: string; title: string };
-  /** The kind of command *Approve similar* would allow for that mission — offered only with one (`missions/similar.ts`). */
+  /** The app it is asked for (`AskedForApp`): its question lands in the person's own chat, where nothing was asked of the agent. */
+  app?: AskedForApp;
+  /** What else *Approve similar* would cover for that mission, in words — offered only with some (`missions/similar-calls.ts`). */
   similar?: string;
   /**
    * Only an admin answers it (`approval-answerers.ts`) — said in the question (0.8.10): a person who could not answer it
@@ -318,59 +328,59 @@ export interface ApprovalNoticeLike {
   elsewhere?: boolean;
 }
 
+/** The name people know an agent by, for its id. */
+type NameOf = (agentId: string) => string;
+const byItsId: NameOf = (agentId) => agentId;
+
 /** How long a call's arguments can get, as JSON, before they stop being readable in a chat bubble. */
 const MAX_ARGUMENT_CHARS = 300;
 /** The previews a question in a chat shows instead of the arguments: a change to a file. */
 const FILE_PREVIEWS: ReadonlySet<ApprovalPreview["kind"]> = new Set(["edit", "new_file", "overwrite"]);
 
-/**
- * The questions that say all of it themselves: who asks, for what of whose, and what a yes allows ("Nestor asks for a
- * copy of Nouva's sign-in to x.com (@nouride_ai). With it …"), and a setting, with whose it is, its value now and the
- * new one. Asked in those words alone: the tool's name and its arguments beside them tell a person nothing more. A
- * command that names another agent's private folder, or changes a setting past the `nouride` tool, is asked under the
- * same class, and is answered by reading the command; so is a command of that tool's that is no setting by its key (a
- * connector added, somebody let in), which comes with the command to show.
- */
-function saysItself(request: Pick<ApprovalRequest, "tool" | "hardlineClass" | "preview">): boolean {
-  const { tool, hardlineClass } = request;
-  const byItsKey = tool === "nouride" && request.preview?.kind !== "command";
-  return (tool === "agent_copy" && hardlineClass === "agent-copy") || (byItsKey && (hardlineClass === "setting" || hardlineClass === "admin-setting"));
-}
-
-/** Such a question, and where it was asked when that is not here and now. */
-function itselfLines(notice: ApprovalNoticeLike): string[] {
-  const lines = [`⏸ ${escapeMarkdown(notice.reason)}`];
-  if (notice.mission) lines.push(`Asked from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)}).`);
-  if (notice.elsewhere) lines.push("It was asked in another chat, where only an admin can answer it; you are one.");
-  else if (notice.kept) lines.push("It was asked before the daemon restarted, and is still open.");
-  return lines;
-}
-
-/** Any other: which tool of whose waits, what it would run or change, and why it is asked. */
-function toolLines(notice: ApprovalNoticeLike): string[] {
-  const { request } = notice;
-  const from = notice.mission ? `, from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)})` : "";
-  const lines = [
-    notice.elsewhere
-      ? `⏸ **${request.agentId}** is waiting on an admin before running **${request.tool}**${from}. It was asked in another chat, where only an admin can answer it; you are one.`
-      : notice.kept
-        ? `⏸ **${request.agentId}** is still waiting on you before running **${request.tool}**${from}. It was asked before the daemon restarted, and is still open.`
-        : `⏸ **${request.agentId}** is waiting on you before running **${request.tool}**${from}.`,
-  ];
-
+/** What a call would run or change, as the lines under who asks. */
+function callLines(request: ApprovalNoticeLike["request"]): string[] {
   // A file's change by its summary — a write's size, an edit's or a persona's diff — and anything else by its
   // parameters: a command as a terminal shows it, with the folder it runs in, which its summary leaves out. A `write`
   // used to put the whole file in the bubble, which on a phone is a wall of text nobody reads before answering.
   const preview = request.preview && FILE_PREVIEWS.has(request.preview.kind) ? request.preview : null;
   if (preview) {
-    lines.push("", previewHeadline(preview));
-    if (preview.kind === "edit" && preview.hunk.length > 0) {
-      lines.push("```diff", ...preview.hunk.map((line) => `${line.sign} ${inBlock(line.text)}`), ...(preview.clipped ? ["… clipped"] : []), "```");
-    }
-  } else {
-    const asked = request.preview?.kind === "files" ? fileLines(request.preview) : describeParams(request);
-    if (asked) lines.push("", "```", inBlock(asked), "```");
+    const diff = preview.kind === "edit" && preview.hunk.length > 0 ? ["```diff", ...preview.hunk.map((line) => `${line.sign} ${inBlock(line.text)}`), ...(preview.clipped ? ["… clipped"] : []), "```"] : [];
+    // Its name is free text too: `__init__.py` was drawn as a bold "init.py", a file that is not there.
+    return ["", escapeMarkdown(previewHeadline(preview)), ...diff];
   }
+  const asked = request.preview?.kind === "files" ? fileLines(request.preview) : describeParams(request);
+  return asked ? ["", "```", inBlock(asked), "```"] : [];
+}
+
+/**
+ * A question in words of its own (`asksInWords`), and where it was asked when that is not here and now. A folder's has
+ * the call that needs it under it: with the call first, a yes read as one for that file, and the folder was given.
+ */
+function wordLines(notice: ApprovalNoticeLike): string[] {
+  const lines = [`⏸ ${escapeMarkdown(notice.reason)}`];
+  if (notice.mission) lines.push(`Asked from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)}).`);
+  if (notice.app) lines.push(`Asked ${notice.app.itself ? "by" : "for"} ${escapeMarkdown(notice.app.name)}, a connected app.`);
+  if (notice.elsewhere) lines.push("It was asked in another chat, where only an admin can answer it; you are one.");
+  else if (notice.kept) lines.push("It was asked before the daemon restarted, and is still open.");
+  return saysItself(notice.request) ? lines : [...lines, ...callLines(notice.request)];
+}
+
+/** Any other: which tool of whose waits, what it would run or change, and why it is asked. */
+function toolLines(notice: ApprovalNoticeLike, nameOf: NameOf): string[] {
+  const { request } = notice;
+  const agent = `**${escapeMarkdown(nameOf(request.agentId))}**`;
+  // An app's own call: the app waits, and the agent is whom it would run as.
+  const itself = notice.app?.itself ? escapeMarkdown(notice.app.name) : null;
+  const from = itself ? ` as ${agent}` : notice.mission ? `, from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)})` : notice.app ? `, for ${escapeMarkdown(notice.app.name)}, a connected app` : "";
+  const who = itself ? `**${itself}**, a connected app,` : agent;
+  const lines = [
+    notice.elsewhere
+      ? `⏸ ${who} is waiting on an admin before running **${request.tool}**${from}. It was asked in another chat, where only an admin can answer it; you are one.`
+      : notice.kept
+        ? `⏸ ${who} is still waiting on you before running **${request.tool}**${from}. It was asked before the daemon restarted, and is still open.`
+        : `⏸ ${who} is waiting on you before running **${request.tool}**${from}.`,
+    ...callLines(request),
+  ];
 
   // Free text from outside the daemon — a CLI writes its own title, which the reason carries — is escaped: an underscore
   // or a backtick in it was read as markup and turned the rest of the prompt into italics or code.
@@ -390,9 +400,10 @@ function toolLines(notice: ApprovalNoticeLike): string[] {
  * anyone can meaningfully approve, so an over-long one is marked as clipped and the id is there to
  * inspect it properly with `nouride approvals`.
  */
-export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: boolean } = {}): string {
+export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: boolean; nameOf?: NameOf | undefined } = {}): string {
   const { request } = notice;
-  const lines = saysItself(request) ? itselfLines(notice) : toolLines(notice);
+  const inWords = asksInWords(request);
+  const lines = inWords ? wordLines(notice) : toolLines(notice, shown.nameOf ?? byItsId);
   if (notice.adminOnly && !notice.elsewhere) lines.push("Only an admin can answer this one.");
 
   // The bare form first, because it is the one a person can actually type on a phone.
@@ -407,6 +418,7 @@ export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: bo
     lines.push("", shown.buttons ? "Tap a button below, or answer it on the dashboard's Approvals." : "Answer it on the dashboard's Approvals, or in the chat it was asked in.", `id: \`${request.id}\``);
     return lines.join("\n");
   }
+  const noAlways = inWords ? "A yes here is for good, not for this one time." : "This one always asks: it cannot be granted permanently.";
   lines.push(
     "",
     shown.buttons
@@ -414,16 +426,16 @@ export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: bo
         ? notice.forJob
           ? "Tap a button below (**Always for this job** lets this job's runs send there without asking), or answer with `/approve` · `/approve always` · `/deny`"
           : "Tap a button below (**Always** stops asking for this exact command), or answer with `/approve` · `/approve always` · `/deny`"
-        : "Tap a button below, or answer with `/approve` · `/deny`\nThis one always asks: it cannot be granted permanently."
+        : `Tap a button below, or answer with \`/approve\` · \`/deny\`\n${noAlways}`
       : notice.grantable
         ? notice.forJob
           ? `\`/approve\` · \`/approve always\` to let this job's runs send there without asking · \`/deny\``
           : `\`/approve\` · \`/approve always\` to stop asking for this exact command · \`/deny\``
-        : `\`/approve\` · \`/deny\`\nThis one always asks: it cannot be granted permanently.`,
+        : `\`/approve\` · \`/deny\`\n${noAlways}`,
     `\`/approve all\` answers everything waiting`,
   );
   if (shown.buttons && notice.mission && notice.similar) {
-    lines.push(`**Approve similar** allows \`${notice.similar}\` commands again for this mission only, until it ends.`);
+    lines.push(`**Approve similar** also covers ${notice.similar}, for this mission only, until it ends.`);
   }
   if (notice.hint) lines.push(notice.hint);
 
@@ -449,19 +461,22 @@ export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: bo
  * `who` is a name a person reads; nobody is named for a request that expired.
  */
 export function approvalSettledLine(
-  request: Pick<ApprovalRequest, "agentId" | "tool" | "params" | "preview" | "status" | "decision" | "grantable" | "resolvedBy" | "hardlineClass" | "reason">,
+  request: Pick<ApprovalRequest, "agentId" | "tool" | "params" | "preview" | "status" | "decision" | "grantable" | "resolvedBy" | "hardlineClass" | "reason" | "app">,
   who?: string,
   /** Its *always* allowed it for a job's runs (0.8.0), not for the agent. */
   forJob = false,
+  nameOf: NameOf = byItsId,
 ): string {
   const by = who ? ` by ${who}` : "";
-  if (saysItself(request) && request.reason) {
+  if (asksInWords(request) && request.reason) {
     const how = request.status === "approved" ? `✅ Approved${by}` : request.status === "denied" ? `🚫 Denied${by}` : request.resolvedBy === "timeout" ? "⌛ Nobody answered in time" : "⌛ No longer waiting";
     // What was asked, by its first sentence: the rest said what a yes would allow. A value in quotes is read past whole.
     return `${how}\n${escapeMarkdown(/^(?:"[^"]*"|[^"])*?[.!?](?=\s+\p{Lu}|$)/su.exec(request.reason)?.[0] ?? request.reason)}`;
   }
-  const agent = `**${request.agentId}**`;
-  const tool = `**${request.tool}**`;
+  const app = request.app?.itself ? escapeMarkdown(request.app.name) : null;
+  const named = escapeMarkdown(nameOf(request.agentId));
+  const agent = `**${app ?? named}**`;
+  const tool = `**${request.tool}**${app ? ` as **${named}**` : ""}`;
   const head =
     request.status === "approved"
       ? request.decision === "allow-always" && request.grantable

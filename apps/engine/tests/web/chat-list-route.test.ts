@@ -264,6 +264,7 @@ describe("GET /chat-list", () => {
       ["more files than a line holds", (turns, id) => (turns.setAttachments(id, Array.from({ length: 40 }, (_, n) => file(`page-${n}.png`, "out"))), turns.finish(id, { status: "done", reply: "" })), `${Array.from({ length: 40 }, (_, n) => `page-${n}.png`).join(", ").slice(0, 159).trimEnd()}…`],
       ["why there is no answer", (turns, id) => turns.finish(id, { status: "failed", reply: "", error: "The model refused the message." }), "The model refused the message."],
       ["code and nothing else", (turns, id) => turns.finish(id, { status: "done", reply: "```bash\nfor f in *; do\n  echo $f\ndone\n```" }), "for f in *; do echo $f done"],
+      ["a path's stars and a file's name, in code or not", (turns, id) => turns.finish(id, { status: "done", reply: "I took `src/**/*.test.ts` and dist/** out, **all** but `__init__.py`." }), "I took src/**/*.test.ts and dist/** out, all but __init__.py."],
       ["code on one line", (turns, id) => turns.finish(id, { status: "done", reply: "```ls -la```" }), "ls -la"],
     ];
     for (const [what, end, text] of CASES) {

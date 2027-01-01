@@ -140,3 +140,20 @@ describe("when the backend cannot do images", () => {
     expect(result.isError).toBe(false);
   });
 });
+
+test("an image search has a deadline, and stops with the turn", async () => {
+  const turn = new AbortController();
+  let given: AbortSignal | undefined;
+  // A backend that never answers: only the signal ends it.
+  const fetchImpl = (async (_url: string, init?: RequestInit) => {
+    given = init?.signal ?? undefined;
+    turn.abort(new Error("the turn was stopped"));
+    return new Promise<Response>(() => {});
+  }) as unknown as typeof fetch;
+  const result = await createWebSearchTool({ searchKind: "searxng", searchEndpoint: "https://search.example/search", fetchImpl })!.execute(
+    { query: "cats", kind: "image" },
+    { signal: turn.signal } as never,
+  );
+  expect(result).toMatchObject({ isError: true, content: expect.stringContaining("Image search failed") });
+  expect(given?.aborted).toBe(true);
+});

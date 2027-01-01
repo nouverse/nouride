@@ -15,7 +15,7 @@ import { ErrorNote, Field } from "@/commons/components/ui/ui";
 import { checksIn } from "@/commons/lib/mission-checks";
 import { missionName } from "@/commons/lib/mission-name";
 import { shortId } from "../lib/mission";
-import { MILLION, OwnLimits } from "./OwnLimits";
+import { limitsAreNumbers, MILLION, OwnLimits } from "./OwnLimits";
 import { GivenFiles } from "./GivenFiles";
 import { SkipReviewer } from "./SkipReviewer";
 
@@ -57,6 +57,11 @@ function valuesOf(mission: MissionView, brief: string | null, ownFolder: boolean
   };
 }
 
+/** The draft's newer values, put into the fields the person has not changed: one they changed keeps their words. */
+function followed(before: Values, typed: Values, now: Values): Values {
+  return Object.fromEntries((Object.keys(now) as (keyof Values)[]).map((key) => [key, typed[key] === before[key] ? now[key] : typed[key]])) as unknown as Values;
+}
+
 /** What changed, as the route takes it — nothing else, so a field left alone is not judged again. */
 function changeOf(before: Values, after: Values): MissionEdit {
   // With its last check taken away it has the reviewer again, whatever was ticked while it had some.
@@ -85,10 +90,17 @@ function changeOf(before: Values, after: Values): MissionEdit {
 export function DraftForm({ mission, brief, ownFolder, writable, onClose, inputs = [] }: { mission: MissionView; brief: string | null; ownFolder: boolean; writable: boolean; onClose: () => void; /** The files it was given, by name and size. */ inputs?: { name: string; size: number }[] }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const before = valuesOf(mission, brief, ownFolder);
-  const [values, setValues] = useState(before);
-  const set = (key: keyof Values) => (value: string | boolean) => setValues((now) => ({ ...now, [key]: value }));
+  // What the fields were filled from is kept beside what is typed. Compared with a newer copy of the draft instead (a
+  // file taken away rewrites its brief), a field nobody touched read as changed and the old words were sent back.
+  const saved = valuesOf(mission, brief, ownFolder);
+  const [{ before, values }, setForm] = useState({ before: saved, values: saved });
+  if (JSON.stringify(saved) !== JSON.stringify(before)) setForm({ before: saved, values: followed(before, values, saved) });
+  const set = (key: keyof Values) => (value: string | boolean) => setForm((form) => ({ ...form, values: { ...form.values, [key]: value } }));
   const change = changeOf(before, values);
+  // A limit that is no number, or emptied, is said here: sent with another change it was left out, and the draft kept
+  // the limit it had while the answer said "Saved".
+  const numbers = [values.hours, values.turns, values.tokens].every((typed) => typed.trim() !== "") && limitsAreNumbers(values);
+  const ready = numbers && Object.keys(change).length > 0;
   // What it may start after: the reader's other missions not ended, and the one it follows now, whatever became of it.
   const listed = useQuery({ queryKey: ["missions", "followable"], queryFn: () => api.missions(), retry: false });
   const followable = (listed.data?.missions ?? []).filter((one) => one.id !== mission.id && (one.seen === "working" || one.seen === "needs_you" || one.id === before.after));
@@ -114,35 +126,35 @@ export function DraftForm({ mission, brief, ownFolder, writable, onClose, inputs
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (Object.keys(change).length > 0) save.mutate();
+        if (ready) save.mutate();
       }}
     >
       <Field label="Name" hint="What the work is called, in a few words. Empty: named from its goal.">
-        <input className="input input-sm w-full rounded-xl" maxLength={TITLE_MAX} value={values.title} onChange={(e) => set("title")(e.target.value)} />
+        <input className="input input-sm w-full rounded-xl" maxLength={TITLE_MAX} value={values.title} readOnly={save.isPending} onChange={(e) => set("title")(e.target.value)} />
       </Field>
       <Field label="Goal" hint="What done looks like. Each turn starts from it.">
-        <textarea className="textarea textarea-sm w-full rounded-xl leading-relaxed" rows={2} value={values.goal} onChange={(e) => set("goal")(e.target.value)} />
+        <textarea className="textarea textarea-sm w-full rounded-xl leading-relaxed" rows={2} value={values.goal} readOnly={save.isPending} onChange={(e) => set("goal")(e.target.value)} />
       </Field>
       <Field label="Brief" hint="Kept in its folder: what the work is, why, what to read, what done means. Each turn starts from it.">
-        <textarea className="textarea textarea-sm w-full rounded-xl font-mono text-xs leading-relaxed" rows={8} value={values.brief} onChange={(e) => set("brief")(e.target.value)} />
+        <textarea className="textarea textarea-sm w-full rounded-xl font-mono text-xs leading-relaxed" rows={8} value={values.brief} readOnly={save.isPending} onChange={(e) => set("brief")(e.target.value)} />
       </Field>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Checks" hint="Commands that must pass in its folder, one per line.">
-          <textarea className="textarea textarea-sm w-full rounded-xl font-mono text-xs" rows={3} value={values.checks} onChange={(e) => set("checks")(e.target.value)} />
+          <textarea className="textarea textarea-sm w-full rounded-xl font-mono text-xs" rows={3} value={values.checks} readOnly={save.isPending} onChange={(e) => set("checks")(e.target.value)} />
         </Field>
         <div className="space-y-3">
           <Field label="Review criteria" hint="What a second agent checks the result against. Empty: the goal itself.">
-            <input className="input input-sm w-full rounded-xl" value={values.review} disabled={values.noReview && checksIn(values.checks).length > 0} onChange={(e) => set("review")(e.target.value)} />
+            <input className="input input-sm w-full rounded-xl" value={values.review} readOnly={save.isPending} disabled={values.noReview && checksIn(values.checks).length > 0} onChange={(e) => set("review")(e.target.value)} />
           </Field>
           <SkipReviewer checks={values.checks} skipped={values.noReview} onChange={set("noReview")} />
         </div>
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
         <Field label="Folder" hint="An absolute path it works in. Empty: a folder of its own.">
-          <input className="input input-sm w-full rounded-xl font-mono text-xs" value={values.workdir} onChange={(e) => set("workdir")(e.target.value)} />
+          <input className="input input-sm w-full rounded-xl font-mono text-xs" value={values.workdir} readOnly={save.isPending} onChange={(e) => set("workdir")(e.target.value)} />
         </Field>
         <Field label="Branch" hint="The branch it works on, when the folder keeps a history of its changes.">
-          <input className="input input-sm w-full rounded-xl font-mono text-xs" value={values.branch} disabled={!values.workdir.trim()} onChange={(e) => set("branch")(e.target.value)} />
+          <input className="input input-sm w-full rounded-xl font-mono text-xs" value={values.branch} readOnly={save.isPending} disabled={!values.workdir.trim()} onChange={(e) => set("branch")(e.target.value)} />
         </Field>
       </div>
       <Field label="Starts after" hint="Another mission it waits for: once you start this one, it begins when that one is done. None: it begins at once.">
@@ -168,19 +180,19 @@ export function DraftForm({ mission, brief, ownFolder, writable, onClose, inputs
       <GivenFiles hint="Given with its brief: kept in its folder and named in its brief, a picture shown to its first turn. Added and taken away at once." files={inputs} busy={files.isPending || !writable} onAdd={(picked) => files.mutate({ add: picked })} onRemove={(name) => files.mutate({ remove: name })} />
       <ErrorNote error={files.error} />
       {/* This mission's own, where it stops to ask whether to go on: the Limits card's three, for this one alone. */}
-      <OwnLimits values={values} onChange={(key, value) => set(key)(value)} note="Where this mission stops to ask you whether to go on. Only this one: the limits every mission starts with stay as they are." />
+      <OwnLimits values={values} readOnly={save.isPending} onChange={(key, value) => set(key)(value)} note="Where this mission stops to ask you whether to go on. Only this one: the limits every mission starts with stay as they are." />
 
       <ErrorNote error={save.error} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" className="btn btn-primary btn-sm rounded-xl shadow-xs transition-all active:scale-95" disabled={!writable || save.isPending || Object.keys(change).length === 0}>
+        <button type="submit" className="btn btn-primary btn-sm rounded-xl shadow-xs transition-all active:scale-95" disabled={!writable || save.isPending || !ready}>
           {save.isPending ? <span className="loading loading-spinner loading-xs" /> : null}
           Save the draft
         </button>
         <button type="button" className="btn btn-ghost btn-sm gap-1.5 rounded-xl" onClick={onClose}>
           <X size={13} aria-hidden="true" /> Cancel
         </button>
-        {Object.keys(change).length === 0 && <span className="text-[11px] text-base-content/65">Nothing changed yet.</span>}
+        {!ready && <span className="text-[11px] text-base-content/65">{numbers ? "Nothing changed yet." : "A limit is a number: 12, or 0.5 for half an hour."}</span>}
       </div>
     </form>
   );

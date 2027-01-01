@@ -62,7 +62,7 @@ export function WriteDialog({ collection, onClose }: { collection: KnowledgeColl
           </button>
         </div>
         <Field label="Title" hint={TITLE_HINT}>
-          <input className="input w-full rounded-xl text-sm" value={title} maxLength={100} placeholder="How to reset the router" onChange={(event) => setTitle(event.target.value)} />
+          <input className="input w-full rounded-xl text-sm" value={title} readOnly={save.isPending} maxLength={100} placeholder="How to reset the router" onChange={(event) => setTitle(event.target.value)} />
         </Field>
         <div className="flex items-center justify-between gap-2">
           <span className="text-base-content/65 text-xs">Markdown</span>
@@ -72,6 +72,7 @@ export function WriteDialog({ collection, onClose }: { collection: KnowledgeColl
           mode={mode}
           className="h-[45dvh] min-h-48 overflow-auto"
           value={text}
+          readOnly={save.isPending}
           label="The document"
           placeholder={"## Steps\n1. …"}
           onChange={setText}

@@ -410,7 +410,7 @@ describe("what is asked of the machine before a job with a script is made", () =
 describe("a script on the card a person turns it on from", () => {
   const card = (text: string, more: { secrets?: string[] } = {}): string => {
     const made = job([script("save", text, { about: "Adds the summary to the notes page", ...more })], { createdBy: "agent:nouva", proposal: { by: "nouva", gatewayId: "telegram:main", chatId: "12345", for: "u1", at: 1 } });
-    return proposalCard(made, "every minute", { buttons: true });
+    return proposalCard(made, "every minute", { buttons: true, nameOf: String });
   };
 
   test("says what it is said to do, what runs it, how long it is and what it is handed, then its text whole", () => {
@@ -429,7 +429,7 @@ describe("a script on the card a person turns it on from", () => {
       ],
       { createdBy: "agent:nouva", proposal: { by: "nouva", gatewayId: "telegram:main", chatId: "12345", for: "u1", at: 1 } },
     );
-    const shown = proposalCard(made, "every minute", { buttons: true });
+    const shown = proposalCard(made, "every minute", { buttons: true, nameOf: String });
     expect(shown).toContain("Does: in order, each handed what the one before said:\n1. Asks the shop whether it answers. It goes on only when this differs from the last run. If it fails, the run goes to step 2. With nothing to say, the run ends there.\n   a script run by `sh` on this machine, with no model: 1 line\n```\ncurl -sf https://shop.example.com/health\n```\n2. Keeps what it was handed. With nothing to say, the run ends there.\n   a script run by `sh` on this machine, with no model: 1 line\n```\ncat > last.txt\n```\n3. sends the text \"Done.\"");
     // Every fence's end is a line of its own.
     expect(shown.split("\n").filter((line) => line.includes("```") && line !== "```")).toEqual([]);

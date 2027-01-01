@@ -63,14 +63,14 @@ export async function memoryTags(client: Client, args: string[]): Promise<void> 
       return say(`${DIM}apply: nouride memory tags tidy --apply [--only merge,trim,cap,R5] (R5 only when named); the vault is backed up first, and undo puts it back${RESET}`);
     }
     if (chosen.length === 0) return say(`${YELLOW}!${RESET} nothing to apply`);
-    const done = await client.post<{ changes: number; episodes: number }>("/memory/tags/tidy", { ids: chosen.map((change) => change.id) });
+    const done = await client.post<{ changes: number; episodes: number }>("/memory/tags/tidy", { ids: chosen.map((change) => change.id) }, { wait: true });
     return say(`${GREEN}✓${RESET} tidied: ${done.changes} change(s) over ${done.episodes} conversation(s) ${DIM}(nouride memory tags undo puts it back)${RESET}`);
   }
 
   // The model's view of which tags mean one subject — what the rules cannot see. Shown, never applied:
   // each group comes with the hand merge that would apply it.
   if (action === "suggest") {
-    const { changes, dropped = [], readable = true } = await client.post<{ changes: Change[]; dropped?: { from: string[]; into: string; why: string }[]; readable?: boolean }>("/memory/tags/tidy/model", {});
+    const { changes, dropped = [], readable = true } = await client.post<{ changes: Change[]; dropped?: { from: string[]; into: string; why: string }[]; readable?: boolean }>("/memory/tags/tidy/model", {}, { wait: true });
     if (!readable) fail("The model's answer could not be read, so nothing was suggested.", "Try again, or set a stronger model for the pass: nouride memory set pass_model <provider>/<model>");
     if (changes.length === 0 && dropped.length === 0) return say(`${GREEN}✓${RESET} the model found no tags that mean one subject`);
     if (changes.length) say(`${BOLD}${changes.length} group(s) the model would merge${RESET} ${DIM}(checked, not applied)${RESET}`);
@@ -87,12 +87,12 @@ export async function memoryTags(client: Client, args: string[]): Promise<void> 
     const into = flagValue(args, "--into");
     const from = rest.filter((word, i) => !word.startsWith("--") && rest[i - 1] !== "--into");
     if (!into || from.length === 0) usageError("nouride memory tags merge <tag…> --into <tag>");
-    const done = await client.post<{ episodes: number }>("/memory/tags/merge", { from, into });
+    const done = await client.post<{ episodes: number }>("/memory/tags/merge", { from, into }, { wait: true });
     return say(`${GREEN}✓${RESET} merged ${from.join(", ")} into ${into} on ${done.episodes} conversation(s)`);
   }
 
   if (action === "undo") {
-    const done = await client.post<{ restored: number; skipped: string[] }>("/memory/tags/tidy/undo", {});
+    const done = await client.post<{ restored: number; skipped: string[] }>("/memory/tags/tidy/undo", {}, { wait: true });
     say(`${GREEN}✓${RESET} put back ${done.restored} conversation(s)`);
     if (done.skipped.length) say(`${DIM}left as they are, changed since: ${done.skipped.join(", ")}${RESET}`);
     return;

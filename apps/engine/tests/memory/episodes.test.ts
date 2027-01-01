@@ -95,6 +95,14 @@ describe("cutting a chat", () => {
     );
   });
 
+  test("what an app wrote for a person is under their name, and said to be through an app; the agent's answer is its own", () => {
+    const through = (one: MessageRow): MessageRow => ({ ...one, chat: "web:app:mcp-1", gateway: "web:app" });
+    const said = entriesOf([through(row("mcp-1", "dm", "telegram:814", "What did we decide?", at(5, 0))), through(row("mcp-1", "dm", "nouva", "To wait.", at(5, 1), { agent: true }))], people);
+    expect(said.map((entry) => [entry.name, entry.who])).toEqual([["Gading (through an app)", "gading"], ["nouva", "nouva"]]);
+    // Their own words in their own chat are only theirs.
+    expect(entriesOf([rows[0]!], people)[0]!.name).toBe("Gading");
+  });
+
   test("a group: people from the room log, once; agents from their replies", () => {
     const [episode] = cut("-1001", "keluarga");
     expect(episode).toMatchObject({ kind: "group", group: "keluarga", agents: ["nix"], people: ["gading", "sam"] });
@@ -150,13 +158,17 @@ describe("written, indexed, found", () => {
   });
 
   test("the SQL scope and the access rule give the same answer, for every audience", async () => {
-    const episodes = [cut("814")[0]!, cut("-1001", "keluarga")[0]!];
+    const dm = cut("814")[0]!;
+    // One from before its person was in People, filed under the account they wrote from.
+    const before = { ...dm, id: "2026-09-25-0459-nix", chat: "telegram:nix:555", people: ["telegram:555"] };
+    const episodes = [dm, cut("-1001", "keluarga")[0]!, before];
     for (const episode of episodes) plant(vault, episode);
     await syncIndex(vault, index);
     const audiences = [
       audienceOf({ chat: "telegram:nouva:814", chatType: "dm", person: "gading" }),
       audienceOf({ chat: "telegram:nix:777", chatType: "dm", person: "sam" }),
       audienceOf({ chat: "telegram:nix:999", chatType: "dm", person: "telegram:999" }),
+      audienceOf({ chat: "telegram:nouva:555", chatType: "dm", person: "budi", accounts: ["whatsapp:62999", "telegram:555"] }),
       audienceOf({ chat: "telegram:nouva:-1001", chatType: "group", person: "gading" }),
       audienceOf({ chat: "telegram:nouva:-2002", chatType: "group", person: "gading" }),
     ];

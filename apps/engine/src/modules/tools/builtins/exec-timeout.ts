@@ -9,7 +9,7 @@
  * group just before the kill (`activity`), and this turns the measurement into the sentence.
  */
 
-import type { SandboxResult } from "@nouride/shared";
+import type { SandboxResult, ToolContext } from "@nouride/shared";
 
 /** Programs and flags that stream until killed: more time never finishes them. */
 const STREAMS = new Set(["watch", "top", "htop", "btop", "less", "more", "vi", "vim", "nano"]);
@@ -32,9 +32,19 @@ export const SNAPSHOT_ADVICE = "Take a snapshot instead: `tail -n 100`, `journal
 /** The most a foreground command may wait in an ordinary turn. */
 export const FOREGROUND_MAX_MS = 240_000;
 
+/** Whether a call hands its command input, which only a command run in the foreground is given. */
+export const givesInput = (args: Record<string, unknown>): boolean => typeof args.stdin === "string" && args.stdin !== "";
+
+/** A job is handed no input: asked for one, a command ran with nothing on it and failed after somebody had said yes. */
+export const jobWithoutInput = (args: Record<string, unknown>): string | null =>
+  givesInput(args) && (args.background === true || args.service === true)
+    ? "a background job is given no input: leave out `background` and `service`, and the command runs in the foreground with its `stdin`"
+    : null;
+
 /**
  * How long a foreground command waits: what the call asked for, from a second up to `max`, or `fallback` when it asked
- * for nothing.
+ * for nothing, which a model that fills in every field says as 0: taken as the least wait, its command was killed
+ * after a second.
  *
  * `max` is 240 seconds, below a turn's clock rather than equal to it. They were the same, so a command asking for its
  * full budget was guaranteed to be killed by the turn's deadline first — two limits that had never been compared
@@ -44,7 +54,7 @@ export const FOREGROUND_MAX_MS = 240_000;
  * its toolset sets `ToolContext.commandMaxMs` higher, and its own clock bounds the rest.
  */
 export function foregroundWait(raw: unknown, fallback: number, max = FOREGROUND_MAX_MS): number {
-  if (typeof raw !== "number" || Number.isNaN(raw)) return fallback;
+  if (typeof raw !== "number" || !(raw > 0)) return fallback;
   return Math.min(Math.max(1000, Math.trunc(raw)), max);
 }
 
@@ -74,10 +84,12 @@ export function lentLeft(since: number | undefined, most: number, now: number = 
 }
 
 /**
- * `reportsTo`: in a turn another agent asked for (`ToolContext.askedBy`), the agent a job's end goes to — not this one,
- * which is never woken for it (0.8.8).
+ * `askedBy`: in a turn another agent asked for, the agent a job's end goes to — not this one, which is never woken for
+ * it (0.8.8). `app`: a call an app made by itself, which has no background to put it in and nobody to wake.
  */
-export function timeoutAdvice(timeoutMs: number, argv: string[], activity?: Activity, reportsTo?: string): string {
+export function timeoutAdvice(timeoutMs: number, argv: string[], activity?: Activity, { askedBy: reportsTo, app, input }: Pick<ToolContext, "askedBy" | "app"> & { input?: boolean } = {}): string {
+  if (app) return `[killed after ${timeoutMs}ms: its work is lost and the output above is only what it printed first. Give longer work to the agent itself (\`agent_ask\`): it can run a command in the background.]`;
+  if (input) return `[killed after ${timeoutMs}ms. It was given \`stdin\`, which a background job is not, so it ran in the foreground. Part of its work may be done: check that before you run it again.]`;
   const back = reportsTo
     ? `you get a job id at once, and its end is reported to ${reportsTo}, which asked you, not to you. Say so in your answer, with its id`
     : "you get a job id at once and are woken when it finishes";

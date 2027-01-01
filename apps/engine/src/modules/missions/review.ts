@@ -6,12 +6,12 @@
  * wrote is where the next pass goes on from.
  */
 
-import { clip } from "@nouride/shared";
+import { clip, startOf } from "@nouride/shared";
 import type { HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import type { Review } from "./checking.ts";
 import { noteWords } from "./note-files.ts";
-import type { Mission } from "./types.ts";
+import { AN_AGENTS_WORD, type Mission } from "./types.ts";
 
 /**
  * Told words the reviewer is shown, the latest, each whole (0.8.11): the person's later word, which the work followed. Cut
@@ -27,16 +27,29 @@ function agreedChanges(mission: Pick<Mission, "answers">): string[] {
   return agreed.length > 0 ? [`Checks the person agreed to replace, since no work could pass the old ones: ${agreed.join("; ")}`] : [];
 }
 
+/**
+ * What came back to the questions it asked, the latest: a person's answers, or those an agent gave of its own. Without a
+ * person's, work that did what they chose read as work with a part of the goal left out. A check agreed to is said apart.
+ */
+function answered(mission: Pick<Mission, "answers">, byAgent: boolean): string[] {
+  const given = mission.answers.filter((one) => one.answer !== undefined && !one.check && Boolean(one.byAgent) === byAgent);
+  return given.slice(-TOLD_REVIEWED).map((one) => noteWords(`It asked: "${one.question}" ${one.by ?? "The person"} answered: "${one.answer}"`, one.files));
+}
+
 export function reviewBrief(mission: Pick<Mission, "goal" | "review" | "report" | "files" | "workdir" | "checks" | "told" | "answers">, earlier?: string): HelperBrief {
   // A person's words while it worked (`tell`, 0.8.10): without them, work that followed a change of direction reads as
-  // work that strayed from the goal.
-  const told = mission.told.slice(-TOLD_REVIEWED).map((one) => noteWords(`${one.by}: "${one.text}"`, one.files));
+  // work that strayed from the goal. An answer that reached it as a note is with its question.
+  const told = mission.told.filter((one) => !one.byAgent && one.answers === undefined).slice(-TOLD_REVIEWED).map((one) => noteWords(`${one.by}: "${one.text}"`, one.files));
+  const answers = answered(mission, false);
+  const agents = answered(mission, true);
   return {
     goal: "Review whether this mission's work is really done, and say plainly if it is not.",
     context: [
       `The mission's goal: ${mission.goal}`,
       `What to verify: ${mission.review ?? "that the goal is met, completely"}`,
       ...(told.length > 0 ? [`What a person told it while it worked (their later word, which wins over the details of the goal): judge the work against the goal with these applied.\n${told.join("\n")}`] : []),
+      ...(answers.length > 0 ? [`What it asked a person, and what they answered (their word too: it wins over the details of the goal, so what they chose to leave out is not missing).\n${answers.join("\n")}`] : []),
+      ...(agents.length > 0 ? [`What an agent answered it. ${AN_AGENTS_WORD}\n${agents.join("\n")}`] : []),
       `The agent's report (the claim under review, not evidence): ${mission.report ?? "(none)"}`,
       // Every one, evidence too: a screenshot of the work is what a reviewer most needs to open.
       `Files it handed back: ${mission.files.length > 0 ? mission.files.map((file) => `${file.path}${file.send ? " (sent to the person)" : ""}`).join(", ") : "(none named)"}`,
@@ -66,7 +79,7 @@ export function reviewOf(handoff: Pick<SubAgentHandoff, "status" | "summary">, t
 }
 
 /** Its answer's first line, as a verdict is read from it: what dresses it — `**`, `#`, a full stop — off, in capitals. */
-const headOf = (summary: string): string => (summary.trim().split("\n")[0] ?? "").trim().replace(/^[*#\s`]+|[*`\s.:!]+$/g, "").toUpperCase();
+const headOf = (summary: string): string => (summary.trim().split("\n")[0] ?? "").trim().replace(/^[*#\s`]+|(?<![*`\s.:!])[*`\s.:!]+$/g, "").toUpperCase();
 
 /** Whether its first line is a verdict: PASS, or FAIL with or without what fails after it. */
 function judged(summary: string): boolean {
@@ -80,6 +93,9 @@ export function reviewNotes(summary: string): string {
   return clip(text, NOTES_CHARS) || "it wrote nothing before its time ran out";
 }
 
+/** As much of a finding as is kept: it is the next turn's work and a line on the mission's page. */
+const FINDINGS_CHARS = 1500;
+
 /** The reviewer's answer: PASS on its first line passes; anything else fails, its words the finding. */
 export function verdictOf(summary: string): { pass: boolean; findings: string } {
   const text = summary.trim();
@@ -87,5 +103,7 @@ export function verdictOf(summary: string): { pass: boolean; findings: string } 
   const head = headOf(text);
   if (head === "PASS") return { pass: true, findings: "" };
   const findings = (head === "FAIL" ? rest.join("\n") : text).trim();
-  return { pass: false, findings: findings.slice(0, 1500) || "it did not say what is missing" };
+  // Said, or a list cut at its fourth item read as the whole of what is wrong, and the fifth failed the next review.
+  const kept = findings.length > FINDINGS_CHARS ? `${startOf(findings, FINDINGS_CHARS)}…\n(Cut here: the reviewer wrote more than is shown.)` : findings;
+  return { pass: false, findings: kept || "it did not say what is missing" };
 }

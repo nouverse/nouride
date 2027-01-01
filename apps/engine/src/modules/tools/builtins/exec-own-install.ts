@@ -17,6 +17,8 @@
  */
 
 import { basename, dirname, fileExistsSync, join } from "@nouride/runtime";
+import type { ToolContext } from "@nouride/shared";
+import { holdsInOrder } from "@/commons/in-order.ts";
 import { isShellScript } from "./exec-background.ts";
 
 /** What `nouride update` and `install.sh` replace — the same names as the update's swap set. */
@@ -30,7 +32,10 @@ const EDITS_IN_PLACE = new Set(["sed", "perl"]);
 const DOWNLOADS = new Set(["curl", "wget"]);
 const UNPACKS = new Set(["tar", "bsdtar", "unzip"]);
 const INTERPRETERS = new Set(["python", "python3", "node", "perl", "ruby", "php", "bun", "deno"]);
-const WRITE_CALLS = /open\s*\([^)]*['"][wax]b?\+?['"]|write_(text|bytes)|writeFile|copyFile|copyfile|shutil\.(copy|move)|rename|replace\(|unlink|rmtree|rmSync|chmod/;
+const WRITE_CALLS = /write_(text|bytes)|writeFile|copyFile|copyfile|shutil\.(copy|move)|rename|replace\(|unlink|rmtree|rmSync|chmod/;
+/** Whether a script changes files: by a call that does, or by opening one for it, `open(…, "w")`. */
+const writesFiles = (code: string): boolean =>
+  WRITE_CALLS.test(code) || code.split(")").some((part) => holdsInOrder(part, /open\s*\(/, /['"][wax]b?\+?['"]/));
 /** Words that run the rest of the segment: the program is the word after them. */
 const WRAPPERS = new Set(["sudo", "nohup", "env", "exec", "command", "time", "nice"]);
 
@@ -38,6 +43,19 @@ interface Install {
   dir: string;
   paths: string[];
 }
+
+/**
+ * Why a command is not the way to this daemon's CLI (`reachesOwnCli`), said the same from the gate of `exec` and its run,
+ * because they are the same refusal. To a connected app too, which has a tool of its own for it.
+ */
+export const ownCliRefusal = ({ app }: Pick<ToolContext, "app">): string =>
+  app
+    ? "That is Nouride's own command line, which no command here reaches: `nouride_run` is the way to it, where this app may use it"
+    : "That is this daemon's own CLI, and `exec` is not the way to it: use the `nouride` tool, which" +
+      ' takes the arguments after the name, as in `{"args": ["status"]}`. It runs the binary belonging to' +
+      " this install, tells the daemon which agent and chat is asking, and has a `stdin` field for a" +
+      " credential, which `exec` arguments can never be because they are recorded permanently. If you" +
+      " do not have the `nouride` tool, you have no access to this daemon's CLI: say so rather than working around it.";
 
 export const OWN_INSTALL_REFUSAL =
   "That writes into this daemon's own install (%s). The binary, dashboard, shipped skills and bridge there are replaced by every update, and the binary is what the daemon runs at its next start, so they are never changed by hand. A newer version goes in with `nouride update` (the `nouride` tool, or the person runs it); a shipped skill you want different is copied into the skills pool or your own pack and edited there. Reading them is fine.";
@@ -68,12 +86,12 @@ function ownInstall(bin: string | undefined): Install | null {
 }
 
 function inPayload(raw: string, install: Install): boolean {
-  const path = raw.replace(/\/+$/, "");
+  const path = raw.replace(/(?<!\/)\/+$/, "");
   return install.paths.some((payload) => path === payload || path.startsWith(`${payload}/`));
 }
 
 function isInstallDir(raw: string, install: Install): boolean {
-  return raw.replace(/\/+$/, "") === install.dir;
+  return raw.replace(/(?<!\/)\/+$/, "") === install.dir;
 }
 
 /** A script split at its operators, each part into words with the quotes taken off. Rough on purpose: see above. */
@@ -106,7 +124,7 @@ function segmentWrite(words: string[], install: Install): string | null {
     const target = valueAfter(["-t", "--target-directory"]) ?? paths.at(-1) ?? "";
     if (inPayload(target, install)) return target;
     // Into the install directory itself: a payload name among the sources is the binary or a tree replaced.
-    const sources = paths.slice(0, -1).map((path) => basename(path.replace(/\/+$/, "")));
+    const sources = paths.slice(0, -1).map((path) => basename(path.replace(/(?<!\/)\/+$/, "")));
     if (isInstallDir(target, install) && (program === "rsync" || sources.some((name) => PAYLOAD.includes(name)))) return target;
     return null;
   }
@@ -125,7 +143,7 @@ function segmentWrite(words: string[], install: Install): string | null {
   if (INTERPRETERS.has(program)) {
     const code = args.join(" ");
     const named = install.paths.find((payload) => code.includes(payload));
-    return named && WRITE_CALLS.test(code) ? named : null;
+    return named && writesFiles(code) ? named : null;
   }
   return null;
 }

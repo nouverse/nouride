@@ -10,7 +10,7 @@ import { plural } from "@nouride/shared";
 import { describeStatus } from "@/modules/pipeline/agent-status.ts";
 import { editionLabel } from "@/commons/build.ts";
 import type { Hook } from "../types.ts";
-import { clearedSize, failed, formatDuration, formatTokens, memoryNote, sessionKey } from "../format.ts";
+import { agentNamed, clearedSize, failed, formatDuration, formatTokens, memoryNote, sessionKey } from "../format.ts";
 import { named } from "../cli-model.ts";
 import { cliStatusLines } from "../cli-status.ts";
 import { runningSaid } from "./running.ts";
@@ -143,6 +143,8 @@ export const sessionHooks: Hook[] = [
     {
       command: "/stop",
       description: "Stop what this agent is doing, and put it to sleep",
+      // Asleep, its helpers and the agents it asked are still at work, and this is what ends them.
+      worksWhilePaused: true,
       handler: async (ctx) => {
         const paused = ctx.deps.registry.pause(ctx.agent.config.id);
         // Interrupt the turn in flight too. Pausing only future messages left whatever was
@@ -160,9 +162,7 @@ export const sessionHooks: Hook[] = [
         return {
           handled: true,
           reply: !paused
-            ? stoppedHelpers
-              ? `Already asleep.${stoppedHelpers}`
-              : "Already asleep."
+            ? `Already asleep.${cancelled ? " Cancelled what I was still doing." : ""}${stoppedHelpers}`
             : cancelled
               ? `Asleep, and cancelled what I was doing.${stoppedHelpers} I stay asleep until /wake, through a restart too.`
               : stoppedHelpers
@@ -199,7 +199,7 @@ export const sessionHooks: Hook[] = [
           // What it is doing, not only whether its pack loaded — "running" read the same mid-answer and idle (0.7.18).
           `State: ${ctx.deps.agentStatus ? describeStatus(ctx.deps.agentStatus(ctx.agent.config.id)) : ctx.deps.registry.status(ctx.agent.config.id)}`,
           // Which work the counts above are, for this conversation's own: each by its line, the rest as a number.
-          ...(ctx.deps.runningHere ? runningSaid(ctx.deps.runningHere(ctx.agent.config.id, ctx.gatewayId, ctx.chatId), (id) => ctx.deps.registry.get(id)?.config.displayName || id, Date.now()) : []),
+          ...(ctx.deps.runningHere ? runningSaid(ctx.deps.runningHere(ctx.agent.config.id, ctx.gatewayId, ctx.chatId), agentNamed(ctx), Date.now()) : []),
           // The page a request with no file named means here (`pipeline/active-artifact.ts`), where it points at one.
           ...[ctx.deps.sessions.activeArtifact(session.id)].filter((path): path is string => Boolean(path)).map((path) => `Active artifact: ${path}`),
         ];

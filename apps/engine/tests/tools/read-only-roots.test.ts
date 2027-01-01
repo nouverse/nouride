@@ -286,6 +286,29 @@ describe("reading a file bigger than the read limit", () => {
     expect(result.content).toContain("continue with offset");
   });
 
+  test("read on from where each answer says, a file is read to its end, past a line longer than one read", async () => {
+    const wide = join(jobLogs, "job_wide.log");
+    const rows = Array.from({ length: 40_000 }, (_, row) => `row ${row + 1}`);
+    await writeTextFileAtomic(wide, ["started", "a".repeat(300 * 1024), ...rows, "done"].join("\n"));
+
+    const ends: string[] = [];
+    const seen = new Set<string>();
+    for (let offset = 1; offset > 0 && ends.length < 9; ) {
+      const { content } = await readTool.execute({ path: wide, offset, limit: 100_000 }, bigCtx());
+      const lines = content.split("\n");
+      ends.push(lines.at(-1)!);
+      for (const line of lines) seen.add(line);
+      offset = Number(/offset (\d+)\]$/.exec(content)?.[1] ?? 0);
+    }
+    expect(ends).toEqual([
+      "[cut at the 256KB read limit after 2 lines; continue with offset 2]",
+      "[cut at the 256KB read limit inside line 2, which alone is longer than that; `grep` shows the part of it around a match, and the lines after it start at offset 3]",
+      expect.stringMatching(/^\[cut at the 256KB read limit after \d{5} lines; continue with offset \d{5}\]$/),
+      "done",
+    ]);
+    expect(rows.filter((row) => !seen.has(row))).toEqual([]);
+  });
+
   test("a small file is unaffected in either mode", async () => {
     const small = join(jobLogs, "job_1.log");
 

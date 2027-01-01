@@ -9,11 +9,6 @@
 import type { RolloverSection } from "@nouride/shared";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
 
-/** The local hour at a moment, for the hour a `daily` rollover happens at. */
-function localHour(at: number, timeZone: string): number {
-  return Number(localTime(at, timeZone).time.slice(0, 2));
-}
-
 export interface RolloverDecision {
   stale: boolean;
   reason?: "daily" | "idle";
@@ -51,24 +46,27 @@ export function evaluateRollover(params: {
 }
 
 /**
- * The most recent `atHour` boundary at or before `now`, as a timestamp.
+ * The most recent daily boundary at or before `now`, as a timestamp: the first moment of a local day at or past
+ * `atHour`. So the day whose clock jumps over that hour still has one, and where the hour comes twice it is the first.
  *
  * Derived by walking back from `now` in hours rather than by constructing a local date: the offset
  * of a timezone is not a constant, and building "today at 04:00" from parts means reimplementing DST
  * — which is how a boundary ends up an hour off twice a year in the places that observe it.
  */
 function lastDailyBoundary(now: number, atHour: number, timeZone: string): number {
+  let first: { at: number; day: string } | null = null;
   // 48 hours of slack covers any offset shift; a boundary further back than that would mean the
   // clock moved, not that the hour was missed.
   for (let back = 0; back < 48; back += 1) {
     const candidate = now - back * 3_600_000;
-    if (localHour(candidate, timeZone) === atHour) {
-      // Truncate to the top of that local hour, so a conversation started at 04:30 is not treated as
-      // having begun before the 04:00 boundary it actually followed.
-      return candidate - remainderWithinHour(candidate, timeZone);
-    }
+    const { day, time } = localTime(candidate, timeZone);
+    const past = Number(time.slice(0, 2)) >= atHour;
+    if (first && (!past || day !== first.day)) break;
+    // Truncated to the top of that local hour, so a conversation started at 04:30 is not treated as
+    // having begun before the 04:00 boundary it actually followed.
+    if (past) first = { at: candidate - remainderWithinHour(candidate, timeZone), day };
   }
-  return now;
+  return first?.at ?? now;
 }
 
 /** Milliseconds elapsed since the top of the local hour containing `at`. */

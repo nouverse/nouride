@@ -9,6 +9,7 @@
 
 import {
   createLogger,
+  entryOf,
   isOpenAgent,
   type LoadedAgent,
   type GateAsk,
@@ -19,7 +20,7 @@ import {
   type ToolDefinition,
 } from "@nouride/shared";
 import { resolveWithin } from "@nouride/runtime";
-import { toolGrantKey } from "@nouride/policy";
+import { findBlocked, toolGrantKey } from "@nouride/policy";
 import { BUILTIN_TOOLS, DEFAULT_APPROVAL_REQUIRED } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import type { TransientSecrets } from "@nouride/secrets";
@@ -28,7 +29,6 @@ import { createSecretSaveTool } from "@/modules/tools/builtins/secret-save.ts";
 import {
   commandEnv,
   createExecTool,
-  findBlocked,
   normalizeCommand,
   resolveCwd,
   type ExecToolOptions,
@@ -36,9 +36,9 @@ import {
 import { createSessionTool } from "@/modules/tools/builtins/sessions.ts";
 import { createDelegateTool, type DelegateToolOptions } from "@/modules/tools/builtins/delegate.ts";
 import { createAgentSearchTool, type AgentSearchOptions } from "@/modules/tools/builtins/agent-search.ts";
-import { createAskAgentTool, type AskAgentToolOptions } from "@/modules/tools/builtins/ask-agent.ts";
+import { createAskAgentTool, holdsAskAgent, type AskAgentToolOptions } from "@/modules/tools/builtins/ask-agent.ts";
 import { waitingForm, wrapBoth } from "@/modules/tools/builtins/wait-then-move.ts";
-import { createReadTool, editTool, writeTool } from "@/modules/tools/builtins/files.ts";
+import { createReadTool, editTool, expandAgentHome, writeTool } from "@/modules/tools/builtins/files.ts";
 import { readImagesFrom } from "@/modules/tools/builtins/read-image.ts";
 import { globTool, grepTool } from "@/modules/tools/builtins/search.ts";
 import { createNotesTool } from "@/modules/tools/builtins/notes.ts";
@@ -48,7 +48,7 @@ import {
   createAgentCreateTool,
   type HarnessToolOptions,
 } from "@/modules/tools/builtins/harness.ts";
-import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
+import { createNourideCliTool, type NourideCliOptions } from "@/modules/tools/builtins/nouride-cli.ts";
 import { createPersonTool } from "@/modules/tools/builtins/people.ts";
 import type { PeopleWriteDeps } from "@/modules/config/settings/people.ts";
 import {
@@ -158,7 +158,7 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    * This install's own CLI: where to run it, and which binary. Absent means the tool is not offered
    * rather than offered and failing to find a daemon.
    */
-  nourideCli?: { installDir: string; command: string; changesSharedTools?: (agentId: string) => boolean; ownCli?: (agentId: string) => string | undefined };
+  nourideCli?: Omit<NourideCliOptions, "exec">;
   /**
    * Where `person` writes a name and a line of notes. Absent means it is not offered.
    *
@@ -211,7 +211,8 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
       ...(options.heldSecrets ? { heldSecrets: options.heldSecrets } : {}),
       known: (ctx) => ({ ...options.ownSecrets?.(), ...options.childEnv?.(ctx.agentId) }),
     }),
-    createMemoryWriteTool(options.memory, options.attachmentRead, options.memoryCeiling),
+    // A file it keeps is checked for credentials with what a sent file is checked with.
+    createMemoryWriteTool(options.memory, options.attachmentRead, options.memoryCeiling, options.sendFile),
     createWebFetchTool({
       ...options.web,
       urlPolicy: { allowPrivate: options.security.web.allowPrivateUrls },
@@ -428,7 +429,8 @@ function grantScopeFor(args: Record<string, unknown>, ctx: ToolContext): string 
   try {
     // Resolved against the workspace only. `resolveWithin` throws when the path escapes it, which is
     // precisely the signal that this call is out of scope for a workspace grant.
-    resolveWithin(ctx.workspaceDir, args.path);
+    // As the tool will read it: `~/` taken for a folder named `~` passed a path under HOME as one of the workspace's.
+    resolveWithin(ctx.workspaceDir, expandAgentHome(ctx, args.path));
     return ctx.workspaceDir;
   } catch {
     return null;
@@ -471,7 +473,7 @@ function warnIfGateNarrowed(agent: LoadedAgent): void {
 
 /** What `enabled` names, and what comes with it — where this daemon built it: a tool that comes along is never unknown. */
 function withImplied(enabled: readonly string[], registry: ReadonlyMap<string, Tool>): string[] {
-  return [...new Set(enabled.flatMap((name) => [name, ...(IMPLIED_TOOLS[name] ?? []).filter((implied) => registry.has(implied))]))];
+  return [...new Set(enabled.flatMap((name) => [name, ...(entryOf(IMPLIED_TOOLS, name) ?? []).filter((implied) => registry.has(implied))]))];
 }
 
 /**
@@ -549,7 +551,7 @@ export function resolveToolset(
   const backgroundHelpers = deps?.backgroundHelpers?.(agent.config.id) ?? 0;
   // An ask that runs long moves to the background (0.7.19) only where this turn may hold background work: elsewhere it
   // waits to the end, with no `background` in its schema (`waitingForm`).
-  if (peers.length > 0 && askAgent) resolved.set("ask_agent", backgroundHelpers > 0 ? askAgent : waitingForm(askAgent));
+  if (askAgent && holdsAskAgent(agent, peers)) resolved.set("ask_agent", backgroundHelpers > 0 ? askAgent : waitingForm(askAgent));
   else resolved.delete("ask_agent");
   // `agent_search` the same way: with nobody else to reach there is nobody to find.
   if (peers.length === 0) resolved.delete("agent_search");

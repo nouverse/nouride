@@ -1,4 +1,4 @@
-import { join, loadTomlIfExists, readTextFileIfExists } from "@nouride/runtime";
+import { fileExists, join, loadTomlIfExists, readTextFileIfExists } from "@nouride/runtime";
 import { holdLines, isOpenAgent, plural, type GlobalConfig } from "@nouride/shared";
 import { defaultConfigPath, noteOf, type ConfigNote } from "@/modules/config/global/index.ts";
 import { cliRows } from "@/modules/config/global/external-clis.ts";
@@ -126,6 +126,8 @@ async function packEnabled(dir: string): Promise<boolean> {
  * not. A disabled one is said, and fails nothing — nothing would run it.
  */
 async function configCheck(target: string | undefined): Promise<void> {
+  // The loader skips a candidate that is not there and takes the next, so a mistyped path passed on some other config.
+  if (target && !(await fileExists(target))) fail(`there is no config file at ${target}, so nothing was checked`);
   const release = holdLines();
   let loaded: Awaited<ReturnType<typeof loadForCheck>>;
   try {

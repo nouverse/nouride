@@ -30,7 +30,8 @@ const IMAGE_SIGNATURES: { mimeType: string; match: (bytes: Uint8Array) => boolea
   { mimeType: "image/gif", match: (b) => ascii(b, 0, "GIF87a") || ascii(b, 0, "GIF89a") },
   // RIFF container with a WEBP fourcc at offset 8 — the RIFF header alone is also WAV and AVI.
   { mimeType: "image/webp", match: (b) => ascii(b, 0, "RIFF") && ascii(b, 8, "WEBP") },
-  { mimeType: "image/bmp", match: (b) => starts(b, [0x42, 0x4d]) },
+  // Two letters are how a text may begin as well ("BMI,weight,height"): the size of its second header is a bitmap's own.
+  { mimeType: "image/bmp", match: (b) => ascii(b, 0, "BM") && b.byteLength >= 18 && [12, 16, 40, 52, 56, 64, 108, 124].includes(uint(b, 14, 4, true)) },
   // ISO-BMFF brands. A HEIC and an AVIF are the same box structure with a different brand, and both
   // arrive from phones often enough to be worth naming rather than reporting as unknown binary.
   { mimeType: "image/heic", match: (b) => ascii(b, 4, "ftyp") && brandIn(b, ["heic", "heix", "hevc", "mif1"]) },

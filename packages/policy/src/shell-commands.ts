@@ -22,6 +22,50 @@ const READS_A_SCRIPT = new Set([...SHELLS, "ssh"]);
 /** How deep a line may hold another line: `eval`, and a text handed in. */
 const MAX_DEPTH = 4;
 
+/** Those of them behind which another part of a line may begin: `{ if …`, `then for …`. */
+const BEFORE_A_PART = new Set(["if", "elif", "while", "until", "then", "else", "do", "!", "{", "time"]);
+
+const mark = (sign: string): string[] => Object.freeze([sign]) as string[];
+/** What stands between the commands of a line, among them where a reader asks for it (`marked`), and told from a command by being this very list. */
+export const MARKS = {
+  open: mark("("),
+  close: mark(")"),
+  pipe: mark("|"),
+  and: mark("&&"),
+  or: mark("||"),
+  aside: mark("&"),
+  end: mark(";"),
+  begins: mark("if"),
+  otherwise: mark("else"),
+  ends: mark("fi"),
+  group: mark("{"),
+  grouped: mark("}"),
+} as const;
+const ALL_MARKS = new Set<string[]>(Object.values(MARKS));
+/** The words that begin, divide and end what may be run, or run more than once, and what is run as one: `{ …; }`. */
+const PARTS_OF_ONE = new Map([
+  ...["if", "for", "while", "until", "case", "select"].map((word) => [word, MARKS.begins] as const),
+  ...["else", "elif"].map((word) => [word, MARKS.otherwise] as const),
+  ...["fi", "done", "esac"].map((word) => [word, MARKS.ends] as const),
+  ["{", MARKS.group] as const,
+  ["}", MARKS.grouped] as const,
+]);
+
+/** The signs a shell completes a word by or makes several of it, and how one stands in a word: as it is written, in quotes or behind a backslash, or to be read by the shell. */
+const SIGNS = "*?[{";
+const WRITTEN = 1;
+const READ = 2;
+/** The words of a command that have a sign as it is written, by the list they stand in. */
+const quotedWords = new WeakMap<readonly string[], Map<string, number>>();
+/**
+ * Whether a shell takes the signs in a word of such a command as they are written: `cd "ap*"` goes to no folder but the
+ * one of that very name. All of them, some, or none, which is most words.
+ */
+export function quotedIn(command: readonly string[], word: string): "all" | "some" | "none" {
+  const how = quotedWords.get(command)?.get(word);
+  return how === undefined ? "none" : how === WRITTEN ? "all" : "some";
+}
+
 /**
  * What a shell is started with, past what its options take (in `bash -euo pipefail -c "…"` the first word that is no
  * option is `pipefail`), and whether that is a line (`-c`), a file, or words for what it reads from its input (`-s`).
@@ -62,52 +106,79 @@ export function shellFile(argv: readonly string[]): string[] | null {
 
 /** A bracket or a substitution being read, and what it interrupted. */
 interface Interrupted {
-  by: "(" | "$(" | "`";
+  by: "(" | "$(" | "`" | "@(";
+  /** Where it starts: a pattern is the word it stands in, too. */
+  from: number;
   quoted: boolean;
   words: string[];
   word: string | null;
+  signs: number;
   toDrop: boolean;
   inPattern: boolean;
+  toAShell: boolean;
 }
 
-/** `text`: the line is a text handed in, of which only a substitution is run. */
-export function shellCommands(script: string, depth = 0, text = false): string[][] {
+/** `text`: the line is a text handed in, of which only a substitution is run. `marked`: with what stands between them (`MARKS`). */
+export function shellCommands(script: string, depth = 0, text = false, marked = false): string[][] {
   if (depth > MAX_DEPTH) return [];
   const found: string[][] = [];
+  const between = (sign: string[]) => void (marked && found.push(sign));
   const around: Interrupted[] = [];
   /** The texts `<<` announced on this line: each starts on the next one. */
   let handedIn: { end: string; asIs: boolean; toAShell: boolean }[] = [];
   let quoted = text;
   let words: string[] = [];
   let word: string | null = null;
+  // How the signs in that word stand there.
+  let signs = 0;
   // The next word is a redirect's file, not the command's.
   let toDrop = false;
   // After `;;`, a `)` ends a `case` pattern, not the bracket around it.
   let inPattern = false;
+  // A word of the command runs the text it is handed. Kept as each is read: a line may hold thousands of `<<`.
+  let toAShell = false;
 
   const add = (text: string) => (word = (word ?? "") + text);
+  // A home folder's sign is one only where the word begins.
+  const isSign = (one: string) => SIGNS.includes(one) || (one === "~" && !word);
   const endWord = () => {
     if (word === null) return;
     if (!toDrop) words.push(word);
+    if (!toDrop && signs & WRITTEN) quotedWords.set(words, (quotedWords.get(words) ?? new Map<string, number>()).set(word, signs));
+    signs = 0;
+    if (!toDrop && READS_A_SCRIPT.has(programName(word))) toAShell = true;
     [word, toDrop] = [null, false];
   };
   const endCommand = () => {
     endWord();
     if (words[0] === "esac") inPattern = false;
+    const named = words[0] === "function";
+    for (const one of named ? words.slice(2) : words) {
+      const part = PARTS_OF_ONE.get(one);
+      // What a function does is run once it is called, if it is: `x() { …; }`.
+      const body = part === MARKS.group && (named || (found.at(-1) === MARKS.close && found.at(-2) === MARKS.open));
+      if (part) between(body ? MARKS.begins : part);
+      if (!BEFORE_A_PART.has(one)) break;
+    }
     if (words.length > 0) found.push(words);
-    [words, toDrop] = [[], false];
+    [words, toDrop, toAShell] = [[], false, false];
   };
-  const open = (by: Interrupted["by"]) => {
+  const open = (by: Interrupted["by"], from: number) => {
     if (by === "(") endCommand();
-    around.push({ by, quoted, words, word, toDrop, inPattern });
-    [quoted, words, word, toDrop, inPattern] = [false, [], null, false, false];
+    between(MARKS.open);
+    around.push({ by, from, quoted, words, word, signs, toDrop, inPattern, toAShell });
+    [quoted, words, word, signs, toDrop, inPattern, toAShell] = [false, [], null, 0, false, false, false];
   };
-  const close = () => {
+  const close = (at: number) => {
     endCommand();
-    const { by, ...outer } = around.pop()!;
-    ({ quoted, words, word, toDrop, inPattern } = outer);
+    between(MARKS.close);
+    const { by, from, ...outer } = around.pop()!;
+    ({ quoted, words, word, signs, toDrop, inPattern, toAShell } = outer);
     // What a substitution printed is not known here; that there was one is.
-    if (by !== "(") add("$()");
+    if (by === "@(") {
+      add(patternSaid(script.slice(from, at + 1), around.at(-1)?.by === "@("));
+      signs |= READ;
+    } else if (by !== "(") add("$()");
   };
 
   for (let i = 0; i < script.length; i++) {
@@ -116,28 +187,33 @@ export function shellCommands(script: string, depth = 0, text = false): string[]
     if (ch === "\\") {
       i += 1;
       if (next === undefined || next === "\n") continue;
+      if (isSign(next)) signs |= WRITTEN;
       add(quoted && !'$`"\\'.includes(next) ? ch + next : next);
     } else if (ch === "`") {
-      if (around.at(-1)?.by === "`") close();
-      else open("`");
+      if (around.at(-1)?.by === "`") close(i);
+      else open("`", i);
     } else if (ch === "$" && next === "(") {
-      open("$(");
+      open("$(", i);
       i += 1;
     } else if (ch === '"' && !(text && around.length === 0)) {
       quoted = !quoted;
       add("");
     } else if (quoted) {
+      if (isSign(ch)) signs |= WRITTEN;
       add(ch);
     } else if (ch === "'" || (ch === "$" && next === "'")) {
       const read = singleQuoted(script, i);
+      if (/[*?[{]/.test(read.text) || (!word && read.text.startsWith("~"))) signs |= WRITTEN;
       add(read.text);
       i = read.end;
     } else if (ch === "(") {
-      open("(");
+      // Behind one of these it is a pattern in bash and zsh, `@(a|b)`, and in fish a command: read as both. `!(a)` runs one where a command may start.
+      const pattern = word !== null && "@?+*!".includes(script[i - 1]!) && !(word === "!" && words.every((one) => BEFORE_A_COMMAND.has(one)));
+      open(pattern ? "@(" : "(", i);
     } else if (ch === ")") {
       endWord();
-      const pattern = words[0] === "case" || (inPattern && words[0] !== "esac");
-      if (!pattern && around.length > 0 && around.at(-1)!.by !== "`") close();
+      const pattern = around.at(-1)?.by !== "@(" && (words[0] === "case" || (inPattern && words[0] !== "esac"));
+      if (!pattern && around.length > 0 && around.at(-1)!.by !== "`") close(i);
       else endCommand();
       inPattern = false;
     } else if (ch === ">" || ch === "<" || (ch === "&" && next === ">")) {
@@ -148,41 +224,60 @@ export function shellCommands(script: string, depth = 0, text = false): string[]
       i += operator.length - 1;
       if (operator.startsWith("<<") && operator !== "<<<") {
         const { word: closing, end, plain } = delimiter(script, i + 1);
-        handedIn.push({ end: closing, asIs: !plain, toAShell: words.some((one) => READS_A_SCRIPT.has(programName(one))) });
+        handedIn.push({ end: closing, asIs: !plain, toAShell });
         i = end;
       } else if (!operator.endsWith("&-")) toDrop = true;
     } else if (ch === "\n") {
       endCommand();
-      for (const { end, asIs, toAShell } of handedIn) {
+      for (const { end, asIs, toAShell: isScript } of handedIn) {
         const body = textUntil(script, i + 1, end, around.length > 0);
         // Given to a shell it is a script. And whatever it is given to, this shell runs its substitutions first.
-        if (toAShell) found.push(...shellCommands(body.text, depth + 1));
-        if (!asIs) found.push(...shellCommands(body.text, depth + 1, true));
+        if (isScript) {
+          between(MARKS.open);
+          found.push(...shellCommands(body.text, depth + 1, false, marked));
+          between(MARKS.close);
+        }
+        if (!asIs) found.push(...shellCommands(body.text, depth + 1, true, marked));
         i = body.end;
       }
       handedIn = [];
+      between(MARKS.end);
     } else if (ch === ";" || ch === "|" || ch === "&") {
       endCommand();
       if (ch === ";" && next === ";") inPattern = true;
+      const twice = next === ch;
+      between(ch === ";" ? (twice ? MARKS.otherwise : MARKS.end) : ch === "|" ? (twice ? MARKS.or : MARKS.pipe) : twice ? MARKS.and : MARKS.aside);
+      if (twice || (ch === "|" && next === "&")) i += 1;
     } else if (ch === " " || ch === "\t" || ch === "\r") {
       endWord();
-    } else if (ch === "#" && word === null) {
+    } else if (ch === "#" && word === null && around.at(-1)?.by !== "@(") {
       const end = script.indexOf("\n", i);
       i = end === -1 ? script.length : end - 1;
     } else {
+      if (isSign(ch)) signs |= READ;
       add(ch);
     }
   }
   endCommand();
   while (around.length > 0) {
-    ({ words, word, toDrop } = around.pop()!);
+    between(MARKS.close);
+    ({ words, word, signs, toDrop } = around.pop()!);
     endCommand();
   }
-  return found.flatMap((one) => fromItsProgram(one, depth));
+  return found.flatMap((one) => (ALL_MARKS.has(one) ? [one] : fromItsProgram(one, depth, marked)));
+}
+
+/** Longer than a pattern that anybody writes by hand. */
+const LONGEST_PATTERN = 1_000;
+
+/** What stands in the brackets of a pattern, with the quotes gone, as the word it is part of has it. One in another is left to that. */
+function patternSaid(text: string, within: boolean): string {
+  if (text.length > LONGEST_PATTERN) return "(*)";
+  return within ? text : text.replace(/\\([\s\S])|["']/g, "$1");
 }
 
 /** A command from its program on: what stands before it left out, and what `eval` is given read as a line of its own. */
-function fromItsProgram(words: readonly string[], depth: number): string[][] {
+function fromItsProgram(words: readonly string[], depth: number, marked: boolean): string[][] {
   let at = 0;
   while (at < words.length) {
     const word = words[at]!;
@@ -192,13 +287,15 @@ function fromItsProgram(words: readonly string[], depth: number): string[][] {
     else {
       at += 1;
       // `command -v rm` looks a program up and runs nothing.
-      if (word === "command" && /^-p?[vV]/.test(words[at] ?? "")) return [];
+      if (word === "command" && /^-p*[vV]/.test(words[at] ?? "")) return [];
       while (/^-[a-z]+$/.test(words[at] ?? "")) at += word === "exec" && words[at]!.endsWith("a") ? 2 : 1;
       if (words[at] === "--") at += 1;
     }
   }
   const command = words.slice(at);
-  if (command[0] === "eval") return shellCommands(command.slice(1).join(" "), depth + 1);
+  const quoted = quotedWords.get(words);
+  if (quoted) quotedWords.set(command, quoted);
+  if (command[0] === "eval") return shellCommands(command.slice(1).join(" "), depth + 1, false, marked);
   return command.length > 0 ? [command] : [];
 }
 

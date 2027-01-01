@@ -37,6 +37,8 @@ export interface ApprovalAsk {
   turnId?: string;
   /** The agent that asked this one for the work (`ask_agent`), in such a turn: `ApprovalRequest.askedBy`. */
   askedBy?: string;
+  /** The folder the call starts in, where its parameters name none: `ApprovalRequest.folder`. */
+  folder?: string;
   tool: string;
   params: Record<string, unknown>;
   /**
@@ -77,6 +79,8 @@ export interface ApprovalAsk {
   hint?: string;
   /** Precomputed grant, persisted only on `allow-always` when `grantable`. */
   grant?: ExecGrantPayload;
+  /** What the files the call runs were as it was asked about (`Tool.runs`): the same call with others is another question. */
+  runs?: string;
   /** What the human is being asked to approve, summarised at request time. */
   preview?: ApprovalPreview;
   /** Precomputed directory-scoped grant, for a tool that is not `exec`. */

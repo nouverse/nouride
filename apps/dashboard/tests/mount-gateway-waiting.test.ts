@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { answer, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 import { waitingSaid } from "@/modules/agents/components/gateway-waiting";
 import { markRestartPending, restartPending } from "@/commons/lib/restart";
@@ -54,6 +54,20 @@ describe("an agent's connections", () => {
       // The strip is there, and is not what was read.
       expect([...host.querySelectorAll('[role="status"]')].some((one) => one.textContent?.includes("takes effect after a restart"))).toBe(true);
     });
+  });
+
+  test("the strip goes once the daemon that answers began after the save, whoever restarted it", async () => {
+    const strip = (host: HTMLElement) => [...host.querySelectorAll('[role="status"]')].some((one) => one.textContent?.includes("takes effect after a restart"));
+    const up = (seconds: number) => ({ "/gateways": { status: 200, body: connections({ status: "connected" }) }, "/health": { status: 200, body: { ...(WIRE["/health"] as object), uptime: seconds } } });
+    for (const [seconds, shown] of [[86_400, true], [60, false]] as const) {
+      markRestartPending("Web search: Free sources", Date.now() - 600_000);
+      answer(up(seconds));
+      await renderPage("/agents/nouva/gateways", async (host, app) => {
+        await eventually(() => card(host)?.textContent?.includes("telegram:nouva") === true && app.queryClient.getQueryData(["health"]) !== undefined, 3_000, "the card and the daemon's health");
+        await eventually(() => strip(host) === shown, 3_000, shown ? "the strip" : "no strip");
+      });
+      expect(restartPending()).toEqual(shown ? ["Web search: Free sources"] : []);
+    }
   });
 
   test("one that is connected says nothing of a wait", async () => {

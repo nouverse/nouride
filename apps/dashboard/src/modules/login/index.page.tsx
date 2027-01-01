@@ -19,8 +19,9 @@ import { HomeAppLeave } from "@/commons/components/layout/HomeAppLeave";
  * The daemon redirects rather than rendering, so these arrive as `?error=` on a full page load. Each
  * one is a different person's problem, which is why they are not one message: `no_account` is the
  * operator's, `misconfigured` is the operator's too but for a different reason, `pro_off` is the admin's to
- * change, and the other two are worth a second attempt. An unrecognised value falls through to a generic line rather than nothing —
- * a blank login form after a failed round trip looks like the click did not register.
+ * change, `email_unverified` is the visitor's own to put right at the provider, and the other two are worth a second
+ * attempt. An unrecognised value falls through to a generic line rather than nothing — a blank login form after a failed
+ * round trip looks like the click did not register.
  */
 function externalError(code: string | null, label: string): string | null {
   switch (code) {
@@ -30,6 +31,8 @@ function externalError(code: string | null, label: string): string | null {
       return `Signing in with ${label} is not fully set up yet. Whoever set it up needs to finish it.`;
     case "oauth_failed":
       return `${label} sign-in did not complete. Try again.`;
+    case "email_unverified":
+      return `The email address of that ${label} account is not verified, so it cannot be used to sign in here. Verify it with ${label}, then try again.`;
     case "no_account":
       return `That ${label} account has no access here. Accounts are made by whoever runs this server; ask them to add yours.`;
     case "pro_off":

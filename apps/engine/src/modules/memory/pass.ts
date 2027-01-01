@@ -5,7 +5,8 @@
  *    for a summary, tags, importance, mentions and fact operations — in English, asked once more when
  *    not (`english.ts`). Its tags go through the one gate every tag does (`tags.ts:fileTags`).
  * 2. Facts are kept by §5.4, per person (`factsModeFor`): with `facts = "auto"` every addition,
- *    rewrite and removal is applied now; `"ask"` proposes each; `"off"` keeps none about them.
+ *    rewrite and removal is applied now; `"ask"` proposes each; `"off"` keeps none about them. What a
+ *    connected app wrote is not their word (`writtenByApp`), so under `"auto"` it is proposed too.
  *    `shared.md` always waits for a person, because it is read in every chat and a private detail
  *    promoted into it would leak into all of them — and is proposed only with `propose_shared`.
  * 3. Every fact written is stamped with this episode and its audience, so it is readable exactly where
@@ -17,46 +18,33 @@
  * this file is handed an `ask`.
  */
 
-import { readTextFileIfExists } from "@nouride/runtime";
 import type { MemorySection, Person, SystemBlock } from "@nouride/shared";
 import { redact } from "@nouride/secrets";
-import { audienceOf, canSeeFact, readersOf, scopeOf, type Audience } from "./access.ts";
+import { audienceOf, canSeeFact, readersOf, scopeOf, writtenByApp, type Audience } from "./access.ts";
+import { applyPlan, planFacts, profileFacts, type Applied, type PassContext } from "./pass-facts.ts";
 import type { Episode } from "./episode.ts";
 import { ensureStubs } from "./graph.ts";
 import { fileTags, type FiledTags } from "./tags.ts";
 import type { TagBook } from "./tag-book.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
-import { ADDS_PER_PERSON, buildPassPrompt, inEnglishPrompt, nonEnglishParts, parsePassAnswer, SHARED_MIN_IMPORTANCE, SHARED_PER_EPISODE, withoutNonEnglish, type PassAnswer, type PassPrompt, type PromptFact, type PromptPerson } from "./pass-prompt.ts";
+import { buildPassPrompt, inEnglishPrompt, nonEnglishParts, parsePassAnswer, withoutNonEnglish, type PassAnswer, type PassPrompt, type PromptFact, type PromptPerson } from "./pass-prompt.ts";
 import { factsModeFor, nameOf } from "./people.ts";
-import { factsOf, readProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
-import { listProposals, propose, type Proposal } from "./proposals.ts";
+import type { Fact, Provenance } from "./profile.ts";
+import { listProposals, type Proposal } from "./proposals.ts";
 import { fuse, rankByMeaning, type Semantic } from "./semantic.ts";
-import { SAME_FACT, wordOverlap } from "./terms.ts";
-import { SHARED, subjectFile, type Vault } from "./vault.ts";
+import { SHARED, type Vault } from "./vault.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import { mergeAnswers, passParts } from "./pass-split.ts";
 import { conversationMessages } from "./reading.ts";
-import { changeEpisode, editProfile } from "./write.ts";
+import { sessionIn } from "./saved.ts";
+import { changeEpisode } from "./write.ts";
 
 /** Related episodes kept per episode, and how far back they are looked for. */
 const RELATED = 3;
 const RELATED_WINDOW_MS = 90 * 86_400_000;
 /** Candidates by shared people and tags, before meaning reorders them. */
 const RELATED_CANDIDATES = 10;
-/** Word overlap past which an addition says nothing a kept fact does not. */
-const KNOWN = 0.9;
-/*
- * Limits imported from `pass-prompt.ts`, so the prompt states the numbers enforced here.
- *
- * `SHARED_MIN_IMPORTANCE`, `SHARED_PER_EPISODE`: shared knowledge only from a conversation that
- * mattered, and a couple at most from any one.
- *
- * `ADDS_PER_PERSON`: new facts one conversation may add about one person. A long working session
- * otherwise turns into a work log in the profile — watched on the live box: twelve "implemented…",
- * "architected…" lines from one pass, into a profile its owner had just cut to seven facts by hand.
- * Updates and removals are not counted: keeping a fact current is the point.
- */
 
 export interface PassDeps {
   vault: Vault;
@@ -103,10 +91,6 @@ function episodeAudience(episode: Episode): Audience {
   return audienceOf({ chat: episode.chat, chatType: episode.kind === "group" ? "group" : "dm", person: episode.people[0] ?? "", present: episode.people });
 }
 
-async function profileFacts(vault: Vault, subject: string): Promise<Fact[]> {
-  return factsOf(readProfile((await readTextFileIfExists(subjectFile(vault, subject))) ?? "").body);
-}
-
 /**
  * A subject's facts with the changes already waiting on them, as far as this audience may see.
  *
@@ -134,18 +118,21 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
 
   // What the model may see: the participants' facts that this conversation's audience may read, with
   // the numbers their files give them, so an operation names the right line.
-  const pending = await listProposals(deps.vault);
+  const app = writtenByApp(episode.chat);
+  const proposals = await listProposals(deps.vault);
+  // What an app wrote and nobody said yes to is not shown where the answer is applied at once: it could come back in it.
+  const pendingOf = (subject: string) => (app || factsModeFor(deps.config, subject) !== "auto" ? proposals : proposals.filter((proposal) => proposal.why !== "app"));
   const people: PromptPerson[] = [];
-  const visible = new Map<string, Fact[]>();
+  const visible = new Map<string, PromptFact[]>();
   const revisable = new Map<string, Map<number, Proposal>>();
   for (const key of episode.people.filter((who) => keys.has(who))) {
     const facts = (await profileFacts(deps.vault, key)).filter((fact) => canSeeFact(fact, key, audience));
-    visible.set(key, facts);
-    const view = withWaiting(key, facts, pending, audience);
+    const view = withWaiting(key, facts, pendingOf(key), audience);
+    visible.set(key, view.shown);
     revisable.set(key, view.revisable);
     people.push({ key, name: nameOf(deps.config.people, key), facts: view.shown, waiting: view.waiting });
   }
-  const shared = withWaiting(SHARED, await profileFacts(deps.vault, SHARED), pending, audience);
+  const shared = withWaiting(SHARED, await profileFacts(deps.vault, SHARED), proposals, audience);
   revisable.set(SHARED, shared.revisable);
   visible.set(SHARED, shared.shown);
 
@@ -153,9 +140,11 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
   // Its words from the archive, whole, read by the model in as many calls as they take (`pass-split.ts`).
   const parts = passParts(conversationMessages(deps.messages.ofEpisode(episode.id), episode.transcript, deps.config.people, deps.timeZone));
   const answers: PassAnswer[] = [];
+  const session = sessionIn(episode.chat);
   for (const [n, part] of parts.entries()) {
     const prompt = buildPassPrompt({
       agents: episode.agents,
+      ...(session ? { app: session } : {}),
       day: episode.day,
       // `started` is local ISO time: `2026-09-25T04:59:44+07:00`.
       time: episode.started.slice(11, 16),
@@ -177,6 +166,9 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
   const parsed = mergeAnswers(answers);
   const tags = fileTags(candidates(parsed, deps.tags), deps.tags.context(vocabulary.tagged));
   const related = await relatedTo(deps, episode, tags.tags, parsed.summary);
+  const provenance: Provenance = { source: episode.id, readers: readersOf(episode) };
+  const context: PassContext = { audience, visible, revisable, provenance };
+  const plan = await planFacts(deps, episode, parsed, context);
 
   /**
    * Its facts and its summary under the episode's lock, the episode read again first. The model call above
@@ -185,12 +177,11 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
    * profiles, and a fact outlived the conversation that justified who may read it. A delete takes the same
    * lock, so now it comes first and is seen here, or comes after and sweeps these facts with the rest.
    */
-  const provenance: Provenance = { source: episode.id, readers: readersOf(episode) };
   const answered = parsed;
   const done: { facts: Applied | null } = { facts: null };
   const summarized = await changeEpisode(deps, episode.id, async (current) => {
     if (current.status !== "raw") return null;
-    done.facts = await applyAnswer(deps, current, answered, { visible, revisable, provenance });
+    done.facts = await applyPlan(deps, current, plan, context);
     return { ...current, status: "summarized", summary: answered.summary, tags: tags.tags, importance: answered.importance, mentions: answered.mentions.filter((key) => !current.people.includes(key)), related: [...new Set([...current.related, ...related])] };
   });
   if (!summarized || !done.facts) return { status: "gone" };
@@ -206,21 +197,17 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
  */
 async function askFor(deps: Pick<PassDeps, "ask" | "index">, agent: string, prompt: PassPrompt, keys: ReadonlySet<string>): Promise<PassAnswer | Extract<FileOutcome, { status: "failed" }>> {
   const read = (text: string | null) => (text === null ? null : parsePassAnswer(text, { known: [...keys], aliases: deps.index.aliases() }));
+  const unasked = { status: "failed", reason: "the model could not be asked", unreachable: true } as const;
   const answer = await deps.ask(agent, prompt);
   const parsed = read(answer);
-  if (!parsed) return answer === null ? { status: "failed", reason: "the model could not be asked", unreachable: true } : { status: "failed", reason: "the answer had no usable summary", unreachable: false };
+  if (!parsed) return answer === null ? unasked : { status: "failed", reason: "the answer had no usable summary", unreachable: false };
   const foreign = nonEnglishParts(parsed);
   if (!foreign.length) return parsed;
-  const again = read(await deps.ask(agent, inEnglishPrompt(prompt, answer!, foreign)));
+  const second = await deps.ask(agent, inEnglishPrompt(prompt, answer!, foreign));
+  if (second === null) return unasked;
+  const again = read(second);
   if (!again || nonEnglishParts(again).includes("summary")) return { status: "failed", reason: "the summary was not in English, asked twice", unreachable: false };
   return withoutNonEnglish(again);
-}
-
-/** What one conversation's facts came to: kept, proposed, and passed over. */
-interface Applied {
-  applied: number;
-  proposed: number;
-  dropped: number;
 }
 
 /** What the model proposed, ordered for the gate: tags in use first, then the one it called new, then the rest. */
@@ -242,92 +229,6 @@ function tagOutcome(filed: FiledTags, answer: PassAnswer, book: TagBook): TagOut
     dropped: filed.dropped.length,
     ...(closest && filed.created.length ? { closest } : {}),
   };
-}
-
-/**
- * An addition that restates a fact already kept, in other words: the same fact told again. Nearly
- * the same words is nothing new; mostly the same is the newer telling of it, so it replaces that
- * fact rather than sitting beside it as a second version. Only facts the model was shown are
- * compared — a fact this conversation may not read is not its to replace.
- */
-function restated(operation: FactOperation, known: readonly Fact[]): FactOperation | null {
-  if (operation.op !== "add") return operation;
-  let closest: { fact: Fact; overlap: number } | null = null;
-  for (const fact of known) {
-    const overlap = wordOverlap(fact.text, operation.text);
-    if (overlap >= SAME_FACT && (!closest || overlap > closest.overlap)) closest = { fact, overlap };
-  }
-  if (!closest) return operation;
-  return closest.overlap >= KNOWN ? null : { op: "update", n: closest.fact.n, text: operation.text };
-}
-
-async function applyAnswer(
-  deps: PassDeps,
-  episode: Episode,
-  parsed: PassAnswer,
-  context: { visible: Map<string, Fact[]>; revisable: Map<string, Map<number, Proposal>>; provenance: Provenance },
-): Promise<Applied> {
-  const out: Applied = { applied: 0, proposed: 0, dropped: 0 };
-  const now = deps.now();
-  const toApply = new Map<string, FactOperation[]>();
-
-  const added = new Map<string, number>();
-  for (const { subject, operation: said } of parsed.facts) {
-    const mode = factsModeFor(deps.config, subject);
-    if (mode === "off") {
-      out.dropped += 1;
-      continue;
-    }
-    if (said.op === "add") {
-      const count = (added.get(subject) ?? 0) + 1;
-      added.set(subject, count);
-      if (count > ADDS_PER_PERSON) {
-        out.dropped += 1;
-        continue;
-      }
-    }
-    const shown = context.visible.get(subject) ?? [];
-    // A number is only meaningful if the model was shown that fact.
-    if (said.op !== "add" && !shown.some((known) => known.n === said.n)) {
-      out.dropped += 1;
-      continue;
-    }
-    const operation = restated(said, shown);
-    if (!operation) {
-      out.dropped += 1;
-      continue;
-    }
-    if (mode === "ask") {
-      const revises = operation.op === "add" ? undefined : context.revisable.get(subject)?.get(operation.n);
-      if (await propose(deps.vault, { episode: episode.id, subject, operation, provenance: context.provenance, why: "review" }, now, revises)) out.proposed += 1;
-      else out.dropped += 1;
-    } else toApply.set(subject, [...(toApply.get(subject) ?? []), operation]);
-  }
-  /**
-   * Shared knowledge is read by every agent in every chat and waits for a person, so what reaches
-   * Proposals has to be worth that — and nothing at all unless `propose_shared` is on: nothing from small talk or a question answered (importance 1-2),
-   * nothing already known, at most a couple per conversation.
-   */
-  const sharedWorthIt = deps.config.memory.proposeShared && parsed.importance >= SHARED_MIN_IMPORTANCE ? parsed.shared.slice(0, SHARED_PER_EPISODE) : [];
-  out.dropped += parsed.shared.length - sharedWorthIt.length;
-  for (const proposed of sharedWorthIt) {
-    const operation = restated(proposed, context.visible.get(SHARED) ?? []);
-    if (!operation) {
-      out.dropped += 1;
-      continue;
-    }
-    const revises = operation.op === "add" ? undefined : context.revisable.get(SHARED)?.get(operation.n);
-    if (await propose(deps.vault, { episode: episode.id, subject: SHARED, operation, provenance: context.provenance, why: "shared" }, now, revises)) out.proposed += 1;
-    else out.dropped += 1;
-  }
-
-  for (const [subject, operations] of toApply) {
-    // One edit per profile, the way every other writer makes one. An operation the file no longer fits is dropped, never forced.
-    const written = await editProfile(deps, subject, { operations, provenance: context.provenance, cause: "pass", secondhand: !episode.people.includes(subject), name: nameOf(deps.config.people, subject) });
-    out.applied += written.applied;
-    out.dropped += written.rejected;
-  }
-  return out;
 }
 
 /**

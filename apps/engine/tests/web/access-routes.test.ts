@@ -48,7 +48,7 @@ beforeEach(async () => {
     access,
     audit,
     roomMessages: rooms,
-    ctx: { config: { security: { access: { mode: "pair", allowlist: ["telegram:main:5550001111"] } } } },
+    ctx: { gateways: new Map(), config: { gateways: ["telegram:nouva", "discord:nouva", "discord:nero"].map((id) => ({ id })), security: { access: { mode: "pair", allowlist: ["telegram:main:5550001111"] } } } },
     autoApprove: { forget: (gatewayId: string, senderId: string) => forgotten.push(`${gatewayId} ${senderId}`) },
   } as never);
 });
@@ -96,7 +96,7 @@ describe("answering one sender", () => {
     access.block(SENDER.gatewayId, SENDER.senderId, "cli");
     const res = await answer("revoke");
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "telegram:nouva:814 is blocked, so there is nothing to revoke" });
+    expect(await res.json()).toEqual({ error: "814 is blocked on telegram:nouva, so there is nothing to revoke" });
     expect(access.get(SENDER.gatewayId, SENDER.senderId)?.status).toBe("blocked");
     expect((await answer("deny")).status).toBe(404);
     expect(access.get(SENDER.gatewayId, SENDER.senderId)?.status).toBe("blocked");
@@ -139,22 +139,22 @@ describe("allow names an account the room log already knows", () => {
     // An id from config.toml carries no name, and listing its owner as "Unnamed sender" when the room
     // log has seen them write a hundred times is a gap, not caution.
     role = "admin";
-    rooms.record({ id: "m1", gatewayId: "discord:nouva", chatId: "c", senderId: "214", senderName: "Old Name", text: "hi", at: 1 });
-    rooms.record({ id: "m2", gatewayId: "discord:nouva", chatId: "c", senderId: "214", senderName: "Gading Nasution", text: "hi", at: 2 });
-    rooms.record({ id: "m3", gatewayId: "discord:nix", chatId: "c", senderId: "214", senderName: "Elsewhere", text: "hi", at: 3 });
+    rooms.record({ id: "m1", gatewayId: "discord:nouva", chatId: "c", senderId: "2140000000000000001", senderName: "Old Name", text: "hi", at: 1 });
+    rooms.record({ id: "m2", gatewayId: "discord:nouva", chatId: "c", senderId: "2140000000000000001", senderName: "Gading Nasution", text: "hi", at: 2 });
+    rooms.record({ id: "m3", gatewayId: "discord:nix", chatId: "c", senderId: "2140000000000000001", senderName: "Elsewhere", text: "hi", at: 3 });
 
-    await app.request("/access/allow?gateway=discord:nouva&sender=214", { method: "POST" });
-    expect(access.get("discord:nouva", "214")?.senderName).toBe("Gading Nasution");
+    await app.request("/access/allow?gateway=discord:nouva&sender=2140000000000000001", { method: "POST" });
+    expect(access.get("discord:nouva", "2140000000000000001")?.senderName).toBe("Gading Nasution");
 
-    await app.request("/access/allow?gateway=discord:nero&sender=214&name=Given", { method: "POST" });
-    expect(access.get("discord:nero", "214")?.senderName).toBe("Given");
+    await app.request("/access/allow?gateway=discord:nero&sender=2140000000000000001&name=Given", { method: "POST" });
+    expect(access.get("discord:nero", "2140000000000000001")?.senderName).toBe("Given");
   });
 
   test("allowing somebody already in only writes the name: the approval is as it was", async () => {
     role = "admin";
-    access.allow("discord:nouva", "214", "cli");
-    await app.request("/access/allow?gateway=discord:nouva&sender=214&name=Gading%20Nasution", { method: "POST" });
-    expect(access.get("discord:nouva", "214")).toMatchObject({ status: "approved", senderName: "Gading Nasution", resolvedBy: "cli" });
+    access.allow("discord:nouva", "2140000000000000001", "cli");
+    await app.request("/access/allow?gateway=discord:nouva&sender=2140000000000000001&name=Gading%20Nasution", { method: "POST" });
+    expect(access.get("discord:nouva", "2140000000000000001")).toMatchObject({ status: "approved", senderName: "Gading Nasution", resolvedBy: "cli" });
   });
 });
 
@@ -177,5 +177,18 @@ describe("reading", () => {
     };
     expect(entries.map((entry) => entry.action)).toEqual(["access_unblocked", "access_blocked", "access_requested"]);
     expect(entries[0]).toMatchObject({ actor: "gading", details: { sender: "814", sender_name: "Sam" } });
+  });
+
+  test("the history cut short says so, and one connection's older lines are still found", async () => {
+    ask();
+    for (let at = 0; at < 3; at += 1) {
+      clock += 1;
+      access.allow("discord:nero", `${at}`, "cli");
+    }
+    const read = async (query: string) => (await (await app.request(`/access/history${query}`)).json()) as { entries: { gatewayId: string }[]; cut: boolean };
+    const all = await read("?limit=3");
+    expect([all.cut, all.entries.map((entry) => entry.gatewayId)]).toEqual([true, ["discord:nero", "discord:nero", "discord:nero"]]);
+    const one = await read(`?limit=3&on=${SENDER.gatewayId}`);
+    expect([one.cut, one.entries.map((entry) => entry.gatewayId)]).toEqual([false, [SENDER.gatewayId]]);
   });
 });

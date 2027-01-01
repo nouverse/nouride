@@ -58,9 +58,9 @@ const clock = (at: number, src: DoneSources): string => {
   return `${local.day} ${local.time}`;
 };
 
-/** The person a piece of work was for is the one this turn answers. */
+/** The person a piece of work was for is the one this turn answers, in a chat of their own: a room keeps what it is told, for others too. */
 const forReader = (row: WorkDone, src: DoneSources): boolean =>
-  row.senderId !== null && src.reader !== undefined && src.samePerson({ gatewayId: row.gatewayId, senderId: row.senderId }, src.reader);
+  src.private && row.senderId !== null && src.reader !== undefined && src.samePerson({ gatewayId: row.gatewayId, senderId: row.senderId }, src.reader);
 
 const askedHere = (row: WorkDone, src: DoneSources): boolean => row.gatewayId === src.at.gatewayId && row.chatId === src.at.chatId;
 

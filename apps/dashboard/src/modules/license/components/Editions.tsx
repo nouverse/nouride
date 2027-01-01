@@ -7,11 +7,11 @@
 
 import { useState, type ReactNode } from "react";
 import { Check, ExternalLink, Plus } from "lucide-react";
-import type { LicenseEdition, LicenseShown } from "@nouride/wire";
+import type { LicenseEdition, LicenseShown, NouRate } from "@nouride/wire";
 import { control } from "@/commons/lib/api.client";
 import { DOCS_URL } from "@/commons/lib/docs";
 import { cn } from "@/commons/lib/utils";
-import { dollars, grouped, rupiah } from "../nou";
+import { dollars, grouped, rateNow, rupiah } from "../nou";
 import { CARRIED } from "../release-copy";
 import type { LicenseActions } from "../use-license";
 import { editionNow, notOnSaleSaid, priceSaid, type Choosing } from "../words";
@@ -28,7 +28,7 @@ export function Editions({ status, actions }: { status: Choosing; actions: Licen
         which="pro"
         edition={drawnAs("pro", pro)}
         here={now === "pro"}
-        price={<ProPrice shown={pro} />}
+        price={<ProPrice shown={pro} rate={rateNow(status)} />}
         first="Everything in Community"
         foot={<ProFoot status={status} actions={actions} />}
       />
@@ -140,7 +140,7 @@ function OwnLicense() {
   );
 }
 
-function ProPrice({ shown }: { shown: LicenseShown }) {
+function ProPrice({ shown, rate }: { shown: LicenseShown; rate: NouRate }) {
   if (shown.from === "release") {
     return (
       <Price under={priceSaid(shown, false)}>
@@ -152,11 +152,11 @@ function ProPrice({ shown }: { shown: LicenseShown }) {
   }
   if (!shown.edition) return <p className="mt-3.5 text-[15px] leading-relaxed text-base-content/65">{notOnSaleSaid(shown)}</p>;
   const { price } = shown.edition;
-  return <Price under={priceSaid(shown, price === null)}>{price ? <InNou {...price} /> : "Free"}</Price>;
+  return <Price under={priceSaid(shown, price === null)}>{price ? <InNou {...price} rate={rate} /> : "Free"}</Price>;
 }
 
 /** In NOU, which opens what that is, and in the two currencies it is sold for: one `or` the other, as each is its own price. */
-function InNou({ credits, was }: NonNullable<LicenseEdition["price"]>) {
+function InNou({ credits, was, rate }: NonNullable<LicenseEdition["price"]> & { rate: NouRate }) {
   return (
     <>
       {was && (
@@ -169,7 +169,7 @@ function InNou({ credits, was }: NonNullable<LicenseEdition["price"]>) {
       )}
       {grouped(credits)}{" "}
       <span className="text-[15px] font-semibold tracking-normal text-base-content/65">
-        <Nou /> · {dollars(credits)} <span className="whitespace-nowrap">or {rupiah(credits)}</span>
+        <Nou rate={rate} /> · {dollars(credits, rate)} <span className="whitespace-nowrap">or {rupiah(credits, rate)}</span>
       </span>
     </>
   );

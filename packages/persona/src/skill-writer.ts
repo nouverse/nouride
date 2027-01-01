@@ -1,13 +1,14 @@
 /**
  * Writing a `SKILL.md` into the pool — the one place that knows what the file looks like.
  *
- * Two callers: the `skill_write` tool, where an agent writes a skill on the spot, and the RSI
+ * Two callers render one: the `skill_write` tool, where an agent writes a skill on the spot, and the RSI
  * approval path, where a human says yes to a draft the reflection pass produced. Approving a draft
  * does exactly what `skill_write` does without `why`, and the only way to keep that true
  * is for both to call the same function — two renderers agreeing about frontmatter today is two
- * renderers disagreeing about it after the next field is added.
+ * renderers disagreeing about it after the next field is added. The dashboard's editor renders nothing: a
+ * person's own text is kept as it is (`saveSkillSource`).
  *
- * Reloading the registry is deliberately *not* here. Both callers do it, and both word the failure
+ * Reloading the registry is deliberately *not* here. Every caller does it, and words the failure
  * differently: an agent reads "wrote the file but reloading failed", an operator reads it in an HTTP
  * response. What is shared is the file format and the refusal to overwrite, and nothing else.
  */
@@ -17,17 +18,23 @@ import {
   dirname,
   ensureDir,
   fileExists,
+  fileMode,
   join,
   listDir,
+  readFileBytes,
   readTextFileIfExists,
+  removeEmptyDir,
   removePath,
   renamePath,
   setFileMode,
+  writeFileAtomic,
   writeTextFileAtomic,
 } from "@nouride/runtime";
-import { snapshotStamp } from "@nouride/shared";
+import { createLogger, snapshotStamp } from "@nouride/shared";
 import { skillsDirFor } from "./loader.ts";
 import { parseFrontmatter } from "./skills.ts";
+
+const log = createLogger("skills.writer");
 
 /** Skill names double as directory names. */
 export const VALID_SKILL_NAME = /^[a-z][a-z0-9-]{1,47}$/;
@@ -127,8 +134,7 @@ export async function writeNewSkill(
   const fileError = validateSupportFiles(doc.files ?? [], { installed: doc.installed });
   if (fileError) return { ok: false, error: fileError };
 
-  await writeTextFileAtomic(path, renderSkillMarkdown(doc));
-  await writeSupportFiles(agentsDir, doc.name, doc.files ?? []);
+  await writeSkill(path, renderSkillMarkdown(doc), doc.files ?? []);
   return { ok: true, path };
 }
 
@@ -230,7 +236,11 @@ export function validateSupportFiles(files: readonly SkillFileInput[], options: 
 }
 
 /**
- * Write the files a skill ships alongside its body.
+ * Write the files a skill ships and then its `SKILL.md`, and remove the files it no longer has. All of it or none: a
+ * full disk left a new skill without its files, listed all the same and refused as already there on the next try.
+ *
+ * `SKILL.md` comes after the files, so a daemon stopped part way leaves no skill that points at what is not there.
+ * Removals are last, so a file both replaced and listed for removal ends up gone rather than half-there.
  *
  * Anything under `scripts/` is made executable. The pool holds real Python and shell helpers — 44 of
  * them on the live box — and a skill whose procedure says `./scripts/wake_pc.py` against a file
@@ -238,17 +248,48 @@ export function validateSupportFiles(files: readonly SkillFileInput[], options: 
  * bit. `setFileMode` is a no-op where the filesystem has no modes, so this costs nothing on hosts
  * that do not care.
  */
-async function writeSupportFiles(
-  agentsDir: string,
-  name: string,
-  files: readonly SkillFileInput[],
-): Promise<void> {
-  const root = dirname(skillPath(agentsDir, name));
-  for (const file of files) {
-    const path = join(root, file.path);
-    await writeTextFileAtomic(path, file.content);
-    if (file.path.startsWith("scripts/")) setFileMode(path, 0o755);
+async function writeSkill(path: string, source: string, files: readonly SkillFileInput[], removed: readonly string[] = []): Promise<void> {
+  const root = dirname(path);
+  const undo = await asItWas([path, ...[...files.map((file) => file.path), ...removed].map((relative) => join(root, relative))]);
+  try {
+    for (const file of files) {
+      const to = join(root, file.path);
+      await writeTextFileAtomic(to, file.content);
+      if (file.path.startsWith("scripts/")) setFileMode(to, 0o755);
+    }
+    await writeTextFileAtomic(path, source);
+    for (const relative of removed) removePath(join(root, relative));
+  } catch (err) {
+    await undo();
+    throw err;
   }
+}
+
+/**
+ * What puts `paths` back as they are now: each file's old bytes, and no file or folder that was not there. A folder
+ * standing where a file would go is left as it is.
+ */
+async function asItWas(paths: readonly string[]): Promise<() => Promise<void>> {
+  const files = new Map<string, { bytes: Uint8Array; mode: number | null } | null>();
+  const folders = new Set<string>();
+  for (const path of paths) {
+    if (dirExists(path)) continue;
+    files.set(path, (await fileExists(path)) ? { bytes: await readFileBytes(path), mode: fileMode(path) } : null);
+    for (let folder = dirname(path); !dirExists(folder); folder = dirname(folder)) folders.add(folder);
+  }
+  const attempt = async (path: string, step: () => unknown): Promise<void> => {
+    try {
+      await step();
+    } catch (err) {
+      log.warn("a skill that could not be written could not be put back whole", { path, error: String(err) });
+    }
+  };
+  return async () => {
+    // The new ones first: on a full disk their room is what the old ones are written back into.
+    for (const [path, old] of files) if (!old) await attempt(path, () => removePath(path));
+    for (const folder of [...folders].sort((a, b) => b.length - a.length)) await attempt(folder, () => removeEmptyDir(folder));
+    for (const [path, old] of files) if (old) await attempt(path, () => writeFileAtomic(path, old.bytes, old.mode === null ? {} : { mode: old.mode }));
+  };
 }
 
 /**
@@ -259,8 +300,8 @@ async function writeSupportFiles(
  * it, which is the worst moment for it. A whole body always applies; the reviewing surface computes
  * the diff, so the person still sees exactly what changes.
  *
- * Provenance is merged rather than replaced. The original `author` and `created` survive — the agent
- * that first worked this out still wrote it — and `updated` plus `verified_by` record this round. A
+ * Provenance is merged rather than replaced. The original `author`, `created` and `source` survive — the
+ * agent that first worked this out still wrote it — and `updated` plus `verified_by` record this round. A
  * skill that loses its history on the first improvement cannot answer "where did this come from"
  * six months later, which is half the reason the gate is human.
  */
@@ -290,7 +331,7 @@ export async function updateExistingSkill(
   const { fields } = parseFrontmatter(existing);
   // The version an approval replaces is kept (0.8.18): an improvement overwrote it and kept nothing.
   await keepPreviousSkill(agentsDir, doc.name, existing);
-  await writeTextFileAtomic(
+  await writeSkill(
     path,
     renderSkillMarkdown({
       ...doc,
@@ -299,14 +340,39 @@ export async function updateExistingSkill(
       // Who it is on for is the operator's line once written: an improvement keeps it as it was.
       ...(fields.agents ? { agents: fields.agents } : {}),
       ...(fields.created ? { created: fields.created } : {}),
+      ...(fields.source && !doc.source ? { source: fields.source } : {}),
       ...(doc.verifiedBy ? { verifiedBy: doc.verifiedBy } : {}),
       ...(doc.updated ? { updated: doc.updated } : {}),
     }),
+    doc.files ?? [],
+    doc.removeFiles,
   );
-  await writeSupportFiles(agentsDir, doc.name, doc.files ?? []);
-  // Removals last, so a file both replaced and listed for removal ends up gone rather than half-there.
-  const root = dirname(path);
-  for (const relative of doc.removeFiles ?? []) removePath(join(root, relative));
+  return { ok: true, path };
+}
+
+/**
+ * `source` with `key:` of its frontmatter saying `value`, where it says it already or as a new last line. A line set in
+ * from the edge is part of another key's value (`metadata:` with a `name:` under it), and stays as it is.
+ */
+function withField(source: string, key: string, value: string): string {
+  const [open = "", block = ""] = /^---\n([\s\S]*?)\n---/.exec(source) ?? [];
+  const lines = block.split("\n");
+  const says = (line: string) => line.slice(0, Math.max(0, line.indexOf(":"))).trimEnd() === key;
+  const written = lines.some(says) ? lines.map((line) => (says(line) ? `${key}: ${value}` : line)) : [...lines, `${key}: ${value}`];
+  return `---\n${written.join("\n")}\n---${source.slice(open.length)}`;
+}
+
+/**
+ * A pool skill's `SKILL.md` as a person wrote it, whole: a key nothing here knows, where it came from and who it is on
+ * for are theirs to keep or to change. Two lines are not: `name:`, which is the folder's, and `updated:`, which is today.
+ * The caller has read its frontmatter and body, and found a description and a procedure in them.
+ */
+export async function saveSkillSource(agentsDir: string, name: string, source: string, updated: string): Promise<SkillWriteResult> {
+  const path = skillPath(agentsDir, name);
+  const existing = VALID_SKILL_NAME.test(name) ? await readTextFileIfExists(path) : null;
+  if (existing === null) return { ok: false, error: `no skill called "${name}" is in the pool to update` };
+  await keepPreviousSkill(agentsDir, name, existing);
+  await writeTextFileAtomic(path, withField(withField(source.replace(/\r\n/g, "\n"), "name", name), "updated", updated));
   return { ok: true, path };
 }
 
@@ -319,11 +385,13 @@ const SKILL_VERSIONS = 10;
  */
 async function keepPreviousSkill(agentsDir: string, name: string, text: string, now: number = Date.now()): Promise<void> {
   const dir = join(skillsDirFor(agentsDir), ".history", name);
-  await writeTextFileAtomic(join(dir, `${snapshotStamp(now)}.md`), text);
-  const versions = listDir(dir)
-    .filter((entry) => !entry.isDirectory)
-    .map((entry) => entry.name)
-    .sort();
+  const kept = () => listDir(dir).filter((entry) => !entry.isDirectory).map((entry) => entry.name).sort();
+  // Two in one second are two versions. The later one's name sorts after the first's: `_` comes after the dot.
+  const stamp = snapshotStamp(now);
+  const last = kept().findLast((file) => file.startsWith(stamp));
+  const again = last === undefined ? "" : `_${String(Number(/_(\d+)\.md$/.exec(last)?.[1] ?? 1) + 1).padStart(3, "0")}`;
+  await writeTextFileAtomic(join(dir, `${stamp}${again}.md`), text);
+  const versions = kept();
   for (const old of versions.slice(0, Math.max(0, versions.length - SKILL_VERSIONS))) removePath(join(dir, old));
 }
 

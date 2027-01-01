@@ -78,6 +78,9 @@ export class StepRuns {
     const job = this.deps.store.get(run.jobId);
     if (!job || job.payload.kind !== "steps") {
       this.deps.store.finishRun(runId, { status: "interrupted", result: "its job was removed or changed into one thing while the run waited", ...(run.steps ? { steps: run.steps } : {}) });
+      // A time that came while the run waited was taken from the job, and no other run gives it one: left so, a
+      // repeating one stayed on and never ran again.
+      if (job?.enabled && job.trigger.kind !== "at" && job.nextRunAt === undefined) this.deps.store.update(job.id, {}, "cron");
       return;
     }
     const controller = this.deps.enter(job.id);

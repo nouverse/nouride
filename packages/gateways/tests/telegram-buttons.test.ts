@@ -129,6 +129,16 @@ describe("a message with links", () => {
 });
 
 describe("a press", () => {
+  test("a notice and a rewrite longer than Telegram takes are cut before an emoji, not through it", async () => {
+    const t = await started();
+    t.gateway.onPress(async () => ({ notice: `${"n".repeat(199)}🦊`, settled: `${"a".repeat(4095)}🦊` }));
+    await t.update(pressing());
+    await answered(t, 1, 1);
+    await t.gateway.editMessage("42", "7", `${"b".repeat(4095)}🦊`);
+    expect(t.called("answerCallbackQuery").map((call) => call.payload.text)).toEqual(["n".repeat(199)]);
+    expect(t.called("editMessageText").map((call) => call.payload.text)).toEqual(["a".repeat(4095), "b".repeat(4095)]);
+  });
+
   test("goes to the engine as the press it is, is answered with the engine's notice, and settles the message it says to", async () => {
     const t = await started();
     const presses: ButtonPress[] = [];
@@ -143,6 +153,15 @@ describe("a press", () => {
     ]);
   });
 
+  test("carries the presser's username beside their id, as a message of theirs does", async () => {
+    const t = await started();
+    const presses: ButtonPress[] = [];
+    t.gateway.onPress(async (press) => (presses.push(press), {}));
+    await t.update(pressing({ from: { id: 9, is_bot: false, first_name: "Ann", username: "Ann_B" } }));
+    await answered(t, 1);
+    expect(presses[0]).toMatchObject({ senderId: "9", senderAlso: ["@ann_b"] });
+  });
+
   test("in a topic, its chat is the topic; in a group, a group", async () => {
     const t = await started();
     const presses: ButtonPress[] = [];
@@ -152,6 +171,15 @@ describe("a press", () => {
     expect(presses[0]).toMatchObject({ chatId: "-1005:3", chatType: "group" });
     // Settled in its chat — the topic is not part of the address Telegram edits by.
     expect(t.called("editMessageText")[0]?.payload).toMatchObject({ chat_id: "-1005", message_id: 7 });
+  });
+
+  test("on a reply in a group without topics, its chat is the group's", async () => {
+    const t = await started();
+    const presses: ButtonPress[] = [];
+    t.gateway.onPress(async (press) => (presses.push(press), {}));
+    await t.update(pressing({ message: { message_id: 7, date: 1, chat: { id: -1005, type: "supergroup" }, message_thread_id: 3, text: "x" } }));
+    await answered(t, 1);
+    expect(presses[0]?.chatId).toBe("-1005");
   });
 
   test("is always answered — with nothing to say, with nobody listening, and when the engine throws — or the button spins", async () => {

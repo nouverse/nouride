@@ -6,6 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { agentSlotsCaution, autoRunning, boxSlotsCaution, inForce, inForceFor, machineFacts, mostRunning } from "@/modules/missions/slots.ts";
+import { missionsHarness } from "./harness.ts";
 
 /** `n` agents that are on, by id. */
 const agents = (n: number) => Array.from({ length: n }, (_, at) => `agent-${at}`);
@@ -124,3 +125,40 @@ describe("the machine as an agent's prompt says it", () => {
     expect(machineFacts(small, { ...missions, maxRunning: 2 }, registry, "nix").missions).toEqual({ atOnce: 2, own: 2 });
   });
 });
+
+describe("a parent with nothing at work but its pieces", () => {
+  /** Two parents on one slot each, and a piece of each handed to the other's agent. */
+  async function crossed() {
+    const h = await missionsHarness({ settings: { perAgent: 1, maxRunning: 4 } });
+    const a = await h.start("a");
+    const b = await h.start("b", { agentId: "nox" });
+    const ofA = await h.start("piece of a", { agentId: "nox", parentId: a.id });
+    const ofB = await h.start("piece of b", { agentId: "nova", parentId: b.id });
+    const states = () => [ofA, ofB].map((piece) => h.store.get(piece.id)!.status);
+    return { h, a, b, states };
+  }
+
+  test("holds no slot: two that each handed a piece to the other's agent both go on", async () => {
+    const { h, a, b, states } = await crossed();
+    expect(states()).toEqual(["queued", "queued"]);
+    h.turn(a);
+    h.turn(b);
+    await h.settle();
+    expect(states()).toEqual(["running", "running"]);
+  });
+
+  test.each([
+    { has: "a turn at work", job: false },
+    { has: "a job of its own", job: true },
+  ])("one with $has still holds it", async ({ job }) => {
+    const { h, a, states } = await crossed();
+    if (job) {
+      h.jobs.set("nova", [{ id: "job_1", gatewayId: "web:mission", chatId: a.id }]);
+      h.turn(a);
+    }
+    h.missions.schedule();
+    await h.settle();
+    expect(states()).toEqual(["queued", "queued"]);
+  });
+});
+

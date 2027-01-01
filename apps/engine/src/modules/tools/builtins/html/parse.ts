@@ -9,15 +9,26 @@
  * and the failure mode of getting a malformed table slightly wrong is a slightly worse table.
  */
 
-import { decodeEntities } from "@/modules/tools/builtins/html/entities.ts";
+import { entryOf } from "@nouride/shared";
+import { decodeEntities } from "@/commons/entities.ts";
 
 const VOID_ELEMENTS = new Set([
   "area", "base", "br", "col", "embed", "hr", "img", "input",
   "link", "meta", "param", "source", "track", "wbr",
 ]);
 
-/** Their content is text, never markup — a `<` inside them does not open a tag. */
-const RAW_TEXT_ELEMENTS = new Set(["script", "style", "textarea", "title"]);
+/**
+ * Their content is text, never markup: a `<` inside them does not open a tag. Each with where it ends, in whatever case
+ * that is written. Looked for in the page as it is: one put in lower case for each of them was read whole as often as
+ * it had one, and was longer than the page after an `İ`, so what came behind it lost its beginning.
+ */
+const RAW_TEXT_ENDS = new Map(["script", "style", "textarea", "title"].map((name) => [name, new RegExp(`</${name}`, "gi")]));
+
+/**
+ * How many elements one may stand in. Past that it is put beside the last one and not into it, as browsers do further
+ * down: all of a page is still read, and none can have the work of a level done thousands of times.
+ */
+const DEEPEST = 128;
 
 export interface ElementNode {
   type: "element";
@@ -68,9 +79,18 @@ export function parseHtml(html: string): ElementNode {
       continue;
     }
 
+    // One that begins no tag is a character like any other, as in `i < n`. Read as a tag it took all up to the next `>`.
+    if (!BEGINS_A_TAG.test(html[lt + 1] ?? "")) {
+      pushText(top(), "<");
+      index = lt + 1;
+      continue;
+    }
+
     const gt = findTagEnd(html, lt);
     if (gt === -1) {
-      pushText(top(), html.slice(lt));
+      // With a `>` after it, a quote was never closed, and the rest is kept as it came. With none, the page was cut in
+      // the middle of a tag, which is no text of its own.
+      if (html.includes(">", lt)) pushText(top(), html.slice(lt));
       break;
     }
 
@@ -89,20 +109,23 @@ export function parseHtml(html: string): ElementNode {
     const { name, attrs, selfClosing } = parseTag(rawTag);
     if (!name) continue;
 
-    for (const implied of IMPLIED_CLOSE[name] ?? []) {
+    for (const implied of entryOf(IMPLIED_CLOSE, name) ?? []) {
       if (top().name === implied) stack.pop();
     }
 
     const element: ElementNode = { type: "element", name, attrs, children: [] };
+    const empty = selfClosing || VOID_ELEMENTS.has(name);
+    const ends = RAW_TEXT_ENDS.get(name);
+    if (!empty && !ends && stack.length > DEEPEST) stack.pop();
     top().children.push(element);
 
-    if (selfClosing || VOID_ELEMENTS.has(name)) continue;
+    if (empty) continue;
 
-    if (RAW_TEXT_ELEMENTS.has(name)) {
+    if (ends) {
       // Everything up to the matching close is text by definition, so scanning for `<` here would
       // find operators in minified JavaScript and parse the rest of the file as tags.
-      const close = html.toLowerCase().indexOf(`</${name}`, index);
-      const end = close === -1 ? html.length : close;
+      ends.lastIndex = index;
+      const end = ends.exec(html)?.index ?? html.length;
       pushText(element, html.slice(index, end));
       index = end;
       continue;
@@ -130,6 +153,8 @@ const IMPLIED_CLOSE: Record<string, string[]> = {
   th: ["td", "th"],
   option: ["option"],
 };
+
+const BEGINS_A_TAG = /[a-zA-Z/]/;
 
 /** The `>` that ends this tag, skipping any inside a quoted attribute value. */
 function findTagEnd(html: string, start: number): number {

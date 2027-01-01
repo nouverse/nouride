@@ -16,13 +16,15 @@
  * chat app's own session, and the files this machine is known by (its control token, its key).
  */
 
-import { ensureDir, join, listDir, removePath, renamePath, resolve, sealKeyFromPassphrase, sealToKey, statFile, writeTarGz, type TarEntry } from "@nouride/runtime";
+import { ensureDir, isReadable, isReadableDir, join, listDir, realPath, removePath, renamePath, resolve, sealKeyFromPassphrase, sealToKey, statFile, writeTarGz, type TarEntry } from "@nouride/runtime";
 import { sharedWorkspace } from "@nouride/persona";
-import type { GlobalConfig } from "@nouride/shared";
+import { createLogger, type GlobalConfig } from "@nouride/shared";
 import { keptFolders } from "@/boot/kept-folders.ts";
 import { verify } from "@/db/backup.ts";
 import { knowledgeDirOf } from "@/modules/memory/index.ts";
 import { peopleDirOf } from "@/modules/people/files.ts";
+
+const log = createLogger("transfer");
 
 /** What an export needs of the database: a snapshot of it written to a path, and its schema's version. */
 export interface SnapshotSource {
@@ -51,8 +53,11 @@ export interface ExportManifest {
   agents: string[];
   database: { bytes: number };
   parts: Partial<Record<PartName, { files: number; bytes: number }>>;
-  /** What was passed over inside the parts that are in it: links, and files that hold a sign-in or a key. */
-  passed: { links: number; credentials: number };
+  /**
+   * What was passed over inside the parts that are in it: links, what is named as a sign-in or a key, and the files and
+   * folders its account may not read (`unread`, absent where there is none).
+   */
+  passed: { links: number; credentials: number; unread?: number };
 }
 
 /** Where one part is on this machine. A file for the config; folders for the rest. */
@@ -98,8 +103,8 @@ export function placesOf(config: GlobalConfig, configPath: string, folders: bool
   ];
 }
 
-/** The credentials folder as the walk meets it: one whole path, whatever the config's spelling of it. */
-const credentialsOf = (config: GlobalConfig): string => resolve(keptFolders(config).credentials);
+/** The credentials folder as the walk meets it: one whole path, its links resolved, whatever the config's spelling of it. */
+const credentialsOf = (config: GlobalConfig): string => realPath(resolve(keptFolders(config).credentials));
 
 /**
  * How many entries a walk reads before it lets the daemon do something else. Read in one go, the count of a large
@@ -107,6 +112,8 @@ const credentialsOf = (config: GlobalConfig): string => resolve(keptFolders(conf
  * held 1.2 million files, at each look at the Export page. A starting bound, about 2 ms a slice there.
  */
 const BREATHE_EVERY = 100;
+/** How many of the names left out are said, in the log and in the terminal. */
+const NAMED = 20;
 const breathe = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 interface Found {
@@ -114,7 +121,10 @@ interface Found {
   files: number;
   bytes: number;
   links: number;
-  credentials: number;
+  /** Files and folders left out for what their names say, `tokens.ts` and a `keys` folder of plain code among them. */
+  credentials: string[];
+  /** Files and folders this account may not read, by their names in the archive. */
+  unread: string[];
 }
 
 /**
@@ -127,21 +137,28 @@ interface Found {
  * in the export with the packs, readable by whoever held the file.
  */
 async function gather(place: Place, leftOut: HoldsCredential, never: string): Promise<Found> {
-  const found: Found = { entries: [], files: 0, bytes: 0, links: 0, credentials: 0 };
+  const found: Found = { entries: [], files: 0, bytes: 0, links: 0, credentials: [], unread: [] };
   const take = (abs: string, name: string): void => {
     const stat = statFile(abs);
     if (!stat || stat.isDirectory) return;
-    found.entries.push({ name, from: abs, size: stat.size, mode: stat.mode, mtimeMs: stat.mtimeMs });
+    // An agent with a user of its own keeps files closed to everyone else, and the first of them failed the export.
+    if (place.part === "workspace" && !isReadable(abs)) return void found.unread.push(name);
+    // Agents go on working: listed minutes before its turn on a large install, one file they removed failed it all.
+    found.entries.push({ name, from: abs, size: stat.size, mode: stat.mode, mtimeMs: stat.mtimeMs, live: true });
     found.files += 1;
     found.bytes += stat.size;
   };
+  // Its links resolved: a listed file is held to its path when its turn comes (`tar-write.ts`).
+  const root = realPath(resolve(place.path));
   if (place.kind === "file") {
-    take(place.path, place.name);
+    take(root, place.name);
     return found;
   }
   const agentsOwn = place.part === "workspace";
   let read = 0;
   const walk = async (dir: string, rel: string): Promise<void> => {
+    // Listed, a folder closed to this account reads as an empty one: it went into the file so, and nobody was told.
+    if (rel && !isReadableDir(dir) && statFile(dir)?.isDirectory) return void found.unread.push(`${place.name}/${rel}`);
     const entries = listDir(dir);
     // A folder with nothing in it is kept: an agent's empty folder is still its folder.
     if (entries.length === 0 && rel) found.entries.push({ name: `${place.name}/${rel}`, directory: true });
@@ -150,34 +167,37 @@ async function gather(place: Place, leftOut: HoldsCredential, never: string): Pr
       const path = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory) {
         if (INSTALLED.has(entry.name) || (agentsOwn && entry.name === ".cli")) continue;
-        if (resolve(join(dir, entry.name)) === never) found.credentials += 1;
-        else if (agentsOwn && leftOut(`${place.name}/${path}`)) found.credentials += 1;
+        if (resolve(join(dir, entry.name)) === never || (agentsOwn && leftOut(`${place.name}/${path}`))) found.credentials.push(`${place.name}/${path}`);
         else await walk(join(dir, entry.name), path);
       } else if (!entry.isFile) found.links += 1;
       else if (entry.name.endsWith(".tmp") || /\.bak\.\d+$/.test(entry.name)) continue;
-      else if (agentsOwn && leftOut(`${place.name}/${path}`)) found.credentials += 1;
+      else if (agentsOwn && leftOut(`${place.name}/${path}`)) found.credentials.push(`${place.name}/${path}`);
       else take(join(dir, entry.name), `${place.name}/${path}`);
     }
   };
-  await walk(place.path, "");
+  await walk(root, "");
   return found;
 }
 
 /** What an export would hold and how large, before it is made: what the page's count and the command's first words say. */
-export async function exportPlan(input: { config: GlobalConfig; configPath: string; dbPath: string; folders: boolean; credential: HoldsCredential }): Promise<{ parts: ExportManifest["parts"]; database: number; folders: { files: number; bytes: number }; bytes: number }> {
+export async function exportPlan(input: { config: GlobalConfig; configPath: string; dbPath: string; folders: boolean; credential: HoldsCredential }): Promise<{ parts: ExportManifest["parts"]; database: number; folders: { files: number; bytes: number }; bytes: number; unread: number; named: number }> {
   const parts: ExportManifest["parts"] = {};
+  let [unread, named] = [0, 0];
   for (const place of placesOf(input.config, input.configPath, true)) {
     const found = await gather(place, input.credential, credentialsOf(input.config));
     const was = parts[place.part] ?? { files: 0, bytes: 0 };
     parts[place.part] = { files: was.files + found.files, bytes: was.bytes + found.bytes };
+    unread += found.unread.length;
+    named += found.credentials.length;
   }
   const folders = parts.workspace ?? { files: 0, bytes: 0 };
   if (!input.folders) delete parts.workspace;
   const database = ["", "-wal"].reduce((sum, suffix) => sum + (statFile(`${input.dbPath}${suffix}`)?.size ?? 0), 0);
-  return { parts, database, folders, bytes: database + Object.values(parts).reduce((sum, part) => sum + part.bytes, 0) };
+  return { parts, database, folders, unread, named, bytes: database + Object.values(parts).reduce((sum, part) => sum + part.bytes, 0) };
 }
 
-export type Exported = { ok: true; path: string; bytes: number; manifest: ExportManifest } | { ok: false; error: string };
+/** `named`: what was left out for its name, the first of it. */
+export type Exported = { ok: true; path: string; bytes: number; manifest: ExportManifest; named: string[] } | { ok: false; error: string };
 
 /**
  * The export written to `out`, through a name of its own until it is whole. `work` is a folder for the database's
@@ -224,13 +244,22 @@ export async function writeExport(input: {
       passed: { links: 0, credentials: 0 },
     };
     const entries: TarEntry[] = [{ name: "data/nouride.db", from: snapshot, size, mode: 0o600 }];
+    const [unread, named]: [string[], string[]] = [[], []];
     for (const place of placesOf(input.config, input.configPath, input.folders)) {
       const found = await gather(place, input.credential, credentialsOf(input.config));
       entries.push(...found.entries);
       const was = manifest.parts[place.part] ?? { files: 0, bytes: 0 };
       manifest.parts[place.part] = { files: was.files + found.files, bytes: was.bytes + found.bytes };
       manifest.passed.links += found.links;
-      manifest.passed.credentials += found.credentials;
+      manifest.passed.credentials += found.credentials.length;
+      named.push(...found.credentials);
+      unread.push(...found.unread);
+    }
+    // By name: a counted few read as keys nobody misses, and an app's `tokens.ts` was gone with the old machine.
+    if (named.length > 0) log.warn("an export leaves out what is named as a sign-in or a key", { count: named.length, first: named.slice(0, NAMED) });
+    if (unread.length > 0) {
+      manifest.passed.unread = unread.length;
+      log.warn("an export leaves out what this account may not read", { count: unread.length, first: unread.slice(0, 5) });
     }
     if (input.secrets) {
       entries.push({ name: "secrets.sealed", bytes: sealToKey(sealKeyFromPassphrase(input.secrets.passphrase), new TextEncoder().encode(input.secrets.store)), mode: 0o600 });
@@ -247,7 +276,7 @@ export async function writeExport(input: {
       input.onProgress?.(done);
     });
     renamePath(partial, input.out);
-    return { ok: true, path: input.out, bytes: statFile(input.out)?.size ?? 0, manifest };
+    return { ok: true, path: input.out, bytes: statFile(input.out)?.size ?? 0, manifest, named: named.slice(0, NAMED) };
   } catch (err) {
     removePath(partial);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };

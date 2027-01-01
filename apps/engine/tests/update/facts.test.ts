@@ -1,6 +1,7 @@
 /** What an install says of itself to the updater (`modules/update/facts.ts`), where that is not read off the machine: who runs it. */
 
 import { afterEach, describe, expect, mock, test } from "bun:test";
+import * as runtime from "@nouride/runtime";
 import * as build from "@/commons/build.ts";
 import { hostedByNouverse } from "@/service/supervisor.ts";
 
@@ -14,6 +15,21 @@ async function facts(edition: "basic" | "pro", pod: boolean) {
   else delete process.env.KUBERNETES_SERVICE_HOST;
   return (await import("@/modules/update/facts.ts")).gatherInstallFacts("/nowhere/nouride/.nouride/data");
 }
+
+describe("the build it takes", () => {
+  const REAL_RUNTIME = { ...runtime };
+  afterEach(() => {
+    mock.module("@nouride/runtime", () => REAL_RUNTIME);
+    mock.module("@/commons/build.ts", () => REAL);
+  });
+
+  test("is for the C library the running process is on, not for whichever loader is installed", async () => {
+    for (const libc of ["musl", "glibc"] as const) {
+      mock.module("@nouride/runtime", () => ({ ...REAL_RUNTIME, runningPlatform: () => ({ platform: "linux", arch: "x64" }), runningLibc: () => libc }));
+      expect(await facts("basic", false)).toMatchObject({ musl: libc === "musl" });
+    }
+  });
+});
 
 describe("who runs it", () => {
   afterEach(() => {

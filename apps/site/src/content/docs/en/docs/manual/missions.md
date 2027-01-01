@@ -24,19 +24,23 @@ Draft, not started
 
 The RFC is brought up to your answers of today, section by section, with a line in each on what changed.
 
-[Open]
+[Start it] [Drop it]
+[Open page]
 ```
 
-**Open** leads to the mission's page, where its goal, its brief, its checks and who signs it off are read, and where
-**Start it** is. In the dashboard's chat the page opens beside the conversation, as an artifact does; in a chat app it
-opens in your browser. What the card says is the agent's own summary of the brief, in your language.
+What the card says is the agent's own summary of the brief, in your language. **Start it** starts it, **Drop it** throws
+it away, and the card then says which, and by whom (0.8.74). **Open page** leads to the mission's page in your browser,
+where its goal, its brief, its checks and who signs it off are read, and where it can be started as well. A chat that
+draws no buttons (WhatsApp) has the page's address on the card, and says to reply there: "start it" or "drop it" in your
+own words, which the agent passes on. In the dashboard's chat the card has **Open** alone: the page opens beside the
+conversation, as an artifact does, with **Start it** on it.
 
 A chat app the page cannot be opened from (no public address is set, or you hold no dashboard account:
 [Links from a chat](/en/docs/manual/dashboard/#links-from-a-chat)) gets the notice in words, with the commands that
 answer it:
 
 ```text
-📝 Draft msn_3f2a91 · nix: Revise the RFC
+📝 Draft msn_3f2a91 · Nix: Revise the RFC
 
 Revise the RFC to the owner's answers of today, section by section, and say what changed in each.
 
@@ -65,9 +69,10 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   changes the draft, whose notice then says what changed; or change it on the mission's page in the dashboard. Once it
   runs, its goal stays as it is, and its checks unless you agree to
   [a better one](#a-check-that-is-wrong).
-- **Start it** on its page, with the button under a notice in words, with `/mission accept <id>`, or by telling the
-  agent to go: it passes your words on, and they are kept with the start. **Drop it** removes it, with its folder, and so does
-  **Delete** on its page: a draft goes at once, since nothing of it has run.
+- **Start it** with the button under its notice, on its page, with `/mission accept <id>`, or by telling the agent to
+  go: it passes your words on, and they are kept with the start. **Drop it** removes it, with its folder, and so does
+  **Delete** on its page: a draft goes at once, since nothing of it has run. In a group, the one who asked for it and
+  the admins can press them.
 - **Who signs it off** is in the draft: its checks, and after them a reviewer, unless the agent left that out because
   you follow the work in the chat. One with no checks always has the reviewer. You can change it in the draft
   ([Done means checked](#done-means-checked)).
@@ -77,9 +82,9 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   your [limits](#limits). Change them by telling the agent, or in the draft's form on its page.
 - A draft nobody starts stays in the board's Backlog until someone starts or drops it, however long that is: a draft
   never expires. It is not counted among what needs you, and you are not reminded of it.
-- **A draft's notice is one message.** When the agent changes the draft, that message is rewritten where it stands,
-  what is under it kept, in a chat app that can rewrite one (Telegram, Discord). Elsewhere one line says what changed.
-  It used to be sent whole again at each change.
+- **A draft's notice is one message.** When the agent changes the draft, that message is rewritten where it stands, its
+  buttons kept, in a chat app that can rewrite one (Telegram, Discord); started or dropped anywhere else, it says so
+  there too. Elsewhere one line says what changed. It used to be sent whole again at each change.
 
 Said "do it now, I'm off to sleep"? Every mission an agent starts is a draft first (0.8.40): it drafts it and says so,
 and you start it, or tell it to go and it starts its draft on your word. What it had written down about the task, and
@@ -118,8 +123,8 @@ waits for your yes.
 
 ## What you hear
 
-The chat stays quiet. What a mission says there is a card (0.8.73): its name, how it stands, a few words, and **Open**,
-which leads to its page. It says:
+The chat stays quiet. What a mission says there is a card (0.8.73): its name, how it stands, a few words, and **Open
+page** (**Open** in the dashboard's chat), which leads to its page. It says:
 
 - that it **started**, with the model it works on (0.8.62), and what it is about where you read no draft of it;
 - that it **needs you** (an approval, a question, a limit reached), with a button for each option of a question, or for
@@ -210,7 +215,7 @@ tabs:
 The page opens on Follow-up when something waits for you. A question that comes while you read another tab leaves you
 there: the count on Follow-up goes up, and a line on top of Progress leads to it. Stop, Pause, Continue and **Accept as
 it is** stand at the top where they apply. A draft's page has no tabs: it shows its brief, what decides that it is done
-and its limits, and **Change the draft** changes them before it starts.
+and its limits, and **Change the draft**, at the top, changes them before it starts.
 
 **What waits for you says what it waits for** (0.8.39), on Home, on Work and in the list: a question with the question,
 a result to accept, a limit reached. A mission that asked and works on meanwhile is among
@@ -429,11 +434,15 @@ and a piece handed out from inside a mission follows none.
 
 ## Its questions
 
+Stuck on something another of your agents may know, a mission asks that agent first, and you only where that did not
+settle it (0.8.74). What is yours to decide comes to you directly: a permission, a cost, people's data, a release.
+
 A mission asks through its own question, never through a message it sends. A question reaches the chat the mission
 reports to, with a button for each option, and is answered there in your own words, with a button, with
 `/mission answer <id> <answer>`, on the mission's page, or by telling the agent. The agent puts what it needs to know in
 the first line and what explains it after (0.8.73). On the page you can pick an option and add words to it, and an answer
-to a question that is no longer the open one is refused there, with the reason, rather than given to the next.
+to a question that is no longer the open one is refused there, with the reason, rather than given to the next. Answered
+away from the chat, the question there says the answer, and its buttons go (0.8.74).
 
 A message a mission sends by itself is a message, and an answer to it does not come back to the mission. So the chat
 the mission reports to is the first in the list an agent sends from, and marked as the mission's (0.8.39), and the
@@ -445,6 +454,14 @@ A mission does not stop at a question. A call that needs your approval is **park
 the mission goes on with whatever does not depend on it, and your answer (any time within a day) is its next turn.
 It waits for you once a turn finishes no step (checking on the approval is not progress), and a mission that ends
 withdraws what it parked. It runs at your approval level, as you.
+
+The question about a command has one more button, **Approve similar from this mission**: a yes to this command and to
+the ones like it, for this mission only, until it ends. The question says what that covers: `bun test` on any other file,
+say, or every command that only reads. From 0.8.74 it holds for a whole line, so `cd site && bun test a.test.ts | tail` is
+the same yes as `bun test b.test.ts` there. A command behind an `export` is covered behind that same `export`, not on its
+own. In a line with other commands, one that deletes, sends or installs something is covered only as it was written, and a
+line with a variable, a loop or a file it writes to is asked about every time. The same yes answers the mission's questions
+like this one that wait already, and says how many those were.
 
 ## Limits
 
@@ -458,6 +475,8 @@ withdraws what it parked. It runs at your approval level, as you.
 
 They are `[missions]` in `config.toml`, also under **Limits** on the dashboard's Missions page, with no restart. A mission takes them when it is made: a change reaches the
 missions started or drafted after it. One waiting for you holds no slot; the next waits in the queue and says what for.
+Once you answer it, it goes on at once, even where others have taken every slot since: until one of them ends or waits,
+one more is at work than the number says.
 The three limits were 8 hours, 100 turns and 100,000,000 tokens before 0.8.46, and the turns 250, at most 1,000,
 before 0.8.73. A value you set yourself is kept.
 
@@ -469,12 +488,13 @@ them in a draft's form: **Hours**, **Turns** and **Tokens**, in millions. A piec
 an automation's mission step, start with nobody there to say yes, so they keep the settings. A mission an automation
 leaves as a draft takes the settings too, and you change them in its form before you start it.
 
-**The limits of a mission under way** (0.8.73) are changed on its page: **Change limits**, under its meters, while it is
-queued, running, paused or waiting. The new number holds from the next check of its limits, and the turn at work is not
-cut off. A number at or under what the mission has already used is refused, with the least it can be. A mission that
-waits at a limit goes on by itself once it is under all of them, so there is nothing to press after that; **Continue**
-still adds what the setting gives. A mission done by a coding CLI has no **Turns** there, since no turn limit holds it.
-Only you can do this, or an admin: an agent cannot change the limits of a mission that has started, its own included.
+**The limits of a mission under way** (0.8.73) are changed on its page: **Change limits**, at the right of its tabs (on
+a phone, the sliders there), while it is queued, running, paused or waiting. The new number holds from the next check of
+its limits, and the turn at work is not cut off. A number at or under what the mission has already used is refused, with
+the least it can be. A mission that waits at a limit goes on by itself once it is under all of them, so there is nothing
+to press after that; **Continue** still adds what the setting gives. A mission done by a coding CLI has no **Turns**
+there, since no turn limit holds it. Only you can do this, or an admin: an agent cannot change the limits of a mission
+that has started, its own included.
 
 **One agent's own number of missions at once** is on its Settings page, **Missions at once**, or `[missions] per_agent`
 in its own `config.toml`: three for an agent that does long work, one for the rest. It is any whole number from 1 up

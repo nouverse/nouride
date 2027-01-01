@@ -2,8 +2,9 @@
  * Changes the nightly pass wants and a person decides — `docs/SPEC.md` §12.2.
  *
  * Proposed, never applied on the pass's own say: anything for `shared.md` (every agent reads it, in
- * every chat); and with `[memory] facts = "ask"`, everything. Proposals still waiting from `ask` are
- * applied by the next pass once the setting is back on `auto` (`applyWaiting`).
+ * every chat); what a connected app wrote, which is not its person's word (`writtenByApp`); and with
+ * `[memory] facts = "ask"`, everything. Proposals still waiting from `ask` are applied by the next pass
+ * once the setting is back on `auto` (`applyWaiting`); an app's wait for a person under any setting.
  *
  * One proposal per change, however many nights raise it. Watched on the live box on 2026-09-26: six
  * conversations each proposed a rewrite of the same fact, every one carrying something the others
@@ -23,18 +24,21 @@ import { join, listDir, randomHex, readTextFileIfExists, removePath } from "@nou
 import { withFileLock } from "@/commons/file-lock.ts";
 import type { ChangeCause, MemoryChange } from "./changes.ts";
 import { datedBefore, FOLLOW_UPS } from "./fact-dates.ts";
-import { factsOf, readProfile, type FactOperation, type Provenance, type Readers } from "./profile.ts";
-import { SAME_FACT, wordOverlap } from "./terms.ts";
-import { isSegment, SHARED, subjectFile, type Vault } from "./vault.ts";
-import { editProfile, writeSide, type ProfileWrites } from "./write.ts";
+import { findFact, keptOn, type FactOperation, type Provenance, type Readers } from "./profile.ts";
+import { likeness } from "./restate.ts";
+import { SAME_FACT } from "./terms.ts";
+import { isSegment, SHARED, type Vault } from "./vault.ts";
+import { editProfile, writeSide, type ProfileWrite, type ProfileWrites } from "./write.ts";
 
-export type ProposalReason = "shared" | "review";
+export type ProposalReason = "shared" | "review" | "app";
 
 export interface Proposal {
   id: string;
   createdAt: number;
   /** The episode it came from — the latest, once revised. */
   episode: string;
+  /** Every episode its words were written from, once revised: the earlier ones' words are still in it. */
+  episodes?: string[];
   /** When a later conversation last revised it. */
   revisedAt?: number;
   /** A person key, or `shared`. */
@@ -42,6 +46,8 @@ export interface Proposal {
   operation: FactOperation;
   /** What the fact said when this was proposed, for an update or a removal. */
   current?: string;
+  /** For an addition: a kept fact, by its words, that it disagrees with, where nothing said which of the two is true. */
+  against?: string;
   provenance: Provenance;
   why: ProposalReason;
 }
@@ -62,7 +68,7 @@ function isOperation(value: unknown): value is FactOperation {
 
 /** Who may read what it would write: person keys, and the group chat it came from when it came from one. */
 function isReaders(value: unknown): value is Readers {
-  return isObject(value) && Array.isArray(value.people) && value.people.every((person) => typeof person === "string") && (value.chat === undefined || typeof value.chat === "string");
+  return isObject(value) && Array.isArray(value.people) && value.people.every((person) => typeof person === "string") && (value.chat === undefined || typeof value.chat === "string") && (value.direct === undefined || value.direct === true);
 }
 
 /**
@@ -78,14 +84,17 @@ export function isProposal(value: unknown): value is Proposal {
     ID.test(value.id) &&
     isTime(value.createdAt) &&
     typeof value.episode === "string" &&
+    (value.episodes === undefined || (Array.isArray(value.episodes) && value.episodes.every((id) => typeof id === "string"))) &&
     (value.revisedAt === undefined || isTime(value.revisedAt)) &&
     typeof value.subject === "string" &&
     (value.subject === SHARED || isSegment(value.subject)) &&
     isOperation(value.operation) &&
     (value.current === undefined || typeof value.current === "string") &&
+    (value.against === undefined || typeof value.against === "string") &&
     (provenance.source === undefined || typeof provenance.source === "string") &&
+    (provenance.older === undefined || (Array.isArray(provenance.older) && provenance.older.every((id) => typeof id === "string"))) &&
     isReaders(provenance.readers) &&
-    (value.why === "shared" || value.why === "review")
+    (value.why === "shared" || value.why === "review" || value.why === "app")
   );
 }
 
@@ -99,6 +108,9 @@ function readProposal(raw: string): Proposal | null {
   }
 }
 
+/** The conversations whose words a proposal carries: its own, and those of a kept fact it holds the words of. */
+export const writtenFrom = (proposal: Proposal): string[] => [...new Set([...(proposal.episodes ?? [proposal.episode]), ...(proposal.provenance.older ?? [])])];
+
 /** Why a proposal that is there cannot be decided, and what to do about it. */
 const unreadable = (id: string) => `proposal ${id} is not one this build can read: fix or remove .proposals/${id}.json by hand`;
 
@@ -109,11 +121,12 @@ function proposalFile(vault: Vault, id: string): string {
 
 /**
  * Where both may be read: a DM reader must be a reader of each, a group fact must come from the same
- * group. A revision carries what the earlier proposal said, so it may go no further than either.
+ * group, and kept to direct chats when either was. A revision carries what the earlier proposal said, so it may go no
+ * further than either.
  */
 function narrower(a: Readers, b: Readers): Readers {
   const people = a.people.filter((person) => b.people.includes(person));
-  return { people, ...(a.chat !== undefined && a.chat === b.chat ? { chat: a.chat } : {}) };
+  return { people, ...(a.chat !== undefined && a.chat === b.chat ? { chat: a.chat } : {}), ...(a.direct || b.direct ? { direct: true as const } : {}) };
 }
 
 /**
@@ -126,14 +139,14 @@ function narrower(a: Readers, b: Readers): Readers {
  */
 export async function propose(
   vault: Vault,
-  input: Omit<Proposal, "id" | "createdAt" | "current" | "revisedAt">,
+  input: Omit<Proposal, "id" | "createdAt" | "revisedAt">,
   now: number,
   revises?: Proposal,
 ): Promise<{ proposal: Proposal; merged: boolean } | null> {
   const { operation } = input;
   if (!revises && operation.op === "add") {
-    const twin = (await listProposals(vault)).find((pending) => pending.subject === input.subject && pending.operation.op === "add" && wordOverlap(pending.operation.text, operation.text) >= SAME_FACT);
-    if (twin && twin.operation.op === "add" && wordOverlap(twin.operation.text, operation.text) === 1) return { proposal: twin, merged: true };
+    const twin = (await listProposals(vault)).find((pending) => pending.subject === input.subject && pending.operation.op === "add" && likeness(pending.operation.text, operation.text) >= SAME_FACT);
+    if (twin && twin.operation.op === "add" && likeness(twin.operation.text, operation.text) === 1) return { proposal: twin, merged: true };
     if (twin) revises = twin;
   }
   if (revises) {
@@ -148,19 +161,15 @@ export async function propose(
     await writeSide(proposalFile(vault, revises.id), (raw) => {
       const waiting = raw === null ? null : readProposal(raw);
       if (!waiting) return undefined;
-      revised = { ...waiting, ...input, provenance: { ...input.provenance, readers: narrower(waiting.provenance.readers, input.provenance.readers) }, revisedAt: now };
+      // What an app wrote is in it from then on, whoever's conversation says the rest.
+      revised = { ...waiting, ...input, episodes: [...new Set([...writtenFrom(waiting), input.episode])], ...(waiting.why === "app" ? { why: "app" as const } : {}), provenance: { ...input.provenance, readers: narrower(waiting.provenance.readers, input.provenance.readers) }, revisedAt: now };
       return `${JSON.stringify(revised, null, 2)}\n`;
     });
     if (revised) return { proposal: revised, merged: true };
     if (operation.op !== "add") return null;
     return await propose(vault, input, now);
   }
-  let current: string | undefined;
-  if (operation.op !== "add") {
-    const n = operation.n;
-    current = factsOf(readProfile((await readTextFileIfExists(subjectFile(vault, input.subject))) ?? "").body).find((fact) => fact.n === n)?.text;
-  }
-  const proposal: Proposal = { ...input, id: randomHex(6), createdAt: now, ...(current ? { current } : {}) };
+  const proposal: Proposal = { ...input, id: randomHex(6), createdAt: now };
   await writeSide(proposalFile(vault, proposal.id), () => `${JSON.stringify(proposal, null, 2)}\n`);
   return { proposal, merged: false };
 }
@@ -173,13 +182,21 @@ export async function listProposals(vault: Vault): Promise<Proposal[]> {
     // A file broken by hand, or of another build's shape, is left for a person; nothing here can act on it.
     if (proposal) out.push(proposal);
   }
-  return out.sort((a, b) => a.createdAt - b.createdAt);
+  // Those of one conversation by their ids: a folder gives them in an order of its own, and one an Undo brings back would
+  // stand in another place than before.
+  return out.sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
 }
 
+/** What a decision came to, with what taking it back needs: the text it left the file with, and the proposal it was about. */
 export type Decision =
-  | { status: "applied"; subject: string; changes: MemoryChange[] }
-  | { status: "denied"; subject: string }
+  | { status: "applied"; subject: string; changes: MemoryChange[]; after?: string; proposal?: Proposal }
+  | { status: "denied"; subject: string; proposal?: Proposal }
   | { status: "refused"; reason: string };
+
+/** What a profile's rewrite came to, as the decision that made it. */
+export function appliedOr(written: ProfileWrite, subject: string): Decision {
+  return written.status === "refused" ? { status: "refused", reason: written.reason } : { status: "applied", subject, changes: written.changes, ...(written.after ? { after: written.after } : {}) };
+}
 
 /**
  * Decide a proposal: read, decided and removed under its lock, which a revision takes too. Approving read the file,
@@ -194,33 +211,81 @@ async function decide(vault: Vault, id: string, decision: (proposal: Proposal) =
     const proposal = readProposal(raw);
     if (!proposal) return { status: "refused", reason: unreadable(id) };
     const decided = await decision(proposal);
-    if (decided.status !== "refused") removePath(file);
-    return decided;
+    if (decided.status === "refused") return decided;
+    removePath(file);
+    return { ...decided, proposal };
   });
 }
 
+/** A decided proposal, waiting again as it was. */
+export async function putBack(vault: Vault, proposal: Proposal): Promise<void> {
+  await writeSide(proposalFile(vault, proposal.id), () => `${JSON.stringify(proposal, null, 2)}\n`);
+}
+
+/** What becomes of the kept fact an approved one disagrees with: both hold, the new one takes its place, or both stay, in doubt. */
+export type Beside = "both" | "instead" | "in doubt";
+
 /** Apply a proposal, if the fact it names still says what it said — and what that changed, for the record. */
-export async function approveProposal(deps: ProfileWrites, id: string, cause: ChangeCause): Promise<Decision> {
+export async function approveProposal(deps: ProfileWrites, id: string, cause: ChangeCause, beside: Beside = "both"): Promise<Decision> {
   return await decide(deps.vault, id, async (proposal) => {
     const { operation } = proposal;
     const result = await editProfile(deps, proposal.subject, {
       // Named by its words, not its number: numbers move when anything above the fact is edited.
       operations: (facts) => {
-        if (operation.op === "add") return [operation];
-        const fact = facts.find((candidate) => candidate.text === proposal.current);
+        if (operation.op === "add") {
+          const kept = facts.find((fact) => fact.text === proposal.against);
+          if (!kept || beside === "both") return [operation];
+          return [beside === "instead" ? { op: "update", n: kept.n, text: operation.text } : { ...operation, against: kept.n }];
+        }
+        const fact = proposal.current === undefined ? undefined : findFact(facts, { n: operation.n, text: proposal.current });
         return fact ? [{ ...operation, n: fact.n }] : { refused: "that fact has changed since this was proposed: deny it and let the next night propose again" };
       },
-      provenance: proposal.provenance,
+      // It carries what each of its conversations said, so the fact it writes goes with any of them.
+      provenance: (replaced) => keptOn({ ...proposal.provenance, older: writtenFrom(proposal) }, replaced),
       cause,
       whole: true,
     });
-    return result.status === "refused" ? { status: "refused", reason: result.reason } : { status: "applied", subject: proposal.subject, changes: result.changes };
+    return appliedOr(result, proposal.subject);
+  });
+}
+
+/** A waiting proposal written again as `change` has it, under its lock; one decided meanwhile stays decided. */
+export async function rewriteProposal(vault: Vault, id: string, change: (waiting: Proposal) => Proposal): Promise<void> {
+  await writeSide(proposalFile(vault, id), (raw) => {
+    const waiting = raw === null ? null : readProposal(raw);
+    return waiting ? `${JSON.stringify(change(waiting), null, 2)}\n` : undefined;
   });
 }
 
 /** Drop a proposal. */
 export async function denyProposal(vault: Vault, id: string): Promise<Decision> {
   return await decide(vault, id, async (proposal) => ({ status: "denied", subject: proposal.subject }));
+}
+
+/**
+ * Drop every proposal written from one of these conversations, deleted: approved later, it would put their words back,
+ * into `shared.md` even. How many were dropped.
+ */
+export async function denyProposalsFrom(vault: Vault, episodes: ReadonlySet<string>): Promise<number> {
+  let dropped = 0;
+  for (const proposal of await listProposals(vault)) {
+    if (!writtenFrom(proposal).some((id) => episodes.has(id))) continue;
+    if ((await denyProposal(vault, proposal.id)).status === "denied") dropped += 1;
+  }
+  return dropped;
+}
+
+/**
+ * Take kept facts that are gone for good out of what still waits: a change to one can no longer be made, and quotes it,
+ * so it is dropped; an addition that disagreed with one no longer does. How many were dropped.
+ */
+export async function forgetQuoted(vault: Vault, gone: (subject: string, text: string) => boolean): Promise<number> {
+  let dropped = 0;
+  for (const { id, subject, current, against } of await listProposals(vault)) {
+    if (current !== undefined && gone(subject, current)) dropped += (await denyProposal(vault, id)).status === "denied" ? 1 : 0;
+    else if (against !== undefined && gone(subject, against)) await rewriteProposal(vault, id, ({ against: _, ...waiting }) => waiting);
+  }
+  return dropped;
 }
 
 /** How long a proposed follow-up waits for a person before it is dropped. */
@@ -243,14 +308,14 @@ export async function expireFollowUps(vault: Vault, now: number, today: string):
 }
 
 /**
- * Apply every waiting proposal that `facts = "auto"` would not have asked about — all but `shared.md`.
+ * Apply every waiting proposal that `facts = "auto"` would not have asked about — all but `shared.md` and what an app wrote.
  * One whose fact has changed since is left for a person, like a refused approval. How many changes it made.
  */
 export async function applyWaiting(deps: ProfileWrites, auto: (subject: string) => boolean): Promise<number> {
   let changes = 0;
   for (const proposal of await listProposals(deps.vault)) {
-    if (proposal.subject === SHARED || !auto(proposal.subject)) continue;
-    const decision = await approveProposal(deps, proposal.id, "pass");
+    if (proposal.subject === SHARED || proposal.why === "app" || !auto(proposal.subject)) continue;
+    const decision = await approveProposal(deps, proposal.id, "pass", "in doubt");
     if (decision.status === "applied") changes += decision.changes.length;
   }
   return changes;

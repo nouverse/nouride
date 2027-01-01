@@ -40,6 +40,7 @@ const REASONS: readonly [starts: RegExp, kind: ReasonKind, said: (...found: stri
   [/^the approvals it parked were not answered/, "approval", () => "nobody answered what it asked for"],
   [/^you have waited an hour for/, "working", () => "a background job still running after an hour"],
   [/^its model could not answer/, "retry", () => "tried again after its model failed"],
+  [/^your last turn ended because your replies reached the output limit/, "retry", () => "went on after its model ran out of room while thinking"],
   [/^the daemon restarted/, "restart", () => "after a restart"],
   [/^the agent was asleep/, "other", () => "its agent woke up"],
   [/^nothing has happened in this mission for an hour/, "other", () => "nothing had happened for an hour"],

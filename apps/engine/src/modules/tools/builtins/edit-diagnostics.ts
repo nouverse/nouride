@@ -163,7 +163,7 @@ function describeAnchor(sourceLines: string[], needleLines: string[]): string {
 }
 
 function trimEnd(line: string): string {
-  return line.replace(/[ \t]+$/, "");
+  return line.replace(/(?<![ \t])[ \t]+$/, "");
 }
 
 /**

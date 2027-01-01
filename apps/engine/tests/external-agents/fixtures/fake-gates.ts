@@ -13,7 +13,7 @@
  *   file says "room": that limit has ended. Where it says "quiet", only once `<folder>/<name>.says` is there: what a CLI says of a command comes seconds after its end.
  *   Where that one says "reads", in two parts, with a step between them open until `<folder>/<name>.read` is there; a
  *   session closed meanwhile says no more. Where it says "helper first" or "helper last", a helper the CLI started itself
- *   is refused for a limit of its own model, before it says that or after.
+ *   is refused for a limit of its own model, before it says that or after. `<session>.told` is there once it has said all.
  * - `HISTORY`: it answers what its session holds, each prompt's words and what it said by itself.
  *
  * Its sessions are kept in the folder, one file each, as a CLI keeps a transcript there: whoever writes last leaves its
@@ -150,6 +150,7 @@ export class Gates {
       cli.says(said);
       cli.ends();
       if (how === "helper last") cli.helperRefused();
+      writeFileSync(join(this.folder, `${id}.told`), "");
     });
   }
 

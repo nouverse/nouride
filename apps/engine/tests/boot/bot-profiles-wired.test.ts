@@ -17,6 +17,7 @@ import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { migrate } from "@/db/index.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { ProviderRegistry } from "@/modules/llm/providers.ts";
+import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { ensureControlToken } from "@/modules/web/control/index.ts";
 import { FakeGateway, tempDir } from "../helpers.ts";
 
@@ -52,6 +53,7 @@ test("a bot updated from its card says so there, and what was set goes when its 
       secrets,
       audit,
       state,
+      mcpTokens: new McpTokenStore(db, () => null),
       registry: { get: () => undefined, all: () => [] },
       providers: new ProviderRegistry(config.providers, secrets),
       pipeline: {},

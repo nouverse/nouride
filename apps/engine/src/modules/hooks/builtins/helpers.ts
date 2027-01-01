@@ -22,7 +22,7 @@
  */
 
 import { clipTrimmed, oneLine, plural } from "@nouride/shared";
-import { formatDuration } from "../format.ts";
+import { agentNamed, formatDuration } from "../format.ts";
 import type { Hook, HookContext } from "../types.ts";
 
 /** One thing at work in the background, as these commands list it. Built by the pipeline from the jobs that run. */
@@ -151,7 +151,7 @@ function answer(which: Which) {
         agent: ctx.agent.config.displayName || agentId,
         working: all.filter((one) => seen(ctx, one)),
         here: (one) => one.gatewayId === ctx.gatewayId && one.chatId === ctx.chatId,
-        nameOf: (id) => ctx.deps.registry.get(id)?.config.displayName || id,
+        nameOf: agentNamed(ctx),
         now: Date.now(),
         // What another agent asked can hold what its chat said: shown where that chat's own work would be.
         ...(which === "helpers" ? { forOthers: (ctx.deps.workingForOthers?.(agentId) ?? []).map((ask) => ({ by: ask.by, task: seen(ctx, ask) ? ask.task : null, startedAt: ask.startedAt })) } : {}),

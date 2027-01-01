@@ -1,6 +1,7 @@
 /**
  * A mission's notices as cards (`missions/cards.ts`, `missions/telling.ts`): its title, how it stands, what it says, and
- * Open, wherever its page opens from its chat; and the notice in words, answered with typed commands, where it does not.
+ * the way to its page, wherever that opens from its chat; and the notice in words, answered with typed commands, where
+ * it does not.
  *
  * Each moment a mission is told of is brought about on the service itself, once for each kind of chat. A chat held a
  * draft's goal and brief, a report as a file and four typed commands with ids in them, and a person read it to find out
@@ -54,6 +55,10 @@ interface Moment {
   options?: Parameters<typeof missionsHarness>[0];
 }
 
+/** How a draft is started and dropped from its chat: tapped, or told to its agent where nothing is drawn. */
+const START_OR_DROP = { buttoned: "", buttons: ["Start it", "Drop it"] };
+const BY_REPLY = "\n\nReply here to start it or drop it.";
+
 const MOMENTS: Moment[] = [
   {
     name: "started, by the person who typed its goal",
@@ -73,14 +78,16 @@ const MOMENTS: Moment[] = [
     name: "a draft its agent made",
     bring: (h) => start(h, { byAgent: "nova", proposed: true, brief: "Read the catalogue first." }),
     mark: "draft",
-    card: `📝 **The shop page**\nDraft, not started\n\n${GOAL}`,
+    card: `📝 **The shop page**\nDraft, not started\n\n${GOAL}${BY_REPLY}`,
+    ...START_OR_DROP,
     typed: (mission) => `📝 Draft ${short(mission)}`,
   },
   {
     name: "a draft one agent made for another",
     bring: (h) => start(h, { byAgent: "nox", agentId: "nova", proposed: true }),
     mark: "draft",
-    card: `📝 **The shop page**\nDraft by Nox for Nova, not started\n\n${GOAL}`,
+    card: `📝 **The shop page**\nDraft by Nox for Nova, not started\n\n${GOAL}${BY_REPLY}`,
+    ...START_OR_DROP,
     typed: (mission) => `📝 Draft ${short(mission)}`,
   },
   {
@@ -92,7 +99,8 @@ const MOMENTS: Moment[] = [
       return draft;
     },
     mark: "draft",
-    card: "📝 **The shop page**\nDraft changed: goal, checks \\(1\\). Not started\n\nPut the product on the shop.",
+    card: `📝 **The shop page**\nDraft changed: goal, checks \\(1\\). Not started\n\nPut the product on the shop.${BY_REPLY}`,
+    ...START_OR_DROP,
     typed: (mission) => `✎ Draft ${short(mission)} changed: `,
   },
   {
@@ -339,7 +347,7 @@ const MOMENTS: Moment[] = [
     },
     mark: "stopped",
     card: "✗ **The shop page**\nStopped by Sam",
-    typed: (mission) => `✗ The shop page (${short(mission)}) stopped: stopped by Sam`,
+    typed: (mission) => `✗ The shop page (${short(mission)}) stopped by Sam.`,
   },
   {
     name: "a draft dropped",
@@ -351,7 +359,7 @@ const MOMENTS: Moment[] = [
     },
     mark: "stopped",
     card: "✗ **The shop page**\nDropped by Sam",
-    typed: (mission) => `✗ The shop page (${short(mission)}) stopped: stopped by Sam`,
+    typed: (mission) => `✗ The shop page (${short(mission)}) dropped by Sam.`,
   },
   {
     name: "opened again after its end",
@@ -443,10 +451,11 @@ describe("where its page opens from its chat, each moment is a card", () => {
     });
   }
 
-  test("in the dashboard's own chat it is the same card, with no address: the page is there already", async () => {
+  test("in the dashboard's own chat it is the same card, with no address: the page is there already, and a draft's start is on it", async () => {
     for (const moment of MOMENTS) {
       const { one } = await told(moment, BESIDE);
-      expect({ name: moment.name, text: one.text, link: one.link }).toEqual({ name: moment.name, text: moment.card, link: undefined });
+      const buttons = moment.mark === "draft" ? undefined : moment.buttons;
+      expect({ name: moment.name, text: one.text, link: one.link, buttons: labels(one.buttons) }).toEqual({ name: moment.name, text: moment.card, link: undefined, buttons });
     }
   });
 });
@@ -478,7 +487,7 @@ describe("a draft's card says what its agent told its person of it, in their lan
   test("in place of its goal, which is an instruction and in English; the notice in words says the goal whole, as it did", async () => {
     const { h, draft, words, kept } = await drafted();
     expect([words(), kept()]).toEqual([GIST, GIST]);
-    expect(lastOf(h, draft).text).toBe(`📝 **The shop page**\nDraft, not started\n\n${GIST}`);
+    expect(lastOf(h, draft).buttoned).toBe(`📝 **The shop page**\nDraft, not started\n\n${GIST}`);
     const typed = await drafted({}, NONE);
     expect(lastOf(typed.h, typed.draft).text).toContain(GOAL);
     expect(lastOf(typed.h, typed.draft).text).not.toContain(GIST);
@@ -542,12 +551,6 @@ describe("what a chat is no longer sent, where the page has it", () => {
     }
   });
 
-  test("a draft's start and its drop are on its page, so its card has no buttons; in words it has both", async () => {
-    const card = await told(MOMENTS.find((one) => one.name === "a draft its agent made")!, LINKED);
-    expect(card.one.buttons).toBeUndefined();
-    const typed = await told(MOMENTS.find((one) => one.name === "a draft its agent made")!, NONE);
-    expect(labels(typed.one.buttons)).toEqual(["Start it", "Drop it"]);
-  });
 });
 
 describe("a press leaves the card as it stands now, still opening its page", () => {
@@ -557,7 +560,7 @@ describe("a press leaves the card as it stands now, still opening its page", () 
     const presses = { missions: found.h.missions, isAdmin: () => false, pageOf };
     const data = found.one.buttons!.find((button) => button.label === label)!.data;
     const pressed = () => (data.startsWith("mission:do:") ? new ActionPresses(presses) : new OptionPresses(presses)).press(press(data));
-    return { ...found, pressed, open: [{ label: "Open", url: address(found.mission) }] };
+    return { ...found, pressed, open: [{ label: "Open page", url: address(found.mission) }] };
   };
 
   test("a question answered: which answer, by whom, under what was asked", async () => {

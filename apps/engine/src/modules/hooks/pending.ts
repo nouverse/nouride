@@ -5,11 +5,12 @@
  * answering settled, and the reply has to say which of the three ways that happened.
  */
 
-import { type ApprovalDecision, type ApprovalRequest } from "@nouride/shared";
+import { escapeMarkdown } from "@nouride/gateways";
+import { type ApprovalDecision, type ApprovalRequest, asksInWords } from "@nouride/shared";
 import { adminOnly, adminOnlyChanges, adminOnlyNotice, mayAnswer as answerable } from "@/modules/tools/approval-answerers.ts";
 import type { Answerer } from "@/modules/tools/approval.ts";
 import type { HookContext, HookResult } from "./types.ts";
-import { formatDuration } from "./format.ts";
+import { agentNamed, formatDuration } from "./format.ts";
 
 
 /**
@@ -84,6 +85,11 @@ function pendingHere(ctx: HookContext): ApprovalRequest[] {
   const gate = ctx.deps.approvals;
   if (!gate.available) return [];
 
+  // What was put to the person's account stands in their one-to-one, whatever the platform calls that chat (`actsIn`):
+  // a channel of its own on Discord, the account's other address on WhatsApp.
+  const { chatType, senderAlso } = ctx.envelope;
+  const chats = new Set([ctx.chatId, ...(chatType === "dm" ? [ctx.senderId, ...(senderAlso ?? [])] : [])]);
+
   const agentIds = ctx.deps.registry.enabled().map((agent) => agent.config.id);
   // The addressed agent first, so a single pending request of its own is the one a bare `/approve`
   // resolves — the common case keeps its old behaviour exactly.
@@ -96,7 +102,7 @@ function pendingHere(ctx: HookContext): ApprovalRequest[] {
   const all: ApprovalRequest[] = [];
   for (const agentId of ordered) {
     const forAgent = gate.pendingForChat
-      ? gate.pendingForChat(agentId, ctx.gatewayId, ctx.chatId)
+      ? [...chats].flatMap((chatId) => gate.pendingForChat!(agentId, ctx.gatewayId, chatId))
       : gate.pending(agentId);
     for (const request of forAgent) {
       if (seen.has(request.id)) continue;
@@ -130,7 +136,9 @@ export function drainCoveredPending(ctx: HookContext): { drained: number; notice
   // `BALANCED_ASKS`, a `terraform destroy` is ungrantable and perfectly coverable — reading `grantable`
   // here would leave it sitting in the queue after the operator said "stop asking".
   // Only what this sender may answer: `/approvals balanced` in a room is a person's, not the room's.
-  const mine = pending.filter((request) => mayAnswer(ctx, request));
+  // Nor what an agent asked whose own level is careful for everyone: a person's level changes nothing there, so it waits.
+  const careful = new Set(ctx.deps.registry.enabled().filter((agent) => agent.config.approvals === "careful").map((agent) => agent.config.id));
+  const mine = pending.filter((request) => mayAnswer(ctx, request) && !careful.has(request.agentId));
   const neverCovered = mine.filter((request) => request.autoCoverable === false);
   const coverable = mine.filter((request) => request.autoCoverable !== false);
 
@@ -262,7 +270,7 @@ export async function answerApproval(
         `${pending.length} requests are waiting. Name one:`,
         // The agent, because two of these can be the same tool asked for by different agents working
         // at the same time, and then the tool name alone identifies nothing.
-        ...pending.map((request) => `- \`${request.id}\` ${request.agentId}: ${request.tool}`),
+        ...pending.map((request) => `- \`${request.id}\` ${escapeMarkdown(`${agentNamed(ctx)(request.agentId)}: ${request.tool}`)}`),
       ].join("\n"),
     };
   }
@@ -280,8 +288,9 @@ export async function answerApproval(
 
   // The downgrade is reported rather than swallowed. Someone who typed `always` and got a
   // one-time approval has to know, or they will be surprised at the next prompt and conclude the
-  // feature is broken.
-  if (decision === "allow-always" && request.grantable === false) {
+  // feature is broken. What a question in words of its own gives stays, so there an `always` is no more than a yes.
+  const always = decision === "allow-always" && !asksInWords(request);
+  if (always && request.grantable === false) {
     return {
       handled: true,
       reply:
@@ -292,7 +301,7 @@ export async function answerApproval(
   return {
     handled: true,
     reply:
-      decision === "allow-always"
+      always
         ? `Approved \`${id}\`, and I will not ask again for that exact command. \`/grants\` to review.`
         : `Approved \`${id}\`.`,
   };

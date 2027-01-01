@@ -15,7 +15,7 @@ import type { AgentRegistry } from "@nouride/persona";
 import { parseToml } from "@nouride/runtime";
 import type { LoadedAgent } from "@nouride/shared";
 import type { SettingRead, SettingValue } from "@nouride/wire";
-import { removeTomlKey, upsertTomlTable, type TomlValue } from "@/modules/config/edit.ts";
+import { removeTomlKey, removeTomlTable, upsertTomlTable, type TomlValue } from "@/modules/config/edit.ts";
 import { sameValue } from "@/modules/config/edit-check.ts";
 import { changedElsewhere } from "./elsewhere.ts";
 import { noSuchSetting, settingField, type SettingField } from "./fields.ts";
@@ -73,6 +73,12 @@ export function plannedIn(deps: ChangeDeps, command: SettingCommand, text: strin
   return written(deps, field, wanted.value === undefined ? undefined : asSaved(field, wanted.value, deps), text, agent);
 }
 
+/** `text` with the setting gone, written as a line of its table or, as a list of models is, in tables of its own: `[[llm.fallbacks]]`. */
+function withoutSetting(text: string, table: string, key: string): string {
+  const next = removeTomlKey(text, table, key);
+  return next === text ? removeTomlTable(text, `${table}.${key}`) : next;
+}
+
 /** The change made to the text, read back from it as the daemon would, and refused where nothing would load it or nothing changes. */
 function written(deps: ChangeDeps, field: SettingField, value: TomlValue | undefined, text: string, agent: LoadedAgent | undefined): Planned {
   const at = field.path.lastIndexOf(".");
@@ -82,7 +88,9 @@ function written(deps: ChangeDeps, field: SettingField, value: TomlValue | undef
   let next: string;
   try {
     before = readerOf(deps, text, agent)(field);
-    next = value === undefined ? removeTomlKey(text, table, key) : upsertTomlTable(text, table, { [key]: value });
+    // A list that stands in tables of its own, `[[llm.fallbacks]]`, goes first: a line beside them is a second one.
+    const listed = Array.isArray(value) && text !== removeTomlTable(text, field.path);
+    next = value === undefined ? withoutSetting(text, table, key) : upsertTomlTable(listed ? withoutSetting(text, table, key) : text, table, { [key]: value });
   } catch (err) {
     return { refused: `The settings file cannot be changed as it is: ${messageOf(err)}` };
   }

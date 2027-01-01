@@ -16,6 +16,7 @@
  *   turn-control.ts      the control API's, the hooks' and a mission's: stop, steer, status, end a conversation
  *   chat-directory.ts    the dashboard's: what a chat is, the rooms, the chats a job can reach, a line said in one
  *   tool-ports.ts        the tools': `send`, `attachment_read`, `delegate`, `ask_agent`
+ *   direct-call.ts       a connected app's: one tool call it makes by itself, as one of its person's agents
  *   job-turns.ts         the scheduler's turns, and where their output goes
  *
  * And what they are built from:
@@ -44,7 +45,7 @@
  */
 
 import type { KeyedQueue } from "@nouride/queue";
-import { createLogger, sessionIdFor, type ButtonPress, type Gateway, type LlmEffort, type LoadedAgent, type MessageEnvelope, type SessionKey, type Tool } from "@nouride/shared";
+import { createLogger, entryOf, sessionIdFor, type ButtonPress, type Gateway, type LlmEffort, type LoadedAgent, type MessageEnvelope, type SessionKey, type Tool } from "@nouride/shared";
 import { HookRegistry, ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { CronExecutors } from "@/modules/cron/scheduler.ts";
 import type { DaemonRestart } from "@/modules/update/restart.ts";
@@ -58,6 +59,7 @@ import { choicePresses } from "./choices.ts";
 import { Admission } from "./admission.ts";
 import { RoomMemory } from "./room-memory.ts";
 import { Batcher } from "./batcher.ts";
+import { agentHas, directCall, type DirectAnswer, type DirectCall } from "./direct-call.ts";
 import { AttachmentIntake } from "./attachments.ts";
 import { SessionLifecycle } from "./session-lifecycle.ts";
 import type { EndingConversation, EndMode } from "./conversation-end.ts";
@@ -79,6 +81,7 @@ import { chatQueue } from "./chat-queue.ts";
 import { commandMenu, slashCommands } from "./slash-commands.ts";
 import type { RoomMentionChoice } from "./room-mention.store.ts";
 import { WakeUps } from "./wake-ups.ts";
+import { chatKey } from "./waiting-wakes.ts";
 import { startAgain } from "./start-again.ts";
 import type { JobCompletion } from "@/modules/jobs/jobs.store.ts";
 import { TurnControl } from "./turn-control.ts";
@@ -126,7 +129,8 @@ export class Pipeline {
 
   constructor(private readonly deps: PipelineDeps) {
     this.modelOverrides = new ModelOverrides(deps.sessions);
-    this.secrets = deps.heldSecrets ? new ChatSecrets(deps.heldSecrets) : undefined;
+    const isProvider = (name: string) => entryOf(deps.config.providers, name) !== undefined;
+    this.secrets = deps.heldSecrets ? new ChatSecrets(deps.heldSecrets, Date.now, isProvider, () => deps.registry.all()) : undefined;
     this.voice = new Voice(deps);
     deps.notifier?.postBy?.((gateway, chatId, send) => this.voice.postLine(gateway, chatId, send));
     this.admission = new Admission(deps, (envelope) =>
@@ -207,7 +211,12 @@ export class Pipeline {
     this.turnContext.borrowSlot = () => this.queue.borrow();
     this.turnContext.resumeLater = (turn) => this.resumeLater(turn);
     this.turnContext.carryOn = (turn, goes) => this.wakes.carryOn(turn, goes);
-    this.inbox = new InboxDesk(deps, this.batcher, (envelope) => this.turnContext.holds(envelope));
+    // Addressed to this connection, or answered with no tag. A group's other talk that came while the daemon was down,
+    // and another agent's, get no notice.
+    const forUs = (envelope: MessageEnvelope) =>
+      !envelope.senderIsBot &&
+      (this.admission.addressedHere(envelope) || this.inbound.untaggedAnswerer({ gateway: envelope.gateway, gatewayId: envelope.gatewayId, chatId: envelope.chatId }) !== null);
+    this.inbox = new InboxDesk(deps, this.batcher, (envelope) => this.turnContext.holds(envelope), forUs);
     this.turnContext.settleMessage = (envelope) => this.inbox.settleWithTurn(envelope);
     // A delegate in the background that has run long, said to the agent it reports to — the road a quiet job's notice takes.
     this.turnContext.nudgeLead = (jobId, text) => {
@@ -306,12 +315,12 @@ export class Pipeline {
     return this.deps.externalAgents?.working?.() ?? [];
   }
 
-  /** Resolves when the queue is empty. Does not stop accepting work. */
-  async idle(): Promise<void> {
-    this.batcher.flush();
+  /** Resolves when nothing waits or is at work, in one chat or anywhere. Does not stop accepting work. */
+  async idle(chat?: { gatewayId: string; chatId: string }): Promise<void> {
+    this.batcher.flush(chat);
     // Deferred job wake-ups waiting for a turn to finish must push before the queue can be idle.
-    if (this.wakes.pending.size > 0) await Promise.all(this.wakes.pending);
-    await this.queue.idle();
+    await this.wakes.pending.queued(chat);
+    await this.queue.idle(chat && chatKey(chat));
   }
 
   /**
@@ -323,7 +332,7 @@ export class Pipeline {
    */
   async drain(): Promise<void> {
     this.batcher.flush();
-    if (this.wakes.pending.size > 0) await Promise.all(this.wakes.pending);
+    await this.wakes.pending.queued();
     await this.queue.drain();
     await this.deps.externalAgents?.stopAll?.();
   }
@@ -389,7 +398,13 @@ export class Pipeline {
 
   /** Whoever may write to the agent in that chat may press: an admin, or a sender its allowlist takes. */
   private mayPress(press: ButtonPress, to: LoadedAgent): boolean {
-    return this.isAdmin(press) || this.admission.senderAuthorized(to, { gatewayId: press.gatewayId, senderId: press.senderId } as MessageEnvelope);
+    return this.isAdmin(press) || this.admission.senderAuthorized(to, { gatewayId: press.gatewayId, senderId: press.senderId, senderAlso: press.senderAlso } as MessageEnvelope);
+  }
+
+  /** Whether an agent's own list of who may write to it has this person: asked of an app's before it sends for them. */
+  takesFrom(agentId: string, who: { gatewayId: string; senderId: string }): boolean {
+    const agent = this.deps.registry.get(agentId);
+    return agent !== undefined && this.admission.senderAuthorized(agent, who as MessageEnvelope);
   }
 
   /**
@@ -404,8 +419,8 @@ export class Pipeline {
    * Whether a command typed by this person would be taken (`Admission.takesCommandsFrom`): what a press on a button is
    * asked where the command it stands for is asked nothing more than the door.
    */
-  takesCommandsFrom(who: { gatewayId: string; chatId: string; senderId: string }): boolean {
-    return this.admission.takesCommandsFrom({ gatewayId: who.gatewayId, chatId: who.chatId, senderId: who.senderId });
+  takesCommandsFrom(who: Parameters<Admission["takesCommandsFrom"]>[0]): boolean {
+    return this.admission.takesCommandsFrom({ gatewayId: who.gatewayId, chatId: who.chatId, senderId: who.senderId, ...(who.senderAlso ? { senderAlso: who.senderAlso } : {}) });
   }
 
   /**
@@ -498,6 +513,9 @@ export class Pipeline {
   endConversation(...args: Parameters<TurnControl["endConversation"]>) { return this.control.endConversation(...args); }
   runningTurns() { return this.control.runningTurns(); }
   agentStatus(...args: Parameters<TurnControl["agentStatus"]>) { return this.control.agentStatus(...args); }
+  runningHere(...args: Parameters<TurnControl["runningHere"]>) { return this.control.runningHere(...args); }
+  directCall(call: DirectCall): Promise<DirectAnswer | null> { return directCall(this.turnContext, call); }
+  agentHas(agentId: string, tool: DirectCall["tool"]): boolean { return agentHas(this.turnContext, agentId, tool); }
   /** An agent's prompt against its model's window, as its last turn measured it: absent before its first turn. */
   windowFit(agentId: string) { return this.turnContext.windowFits.of(agentId); }
 

@@ -30,9 +30,10 @@ export interface JobSummary {
   /**
    * `once`: it turns itself off after the first run on its own time that told somebody something. `atOnce`: what it
    * says is not kept for the install's quiet hours. `lasts`: how long it runs once it is on, in milliseconds, before
-   * it turns itself off and says so; `endsAt`: the instant that falls on, the daemon's to write.
+   * it turns itself off and says so; `endsAt`: the instant that falls on, the daemon's to write. `elsewhere`: it goes to
+   * a chat that whoever asked may not see, named by neither `gatewayId` nor `chatId`.
    */
-  delivery: { mode: JobDeliveryMode; gatewayId?: string; chatId?: string; webhookUrl?: string; once?: true; atOnce?: true; lasts?: number; endsAt?: number };
+  delivery: { mode: JobDeliveryMode; gatewayId?: string; chatId?: string; elsewhere?: true; webhookUrl?: string; once?: true; atOnce?: true; lasts?: number; endsAt?: number };
   target: { gatewayId: string; chatId: string };
   session: JobSessionMode;
   createdBy: string;
@@ -48,7 +49,7 @@ export interface JobSummary {
    */
   disabledReason?: string;
   /** Proposed by an agent and not turned on yet (0.8.0): off until somebody turns it on. */
-  proposal?: { by: string; at: number; replaces?: string };
+  proposal?: { by: string; at: number; replaces?: string; app?: string };
   /** Who turned it on from its card: whom its missions run as. */
   turnedOnBy?: string;
   /** What its runs may send without asking again — a person's *always for this job* (0.8.0). */

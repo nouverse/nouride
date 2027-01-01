@@ -173,6 +173,9 @@ declare module "nouride-update" {
 
   export function checksumUrl(channel: ReleaseChannel, tag: string, checksums: string): string;
 
+  /** The download, or the checksum file's signature, did not check out: thrown by `installStaged`. */
+  export class VerificationFailed extends Error {}
+
   /** Verify what was downloaded, then swap it in. Does not restart anything. */
   export function installStaged(input: {
     installDir: string;

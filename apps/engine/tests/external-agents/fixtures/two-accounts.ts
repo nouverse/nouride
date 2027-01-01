@@ -44,6 +44,8 @@ interface Options {
   external?: Record<string, unknown>;
   /** What the CLIs left running, as it is kept for the next daemon. */
   leftRunning?: LeftRunningFile;
+  /** What the last looks at the agent's sign-ins found, as kept from before a restart, by `agent|account`. */
+  lastLooks?: Record<string, { signedIn: boolean | null; reason: string | null; at: number }>;
   /** The credentials its commands could have met, by name. */
   known?: Record<string, string>;
   /** The secrets its CLI is started with, as they are now. */
@@ -101,10 +103,12 @@ export function setup(options: Options = {}) {
     interactive: (cmd, opts) => spawnInteractive(cmd, { ...opts, tty: false }),
     spawn: (cmd, opts) => spawnLongLived(options.broken && opts.env.FAKE_TOKEN === options.broken ? ["/bin/false"] : cmd, opts),
     ...(options.leftRunning ? { leftRunning: options.leftRunning } : {}),
+    ...(options.lastLooks ? { signInChecks: { load: () => ({ ...options.lastLooks }), save: (kept) => void Object.assign(options.lastLooks!, kept) } } : {}),
     ...(options.used ? { fetch: makerOf(options.used) } : {}),
     knownSecrets: () => options.known ?? {},
     audit: { record: ({ action, details }) => void audits.push({ action, details }) },
-    accounts: { tokens: { get: (name: string) => name.replace(/^cli-fake-/, "tok-"), set: async () => {}, delete: async () => false } },
+    // `default` is an agent's own profile: no token of it is ever kept.
+    accounts: { tokens: { get: (name: string) => (name === "cli-fake-default" ? undefined : name.replace(/^cli-fake-/, "tok-")), set: async () => {}, delete: async () => false } },
   });
   services.push(service);
   const agent = {
@@ -166,7 +170,7 @@ export function setup(options: Options = {}) {
     /** Whether nothing is at work in any process: what a command did has ended, and the machine lists it no more. */
     quiet: () => service.processes.running("coder").every((one) => !service.processes.inUse(one)),
     /** Whether the CLI has said by itself all it has to say in a session, with no turn that has read it. */
-    said: (sessionId: string) => service.ownWords.saidAll(`coder|${sessionId}`),
+    said: (sessionId: string) => existsSync(join(gates, `${sessionId}.told`)) && service.ownWords.saidAll(`coder|${sessionId}`),
     /** A turn that waits has looked once more at what it waits for. */
     looked: async () => {
       const before = looks;

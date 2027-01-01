@@ -7,17 +7,19 @@
  * changed since is not put over it: the page shows it as it is saved, and offers the older changes beside it.
  *
  * There is a draft only once something was changed. Until then the page shows what the server sends, so an
- * automation a run is moving through, or one an agent's change was just accepted into, is followed as it is polled;
- * once there is a draft, the page holds it still against the polls until it is saved or discarded.
+ * automation a run is moving through, or one an agent's change was just accepted into, is followed as it is polled.
+ * Once there is a draft, what was changed in it is held still against the polls until it is saved or discarded, and
+ * the rest goes on following them (`carried`): a save sends only what the person changed. A part that both changed is
+ * the person's too, and the bar that saves says that the other change goes with it.
  *
  * Every change goes through the list's own operations (`lib/steps.ts`), which keep each path pointing forward; the
  * paths a move or a delete put back to their default are kept here, for the card to say.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { StepExit } from "@nouride/wire";
 import { useUnsaved } from "@/commons/lib/unsaved";
-import { changed, settled, type Draft } from "../lib/draft";
+import { carried, changed, differing, settled, type Draft } from "../lib/draft";
 import { baseOf, restored, type KeptDraft } from "../lib/kept-draft";
 import { addOnLine, addToLane, choosePath, copyOnLine, goOnDown, moveOnLine, pathsOf, removeDrawn, setLaneEnd, type Choice, type LaneEnds, type PathExit } from "../lib/paths";
 import { asKind, replaceStep, resetsBetween, setExit, type Changed, type ExitName, type ExitReset, type Step, type StepKind, type StepPick } from "../lib/steps";
@@ -36,6 +38,12 @@ export const OPEN_OWNER = "@owner";
 
 interface State {
   draft: Draft | null;
+  /** The automation as it was saved when the draft was begun, moved on as the draft is carried onto newer ones. */
+  from: Draft | null;
+  /** What a kept copy says it was made from: `from`, until somebody else changed what the person had. The page then opens asking about it. */
+  base: Draft | null;
+  /** What was changed elsewhere after the person had changed it here (`differing`). */
+  twice: string[];
   /** What is open: a step by its id, or one of the canvas's own boxes. */
   open: string | null;
   resets: ExitReset[];
@@ -43,17 +51,39 @@ interface State {
   keptAt: number | null;
   /** Changes kept from before the automation was changed by someone else: offered, not drawn. */
   older: KeptDraft | null;
+  /** What a save on its way was sent. Nothing is carried meanwhile: from before it, what was saved would read as changed elsewhere. */
+  sent: Draft | null;
+  /** The automation as it was at the last press. A landed save is not carried back onto it while the saved one is still being drawn. */
+  before: Draft | null;
 }
 
 /** A page as it opens: on the draft kept for it, where one is and the automation is as it was when the draft was made. */
 function opening(loaded: Draft, fresh: boolean, keeping: Keeping | null): State {
-  const blank: State = { draft: null, open: null, resets: [], keptAt: null, older: null };
+  const blank: State = { draft: null, from: null, base: null, twice: [], open: null, resets: [], keptAt: null, older: null, sent: null, before: null };
   const kept = keeping ? keptOf(keeping) : undefined;
   if (!kept) return blank;
   const draft = restored(kept.draft, loaded);
   // One being made has nothing it could have been changed under; what it opens with (an agent, a connection) is not it.
   if (!fresh && kept.base !== baseOf(loaded)) return { ...blank, older: kept };
-  return changed(loaded, draft) ? { ...blank, draft, keptAt: kept.at } : blank;
+  return changed(loaded, draft) ? { ...blank, draft, from: loaded, base: loaded, keptAt: kept.at } : blank;
+}
+
+/**
+ * A save has landed: only what it sent is dropped. A draft changed since the press stays, as changes over what was
+ * sent, to be carried onto the saved automation.
+ */
+function landedOn(state: State): State {
+  const { draft, sent } = state;
+  if (!sent) return state;
+  if (!draft || differing(sent, draft).length === 0) return { ...state, draft: null, from: null, base: null, twice: [], open: null, resets: [], keptAt: null, sent: null };
+  return { ...state, from: sent, base: sent, twice: [], keptAt: null, sent: null };
+}
+
+/** The state with its draft carried onto the automation as it is saved now. */
+function carriedOn(state: State, draft: Draft, from: Draft, loaded: Draft): State {
+  const mine = differing(from, draft);
+  const twice = [...new Set([...state.twice, ...differing(from, loaded).filter((part) => mine.includes(part))])];
+  return { ...state, from: loaded, base: twice.length > 0 ? state.base : loaded, twice, draft: carried(from, draft, loaded) };
 }
 
 export interface Editor {
@@ -82,8 +112,14 @@ export interface Editor {
   addToLane: (index: number, exit: PathExit, kind: StepPick) => void;
   /** Puts a draft back whole: what an undo does. */
   restore: (draft: Draft) => void;
+  /** Changed here and, since, elsewhere too: a save drops the other change of each. */
+  twice: readonly string[];
   /** Forgets a path's "put back to its default" note. */
   forget: (reset: ExitReset) => void;
+  /** A save set out with this draft, or (null) was refused. */
+  sending: (sent: Draft | null) => void;
+  /** It landed (`landedOn`). */
+  landed: () => void;
   /** Back to what the server holds. */
   discard: () => void;
   /** The draft was kept from an earlier visit, and is as it was left: when that was. */
@@ -104,26 +140,24 @@ export interface Editor {
  */
 export function useEditor(loaded: Draft, fresh: boolean, keeping: Keeping | null = null): Editor {
   const [state, setState] = useState<State>(() => opening(loaded, fresh, keeping));
+  // The automation changed under a draft: it is carried over before anything is drawn. One being made has nobody else's.
+  if (!fresh && !state.sent && state.draft && state.from && state.from !== loaded && state.before !== loaded) setState(carriedOn(state, state.draft, state.from, loaded));
   const draft = state.draft ?? loaded;
-  // What the draft was made from: the automation as it was when the first change was made, or when it was kept.
-  const base = useRef<string | null>(state.draft && keeping ? (keptOf(keeping)?.base ?? null) : null);
+  const mark = state.base ? baseOf(state.base) : null;
   const [key, id] = [keeping?.key, keeping?.id];
   useEffect(() => {
     if (!key || !id) return;
     const where = { key, id };
     if (state.draft === null || !changed(loaded, state.draft)) {
-      base.current = null;
       // Older changes that wait to be asked about are not this page's to forget by showing what is saved.
       if (state.older === null && keptOf(where)) keep(where, null);
       return;
     }
-    // As it was left: nothing to write, and its time stays the time it was left.
-    if (state.keptAt !== null) return;
-    base.current ??= baseOf(loaded);
-    keep(where, { draft: state.draft, at: Date.now(), base: base.current });
+    // One left as it was keeps the time it was left.
+    keep(where, { draft: state.draft, at: state.keptAt ?? Date.now(), base: mark ?? baseOf(loaded) });
     // `loaded` is asked again every few seconds: a draft is kept when it changes, not when the server answers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.draft, state.older, state.keptAt, key, id]);
+  }, [state.draft, mark, state.older, state.keptAt, key, id]);
   // What the floating chat asks before it opens an agent's work in this page's place (`lib/unsaved.ts`): a new one is
   // unsaved from its first key, not from being new.
   useUnsaved(state.draft !== null && changed(loaded, state.draft));
@@ -134,7 +168,7 @@ export function useEditor(loaded: Draft, fresh: boolean, keeping: Keeping | null
         const made = next(was.draft ?? loaded);
         // A path reset again replaces its older note; one set by hand since has none.
         const kept = was.resets.filter((old) => !made.reset?.some((now) => now.id === old.id && now.exit === old.exit) && made.draft.steps.some((step) => step.id === old.id));
-        return { ...was, draft: settled(made.draft), open: made.open === undefined ? was.open : made.open, resets: [...kept, ...(made.reset ?? [])], keptAt: null };
+        return { ...was, from: was.from ?? loaded, base: was.base ?? loaded, draft: settled(made.draft), open: made.open === undefined ? was.open : made.open, resets: [...kept, ...(made.reset ?? [])], keptAt: null };
       });
     },
     [loaded],
@@ -194,12 +228,15 @@ export function useEditor(loaded: Draft, fresh: boolean, keeping: Keeping | null
           const added = addToLane(held.steps, index, exit, kind);
           return { draft: { ...held, steps: added.steps }, ...(added.opened ? { open: added.opened } : {}) };
         }),
-      restore: (kept) => setState((was) => ({ ...was, draft: kept, keptAt: null })),
+      twice: state.draft ? differing(state.draft, loaded).filter((part) => state.twice.includes(part)) : [],
+      restore: (kept) => setState((was) => ({ ...was, from: was.from ?? loaded, base: was.base ?? loaded, draft: kept, keptAt: null })),
       forget: (reset) => setState((was) => ({ ...was, resets: was.resets.filter((one) => one !== reset) })),
-      discard: () => setState((was) => ({ draft: null, open: null, resets: [], keptAt: null, older: was.older })),
+      sending: (sent) => setState((was) => ({ ...was, sent, before: sent ? loaded : null })),
+      landed: () => setState(landedOn),
+      discard: () => setState((was) => ({ draft: null, from: null, base: null, twice: [], open: null, resets: [], keptAt: null, older: was.older, sent: null, before: null })),
       keptAt: state.keptAt,
       olderAt: state.older?.at ?? null,
-      bringBack: () => setState((was) => (was.older ? { ...was, draft: restored(was.older.draft, loaded), older: null, keptAt: null } : was)),
+      bringBack: () => setState((was) => (was.older ? { ...was, from: loaded, base: loaded, twice: [], draft: restored(was.older.draft, loaded), older: null, keptAt: null } : was)),
       // What is kept goes by the page's own rule once they no longer wait: forgotten, or replaced by what was drawn since.
       dropOlder: () => setState((was) => ({ ...was, older: null })),
       forgetKept: () => {

@@ -157,6 +157,8 @@ export class ModelCatalog {
   /** Drop what a profile's endpoint said: its URL or credential changed, and the old answer is not about the new one. */
   forget(profile: string): void {
     this.entries.delete(profile);
+    // One on its way was asked of the endpoint as it was: whoever asks next asks the new one, and it is not kept.
+    this.asking.delete(profile);
     for (const key of this.refused.keys()) if (key.startsWith(refusalKey(profile, ""))) this.refused.delete(key);
     if (this.kept[profile]) {
       delete this.kept[profile];
@@ -173,14 +175,15 @@ export class ModelCatalog {
   private ask(profile: string): Promise<Map<string, ListedModel> | null> {
     const pending = this.asking.get(profile);
     if (pending) return pending;
-    const request = this.fetch(profile)
+    const request: Promise<Map<string, ListedModel> | null> = this.fetch(profile)
       .catch(() => null)
       .then((models) => {
+        if (this.asking.get(profile) !== request) return models;
+        this.asking.delete(profile);
         this.entries.set(profile, { at: this.now(), models });
         if (models) this.keep(profile, models);
         return models;
-      })
-      .finally(() => this.asking.delete(profile));
+      });
     this.asking.set(profile, request);
     return request;
   }

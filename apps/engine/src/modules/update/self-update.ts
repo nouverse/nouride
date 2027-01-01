@@ -12,8 +12,8 @@
  * 2. **Swap the files.** Verified, atomic, with the previous version kept beside them.
  * 3. **End the process**, so the supervisor starts the new binary.
  *
- * If step 2 fails, step 1 has left a turn that will arrive and say the version did not
- * change — which is the right outcome, and better than a silent failure. If step 3's
+ * If step 2 throws, whoever asked has the error, and the turn of step 1 is taken away: left
+ * there, it came later and said the daemon had restarted. If step 3's
  * restart never brings the daemon back, the job is still in the table and fires whenever
  * something does.
  */
@@ -49,6 +49,7 @@ export interface SelfUpdateDeps {
 export interface RestartPacing {
   beatMs?: number;
   pollMs?: number;
+  now?: () => number;
 }
 
 /**
@@ -94,12 +95,11 @@ export interface WorkingJob {
 /**
  * Background jobs still at work. A restart kills them, so an update that waited only for turns cut a
  * forty-minute build or a coding agent's run in half as soon as the turn that started it ended. A service
- * is left out: it serves until it is stopped, so waiting for one could only ever end at the timeout. The
- * newest hundred, as the watchdog reads them — running jobs are recent.
+ * is left out: it serves until it is stopped, so waiting for one could only ever end at the timeout.
  */
 export function workingJobs(jobs: Pick<JobsPort, "listSnapshots"> | undefined, clis?: Partial<CliCommands>): () => WorkingJob[] {
   return () => [
-    ...(jobs?.listSnapshots({ limit: 100 }) ?? [])
+    ...(jobs?.listSnapshots({ running: true }) ?? [])
       .filter((job) => job.status === "running" && !job.service)
       .map(({ id, command, startedAt }) => ({ id, command, startedAt })),
     ...(clis?.cliCommands?.() ?? []),
@@ -127,14 +127,31 @@ export function restartWhenIdle(input: {
   /** How long after being asked it first looks — 250 ms; a test passes its own rather than waiting this one out. */
   beatMs?: number;
   now?: () => number;
+  /**
+   * Moves what is parked for after the restart another `PARKED_SECONDS` on: at the first look that waits, then each
+   * time half of that has passed. Left where it was, it fired during a long wait and said the restart was over.
+   */
+  repark?: () => void;
 }): void {
   const now = input.now ?? Date.now;
   const started = now();
+  let parkedAt: number | null = null;
+  const wait = () => {
+    if (input.repark && (parkedAt === null || now() - parkedAt >= PARKED_SECONDS * 500)) {
+      parkedAt = now();
+      try {
+        input.repark();
+      } catch (err) {
+        log.warn("could not move on what waits for the restart, so it may fire before it", { error: String(err) });
+      }
+    }
+    later(input.pollMs ?? 2_000);
+  };
   const later = (ms: number) => setTimeout(contained(log, "a restart waiting for the daemon to be idle could not go on", tick), ms);
   function tick(): void {
     let idle: boolean;
     try {
-      if (input.jobs?.().length) return void later(input.pollMs ?? 2_000);
+      if (input.jobs?.().length) return wait();
       idle = !input.busy();
     } catch (err) {
       // A store that cannot say what is running is not one saying nothing is: waited on as for a turn, so the limit
@@ -147,7 +164,7 @@ export function restartWhenIdle(input: {
       log.warn("restarting with work still running: it waited as long as it waits", { waited_ms: now() - started });
       return input.restart();
     }
-    later(input.pollMs ?? 2_000);
+    wait();
   }
   // After the swap, not before: a restart requested first would end the process holding the half-finished download.
   // And a beat after being asked, so the answer to whoever asked — a response, a chat reply — leaves first.
@@ -180,7 +197,7 @@ export function describeJobs(jobs: readonly WorkingJob[], at: number = Date.now(
  * dies mid-swap and never moves it, this is when somebody gets told the update may not have
  * finished — late, but an alarm that exists beats one that was consumed early.
  */
-const FALLBACK_SECONDS = 900;
+export const PARKED_SECONDS = 900;
 
 export interface SelfUpdateRequest {
   message: string;
@@ -227,9 +244,10 @@ export async function runSelfUpdate(
    * because they have different consequences. The agent has one call, having passed one
    * approval that covered both. Same ending either way.
    */
-  const { report, plan } = deps.staged
-    ? await installDownloaded(deps.dataDir)
-    : await applyPluginUpdate(deps.dataDir);
+  const { report, plan } = await (deps.staged ? installDownloaded(deps.dataDir) : applyPluginUpdate(deps.dataDir)).catch((err: unknown) => {
+    if (followUp) dropFollowUp(deps.cron, followUp);
+    throw err;
+  });
 
   /**
    * Armed as the restart happens. Until then it is parked fifteen minutes out.
@@ -261,7 +279,10 @@ export async function runSelfUpdate(
     deps.requestRestart(`update to ${plan.to}`);
   };
   const waits = Boolean(deps.busy) && !deps.immediately;
-  restartWhenIdle({ busy: waits ? deps.busy! : () => false, restart, ...(waits && deps.jobs ? { jobs: deps.jobs } : {}), ...deps.pacing });
+  const repark = () => {
+    if (followUp) deps.cron.update(followUp, { trigger: { kind: "at", at: Date.now() + PARKED_SECONDS * 1000 } }, "update");
+  };
+  restartWhenIdle({ busy: waits ? deps.busy! : () => false, restart, repark, ...(waits && deps.jobs ? { jobs: deps.jobs } : {}), ...deps.pacing });
   const jobs = waits ? (deps.jobs?.() ?? []) : [];
 
   return {
@@ -278,6 +299,15 @@ export async function runSelfUpdate(
   };
 }
 
+/** After an install that threw. Its own failure is logged, so that the install's error is the one that is told. */
+function dropFollowUp(cron: CronPort, id: string): void {
+  try {
+    cron.delete(id, "update");
+  } catch (err) {
+    log.warn("could not remove the follow-up of an update that failed, so it still fires", { job: id, error: String(err) });
+  }
+}
+
 /** The turn that comes back. Created before anything is touched — see the header. */
 function scheduleFollowUp(deps: SelfUpdateDeps, request: SelfUpdateRequest): string {
   const job = deps.cron.create({
@@ -286,13 +316,13 @@ function scheduleFollowUp(deps: SelfUpdateDeps, request: SelfUpdateRequest): str
     // Live from the moment it is written, so a swap that kills the process still leaves an alarm.
     enabled: true,
     /**
-     * Parked, not scheduled — see {@link FALLBACK_SECONDS}. `runSelfUpdate` moves it to the
+     * Parked, not scheduled — see {@link PARKED_SECONDS}. `runSelfUpdate` moves it to the
      * delay the caller asked for once the swap is finished.
      *
      * An absolute instant rather than a duration string: `JobTrigger` holds epoch
      * milliseconds, and the `"20s"` spelling belongs to the parser the control API runs.
      */
-    trigger: { kind: "at", at: Date.now() + FALLBACK_SECONDS * 1000 },
+    trigger: { kind: "at", at: Date.now() + PARKED_SECONDS * 1000 },
     payload: { kind: "agentTurn", message: followUpMessage(request.message, null) },
     target: { gatewayId: request.gatewayId, chatId: request.chatId },
     delivery: { mode: "announce" },
@@ -301,7 +331,7 @@ function scheduleFollowUp(deps: SelfUpdateDeps, request: SelfUpdateRequest): str
     keepAfterRun: false,
     createdBy: "update",
   });
-  log.info("follow-up parked", { job: job.id, fallback_in_seconds: FALLBACK_SECONDS });
+  log.info("follow-up parked", { job: job.id, fallback_in_seconds: PARKED_SECONDS });
   return job.id;
 }
 

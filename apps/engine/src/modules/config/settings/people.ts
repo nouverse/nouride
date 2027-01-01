@@ -12,9 +12,10 @@ import { keepBefore } from "@/commons/backups.ts";
 import { VERSION } from "@/commons/version.ts";
 import type { FactsMode, Person } from "@nouride/shared";
 import { addMissingPeopleKeys, removePerson as removePersonFromToml, upsertPerson } from "@/modules/config/edit-blocks.ts";
-import { canonicalPersonId, idsOf, refusePersonId } from "@/modules/people/match.ts";
-import { freeKey, readPeople, refusePersonKey } from "@/modules/people/entry.ts";
+import { canonicalPersonId, idsOf, refuseAccount, refusePersonId } from "@/modules/people/match.ts";
+import { freeKey, personAsWritten, readPeople, refusePersonKey } from "@/modules/people/entry.ts";
 import { validatePeople } from "@/modules/config/global/validate-people.ts";
+import { readToml } from "@/modules/config/toml-lines.ts";
 import { holdingConfigFile } from "./file.ts";
 import type { Edited, HeldConfig } from "@/modules/config/config-file.ts";
 import { patchPersonFile, peopleDirOf, personFileText, readPeopleDir, type PersonFields } from "@/modules/people/files.ts";
@@ -33,8 +34,8 @@ const log = createLogger("settings");
  */
 export type PeopleWriteDeps = Pick<SettingsDeps, "config" | "configPath" | "audit" | "keyHeld">;
 
-/** A field of a person's form a refusal names (0.8.23): their name, their key, their accounts. */
-export type PersonField = "name" | "key" | "ids";
+/** A field of a person's form a refusal names (0.8.23): their name, their key, their accounts, one that can be nobody's. */
+export type PersonField = "name" | "key" | "ids" | "account";
 
 /** A save that went through, with the person as they now are. */
 export type SavedPerson = { ok: true; restartRequired: boolean; person: Person } | Extract<SaveResult<PersonField>, { ok: false }>;
@@ -64,10 +65,20 @@ export function personByHandle(people: readonly Person[], handle: string): Perso
  * (a name and a notes line edited by hand were put back by the next People save). Before the move, and in a
  * config with no such folder, the `[[people]]` block as the daemon read it.
  */
-function peopleNow(deps: Pick<PeopleWriteDeps, "config" | "configPath">): { dir: string | null; people: readonly Person[] } {
+export function peopleNow(deps: Pick<PeopleWriteDeps, "config" | "configPath">): { dir: string | null; people: readonly Person[]; unread: readonly string[] } {
   const dir = peopleDirOf(deps.configPath);
   const read = readPeopleDir(dir);
-  return read ? { dir, people: read.people } : { dir: null, people: deps.config.people };
+  return read ? { dir, people: read.people, unread: read.unread } : { dir: null, people: deps.config.people, unread: [] };
+}
+
+/**
+ * Why nobody can say whose these accounts are, or null. One that nobody read here holds may stand in a person's file
+ * that does not load: written onto somebody else it was then two people's, and the first was left out altogether once
+ * their file was put right.
+ */
+export function ownerUnknown(ids: readonly string[], people: readonly Person[], unread: readonly string[]): string | null {
+  const nobodys = ids.filter((id) => !people.some((person) => idsOf(person).includes(id)));
+  return unread.length > 0 && nobodys.length > 0 ? `whose ${nobodys.join(", ")} is cannot be told until this is put right: ${unread[0]}` : null;
 }
 
 /** One person written where they live: their own file, patched, or their `[[people]]` block. */
@@ -115,7 +126,15 @@ export async function savePerson(
     expectedIds?: string[];
   },
 ): Promise<SavedPerson> {
-  return await holdingConfigFile(deps, (file) => writePerson(deps, file, params));
+  return await holdingConfigFile(deps, async (file) => {
+    const { people, unread } = peopleNow(deps);
+    const named = [...(params.person.ids ?? []), ...(params.account ? [params.account] : [])].map(canonicalPersonId).filter(Boolean);
+    const doubt = ownerUnknown(named, people, unread);
+    if (doubt) return { ok: false, field: "ids", error: doubt };
+    // Only of one nobody holds yet: an account a file has held all along does not stop a change to a name or to notes.
+    const nobodys = named.filter((id) => !people.some((person) => idsOf(person).includes(id))).map(refuseAccount).find((why) => why !== null);
+    return nobodys ? { ok: false, field: "account", error: nobodys } : writePerson(deps, file, params);
+  });
 }
 
 /**
@@ -409,10 +428,12 @@ const PRINT = "# moved as: ";
 
 /**
  * The people a block says, as a print: each as the file the move writes for them, in key order. Their words, not the
- * file's layout: a version that lays `config.toml` out again without changing anyone is no change.
+ * file's layout: a version that lays `config.toml` out again without changing anyone is no change. Nor is one that
+ * reads an account another way, which is why the accounts are as the block spells them: a print that changed with the
+ * reading had the old block written over everybody's newer file.
  */
 function printOf(people: readonly Person[]): string {
-  return sha256Text([...people].sort((a, b) => a.key.localeCompare(b.key)).map((person) => personFileText(person)).join("\n"));
+  return sha256Text([...people].sort((a, b) => a.key.localeCompare(b.key)).map((person) => personFileText(personAsWritten(person))).join("\n"));
 }
 
 /** The `[[people]]` block as `config.toml` holds it now, and the print the last move left under its comment. */
@@ -479,13 +500,17 @@ export async function movePeopleToFiles(deps: PeopleWriteDeps): Promise<number> 
   });
 }
 
-/** `source` with the moved-and-kept comment above its first `[[people]]`, and under it the print of what was moved. */
+/**
+ * `source` with the moved-and-kept comment above its first `[[people]]`, or the list they are written as, and under it
+ * the print of what was moved. Found as TOML reads them, and put at the top where neither is found: with no print in
+ * the file, every start moved the block again, and a person removed since came back with their accounts.
+ */
 function markPeopleMoved(source: string, print: string): string {
-  const lines = source.split("\n");
-  const kept = lines.filter((line) => line !== MOVED && !line.startsWith("# not read while people/ exists") && !line.startsWith(PRINT));
-  const at = kept.findIndex((line) => /^\[\[people\]\]/.test(line));
-  if (at === -1) return source;
-  kept.splice(at, 0, MOVED, NOT_READ, `${PRINT}${print}`);
+  const kept = source.split("\n").filter((line) => line !== MOVED && !line.startsWith("# not read while people/ exists") && !line.startsWith(PRINT));
+  const doc = readToml(kept.join("\n"));
+  const header = doc.headers.find((one) => one.path.length === 1 && one.path[0] === "people");
+  const list = doc.entries.find((entry) => entry.table.length === 0 && entry.key[0] === "people");
+  kept.splice(header?.line ?? list?.start ?? 0, 0, MOVED, NOT_READ, `${PRINT}${print}`);
   return kept.join("\n");
 }
 

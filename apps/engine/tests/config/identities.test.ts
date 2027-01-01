@@ -47,6 +47,46 @@ beforeEach(async () => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("linking an identity", () => {
+  test("an id written into the person's file by hand stays through a link and an unlink", async () => {
+    mkdirSync(join(dir, "people"));
+    const file = join(dir, "people", "sam.toml");
+    writeFileSync(file, `[person]\nname = "Sam"\nids = ["telegram:555"]\n`);
+    config.people = [{ key: "sam", name: "Sam", ids: ["telegram:555"] }];
+    writeFileSync(file, `[person]\nname = "Sam"\nids = ["telegram:555", "discord:999"]\n`);
+
+    expect((await settings.linkIdentity({ identity: "web:usr_1", target: { person: "sam" } })).ok).toBe(true);
+    expect(readFileSync(file, "utf8")).toContain('ids = ["telegram:555", "discord:999", "web:usr_1"]');
+
+    writeFileSync(file, readFileSync(file, "utf8").replace('"web:usr_1"', '"web:usr_1", "discord:7"'));
+    expect((await settings.unlinkIdentity({ identity: "web:usr_1" })).ok).toBe(true);
+    expect(readFileSync(file, "utf8")).toContain('ids = ["telegram:555", "discord:999", "discord:7"]');
+  });
+
+  test("while a person's file does not load, an account that nobody else holds is neither moved nor taken off", async () => {
+    const files = { sam: `[person]\nname = "Sam\nids = ["telegram:555", "web:usr_1"]\n`, alex: `[person]\nname = "Alex"\nids = ["telegram:7"]\n`, zed: `[person]\nname = "Zed"\n` };
+    mkdirSync(join(dir, "people"));
+    for (const [key, text] of Object.entries(files)) writeFileSync(join(dir, "people", `${key}.toml`), text);
+    config.people = [{ key: "alex", name: "Alex", ids: ["telegram:7"] }, { key: "sam", name: "Sam", ids: ["telegram:555", "web:usr_1"] }, { key: "zed", name: "Zed" }];
+    const sams = { ok: false, error: expect.stringContaining("people/sam.toml") };
+    expect(await settings.unlinkIdentity({ identity: "web:usr_1" })).toMatchObject(sams);
+    expect(await settings.linkIdentity({ identity: "telegram:555", target: { person: "alex" } })).toMatchObject(sams);
+    expect(await settings.savePerson({ person: { key: "alex", name: "Alex", ids: ["telegram:7", "telegram:555"] } })).toMatchObject(sams);
+    expect(readFileSync(join(dir, "people", "alex.toml"), "utf8")).toBe(files.alex);
+    // What is known goes on: whose this one is stands in a file that loads.
+    expect(await settings.linkIdentity({ identity: "telegram:7", target: { person: "zed" } })).toMatchObject({ ok: true, person: { key: "zed", ids: ["telegram:7"] } });
+    expect(await settings.savePerson({ person: { key: "alex", name: "Alexandra" } })).toMatchObject({ ok: true });
+  });
+
+  test("a folder named like a person's file holds nobody's account, so linking goes on; a file under a name that is not read may hold it", async () => {
+    mkdirSync(join(dir, "people", "archive.toml"), { recursive: true });
+    writeFileSync(join(dir, "people", "alex.toml"), `[person]\nname = "Alex"\n`);
+    config.people = [{ key: "alex", name: "Alex" }];
+    const link = (identity: string) => settings.linkIdentity({ identity, target: { person: "alex" } });
+    expect(await link("telegram:555")).toMatchObject({ ok: true, person: { key: "alex", ids: ["telegram:555"] } });
+    writeFileSync(join(dir, "people", "Sam.toml"), `[person]\nname = "Sam"\nids = ["web:usr_1"]\n`);
+    expect(await link("web:usr_1")).toMatchObject({ ok: false, error: expect.stringContaining("people/Sam.toml") });
+  });
+
   test("a new person by name, with a key; a second of the same name gets one of their own", async () => {
     const first = await settings.linkIdentity({ identity: "web:usr_1", target: { name: "Gading" } });
     expect(first).toMatchObject({ ok: true, person: { key: "gading", ids: ["web:usr_1"], name: "Gading" } });
@@ -181,7 +221,7 @@ describe("the routes", () => {
       await next();
     });
     registerAccessRoutes(hono as never, {
-      access: { revoke: () => true, resolve: () => ({}) },
+      access: { get: () => null, revoke: () => true, resolve: () => ({}) },
       autoApprove: { forget: (gatewayId: string, senderId: string) => forgotten.push(`${gatewayId} ${senderId}`) },
     } as never);
 
@@ -197,12 +237,15 @@ describe("the routes", () => {
   });
 
   test("approved but not linked: why, in the server's words for the CLI, and what it means in the page's (0.8.23)", async () => {
+    told.length = 0;
     const approved = await app("admin").request("/access/approve?code=ABC&as=person:ghost", { method: "POST" });
     expect(await approved.json()).toMatchObject({
       ok: true,
       warning: 'approved, but not linked: no person "ghost"',
       plain: "Approved, but not linked to the person you chose. Whoever runs the server can see why.",
     });
+    // They are let in all the same, and hear it once.
+    expect(told).toEqual([{ gatewayId: "telegram:nero", chatId: "814", text: "You are approved. Go ahead, message me again." }]);
   });
 
   test("linking another account is an admin's", async () => {

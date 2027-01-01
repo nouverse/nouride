@@ -84,5 +84,5 @@ async function probeVideo(ffmpeg: string, localPath: string): Promise<{ duration
   const { stderr } = await runFfmpeg(ffmpeg, localPath, []);
   const match = /Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/.exec(stderr);
   const seconds = match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) : 0;
-  return { durationSec: seconds > 0 ? seconds : null, hasAudio: /Stream #\S+.*: Audio:/.test(stderr) };
+  return { durationSec: seconds > 0 ? seconds : null, hasAudio: /^[ \t]*Stream #.*: Audio:/m.test(stderr) };
 }

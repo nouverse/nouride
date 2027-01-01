@@ -12,11 +12,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync, existsSync, renameSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installStaged, checksumFor } from "../src/install.ts";
+import { installStaged, checksumFor, VerificationFailed } from "../src/install.ts";
 import { eventually, sleep } from "./wait.ts";
 
 let root: string;
@@ -231,9 +231,10 @@ describe("applying an update", () => {
     const { path } = buildTarball("NEW");
     const wrong = "0".repeat(64);
 
-    await expect(
-      installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${wrong}  ./${URLS.artifact}.tar.gz`) }),
-    ).rejects.toThrow(/checksum mismatch/);
+    const refused = installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${wrong}  ./${URLS.artifact}.tar.gz`) });
+    await expect(refused).rejects.toThrow(/checksum mismatch/);
+    // What the caller throws the download away by.
+    await expect(refused).rejects.toBeInstanceOf(VerificationFailed);
 
     expect(readFileSync(join(installDir, "nouride"), "utf8")).toContain("OLD");
     expect(existsSync(join(installDir, ".nouride-previous", "nouride"))).toBe(false);
@@ -261,6 +262,15 @@ describe("applying an update", () => {
     expect(readFileSync(join(installDir, "nouride"), "utf8")).toContain("OLD");
   });
 
+  test("what an install killed while it unpacked left is removed by the next", async () => {
+    existingInstall("OLD");
+    mkdirSync(join(installDir, ".nouride-unpack-left", "dashboard"), { recursive: true });
+    writeFileSync(join(installDir, ".nouride-unpack-left", "nouride"), "half");
+    const { path, sha256 } = buildTarball("NEW");
+    await installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${sha256}  ./nouride-linux-x64.tar.gz\n`) });
+    expect(existsSync(join(installDir, ".nouride-unpack-left"))).toBe(false);
+  });
+
   test("the unpack directory does not survive a failure", async () => {
     existingInstall("OLD");
     const { path } = buildTarball("NEW");
@@ -269,6 +279,84 @@ describe("applying an update", () => {
     expect(
       spawnSync("sh", ["-c", `ls -d ${installDir}/.nouride-unpack-* 2>/dev/null | wc -l`]).stdout.toString().trim(),
     ).toBe("0");
+  });
+});
+
+describe("installing again after a swap that could not be undone", () => {
+  test("keeps the old part that stands only among the previous build", async () => {
+    existingInstall("OLD");
+    mkdirSync(join(installDir, ".nouride-previous"));
+    renameSync(join(installDir, "dashboard"), join(installDir, ".nouride-previous", "dashboard"));
+    const { path, sha256 } = buildTarball("NEW");
+    await installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${sha256}  ./${URLS.artifact}.tar.gz`) });
+    expect(readFileSync(join(installDir, ".nouride-previous", "dashboard", "index.html"), "utf8")).toBe("OLD");
+  });
+});
+
+// A folder that may not be written cannot be moved to another parent, or emptied, unless it is root asking.
+describe.skipIf(process.getuid?.() === 0)("a new file that cannot be moved in", () => {
+  const locked: string[] = [];
+  afterEach(() => {
+    for (const path of locked.splice(0)) if (existsSync(path)) chmodSync(path, 0o755);
+  });
+  const lock = (...paths: string[]) => {
+    for (const path of paths) chmodSync(path, 0o500);
+    locked.push(...paths);
+  };
+
+  test("the old one of that name is put back with the rest, the binary too", async () => {
+    existingInstall("OLD");
+    rmSync(join(releaseDir, "dashboard", "index.html"), { force: true });
+    mkdirSync(join(releaseDir, "skills"));
+    const marker = "NEW";
+    writeFileSync(join(releaseDir, "nouride"), `#!/bin/sh\necho ${marker}\n`);
+    lock(join(releaseDir, "dashboard"));
+    const path = join(root, "release.tar.gz");
+    expect(spawnSync("tar", ["-czf", path, "-C", releaseDir, "."]).status).toBe(0);
+    const sha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
+
+    const failed = installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${sha256}  ./nouride-linux-x64.tar.gz\n`) });
+    await expect(failed).rejects.toThrow("the swap failed and was rolled back");
+    expect(readFileSync(join(installDir, "nouride"), "utf8")).toContain("OLD");
+    expect(readFileSync(join(installDir, "dashboard", "index.html"), "utf8")).toBe("OLD");
+  });
+
+  test("a link in its place that leads nowhere, a disk not plugged in, is still there", async () => {
+    existingInstall("OLD");
+    rmSync(join(installDir, "dashboard"), { recursive: true });
+    symlinkSync(join(root, "a-disk", "dashboard"), join(installDir, "dashboard"));
+    lock(join(releaseDir, "dashboard"));
+    writeFileSync(join(releaseDir, "nouride"), "#!/bin/sh\necho NEW\n");
+    const path = join(root, "release.tar.gz");
+    expect(spawnSync("tar", ["-czf", path, "-C", releaseDir, "."]).status).toBe(0);
+    const sha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
+    const failed = installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${sha256}  ./nouride-linux-x64.tar.gz\n`) });
+    await expect(failed).rejects.toThrow("the swap failed and was rolled back");
+    expect(readlinkSync(join(installDir, "dashboard"))).toBe(join(root, "a-disk", "dashboard"));
+  });
+
+  test("what cannot be put back is named with where its old copy is, and nothing says rolled back", async () => {
+    existingInstall("OLD");
+    mkdirSync(join(releaseDir, "skills", "kept"), { recursive: true });
+    writeFileSync(join(releaseDir, "skills", "kept", "a.md"), "x");
+    writeFileSync(join(releaseDir, "nouride"), "#!/bin/sh\necho NEW\n");
+    rmSync(join(releaseDir, "dashboard", "index.html"), { force: true });
+    // `skills` goes in and cannot be taken out again; `dashboard`, after it, cannot go in.
+    lock(join(releaseDir, "skills", "kept"), join(releaseDir, "dashboard"));
+    locked.push(join(installDir, "skills", "kept"));
+    const path = join(root, "release.tar.gz");
+    expect(spawnSync("tar", ["-czf", path, "-C", releaseDir, "."]).status).toBe(0);
+    const sha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
+
+    const said = await installStaged({ installDir, tarball: path, ...URLS, swap: ["nouride", "skills", "dashboard"], fetchImpl: serve(path, `${sha256}  ./nouride-linux-x64.tar.gz\n`) }).then(
+      () => "installed",
+      (err: Error) => err.message,
+    );
+    expect(said).toContain("could not be undone");
+    expect(said).not.toContain("rolled back");
+    expect(said).toContain(`${join(installDir, "skills")} was not put back, its old copy is at ${join(installDir, ".nouride-previous", "skills")}`);
+    expect(readFileSync(join(installDir, "nouride"), "utf8")).toContain("OLD");
+    expect(readFileSync(join(installDir, "dashboard", "index.html"), "utf8")).toBe("OLD");
   });
 });
 

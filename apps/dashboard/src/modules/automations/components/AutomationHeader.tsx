@@ -7,8 +7,8 @@
  *
  * One the reader only reads has none of these: a line under its name says whose it is and why it is on their page.
  *
- * Under the head, why it is off where it turned itself off: after it kept failing, as a warning, or after it told, for
- * one set to tell once, which is what it was asked to do and is said as information.
+ * Under the head, why it is off where nobody paused it: after it kept failing, or did not get through its one time, as a
+ * warning, or after it told, for one set to tell once, which is what it was asked to do and is said as information.
  */
 
 import { useMutation } from "@tanstack/react-query";
@@ -20,7 +20,6 @@ import { automationAsk, PAGE_ASKS } from "@/commons/components/agents/page-asks"
 import { ProposalBar } from "@/commons/components/jobs/ProposalBar";
 import { ReadOnlyNote } from "@/commons/components/people/ReadOnlyNote";
 import { useConfirm } from "@/commons/components/ui/confirm";
-import { Details } from "@/commons/components/ui/Details";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { InlineTitle } from "@/commons/components/ui/InlineTitle";
 import { Tag } from "@/commons/components/ui/Tag";
@@ -30,7 +29,7 @@ import { readsOnly } from "@/commons/lib/by-person";
 import { runOutcomeToast } from "@/commons/lib/run-outcome";
 import { cn } from "@/commons/lib/utils";
 import type { Draft } from "../lib/draft";
-import { endedAndOff, toldAndOff } from "../lib/watch";
+import { endedAndOff, firedAndOff, missedAndOff, toldAndOff, turnedOffWords } from "../lib/watch";
 import { START } from "../lib/words";
 import { startOf } from "./StartCard";
 
@@ -213,7 +212,7 @@ export function AutomationHeader({
       {only && automation ? <ReadOnlyNote thing={automation} /> : null}
       {proposal ? (
         <p className="text-sm text-base-content/70">
-          It stays off until somebody turns it on.
+          {proposal.app ? `Asked for ${proposal.app}, a connected app. ` : ""}It stays off until somebody turns it on.
           {proposal.replaces ? (
             <>
               {" "}
@@ -241,13 +240,18 @@ export function AutomationHeader({
         <p role="status" data-off="told" className="rounded-[14px] bg-info/10 px-3 py-2 text-sm text-info">
           {only ? "It told you, and turned itself off." : "It told you, and turned itself off. Turn it on to be told again."}
         </p>
+      ) : automation && firedAndOff(automation) ? (
+        <p role="status" data-off="fired" className="rounded-[14px] bg-info/10 px-3 py-2 text-sm text-info">
+          It ran at its time, and turned itself off.
+        </p>
+      ) : automation && missedAndOff(automation) ? (
+        <p role="status" data-off="missed" className="rounded-[14px] bg-warning/10 px-3 py-2 text-sm text-warning">
+          Its time passed without a run, so it turned itself off. Give it a new time to run it.
+        </p>
       ) : automation && !automation.enabled && automation.disabledReason ? (
-        <div data-off="failing" className="rounded-[14px] bg-warning/10 px-3 py-2 text-sm text-warning">
-          <p>{only ? "It was turned off after it kept failing." : "It was turned off after it kept failing. Turn it on to try again."}</p>
-          <Details>
-            <p>{automation.disabledReason}</p>
-          </Details>
-        </div>
+        <p role="status" data-off="failing" className="rounded-[14px] bg-warning/10 px-3 py-2 text-sm text-warning">
+          {turnedOffWords(automation.disabledReason, only)}
+        </p>
       ) : null}
     </header>
   );

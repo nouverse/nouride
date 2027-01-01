@@ -59,6 +59,29 @@ const job = (agentId: string) => ({
   target: { gatewayId: "telegram:nouva", chatId: "1" },
 });
 
+describe("a new time zone alone", () => {
+  const made = async (schedule: Record<string, unknown>) => ((await (await post("/cron", { ...job("nouva"), cron: undefined, ...schedule })).json()) as { job: { id: string } }).job.id;
+
+  test("is the schedule's, and the next run moves with it; one that is none is refused", async () => {
+    const id = await made({ cron: "15 21 * * *" });
+    const before = store.get(id)!.nextRunAt!;
+    expect((await post(`/cron/${id}`, { tz: "Asia/Tokyo" })).status).toBe(200);
+    expect(store.get(id)!.trigger).toEqual({ kind: "cron", expr: "15 21 * * *", tz: "Asia/Tokyo" });
+    // 21:15 in Tokyo is two hours before 21:15 in Jakarta.
+    expect((before - store.get(id)!.nextRunAt!) % 86_400_000).toBeOneOf([7_200_000, 7_200_000 - 86_400_000]);
+
+    const refused = await post(`/cron/${id}`, { tz: "Not/AZone" });
+    expect(refused.status).toBe(400);
+    expect(store.get(id)!.trigger).toMatchObject({ tz: "Asia/Tokyo" });
+  });
+
+  test("is refused for a job no time of day starts, which it would change nothing of", async () => {
+    const refused = await post(`/cron/${await made({ every: "15m" })}`, { tz: "Asia/Tokyo" });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toContain("time zone alone");
+  });
+});
+
 describe("which agent runs a job", () => {
   test("none, or one that does not exist, is refused with a sentence saying so", async () => {
     const none = await post("/cron", job(""));

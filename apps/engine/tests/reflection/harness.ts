@@ -133,6 +133,7 @@ export function learning(options: HarnessOptions = {}) {
     throughCli,
     /** The provider profiles the pass asked for, in order. */
     profiles,
+    db,
     drafts,
     candidates,
     asked,

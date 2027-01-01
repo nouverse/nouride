@@ -6,7 +6,7 @@
  * wrapper writes the code to a file beside its log as it ends (`withExitFile`), and the start reads it.
  */
 
-import { fileExistsSync, processCommandLine, readTextFileSync, removePath } from "@nouride/runtime";
+import { processCommandLine, readPlainTextFile, removePath, statFile } from "@nouride/runtime";
 import { contained, createLogger } from "@nouride/shared";
 import type { JobRecord, JobStatus } from "./jobs.store.ts";
 
@@ -23,6 +23,15 @@ export function exitPathOf(logPath: string): string {
   return `${logPath.replace(/\.log$/, "")}.exit`;
 }
 
+/** The code in it. None, and what is no file of a wrapper's, is no number: one of those kept the daemon from starting. */
+function codeIn(path: string): number {
+  try {
+    return Number.parseInt(readPlainTextFile(path, 1_024) ?? "", 10);
+  } catch {
+    return Number.NaN;
+  }
+}
+
 /**
  * A code written is how it ended. With none, it is still at work only where its pid is the wrapper that names this
  * job's file: a pid is reused after a reboot, and a zombie's command line is empty. Anything else was cut off: the
@@ -30,22 +39,29 @@ export function exitPathOf(logPath: string): string {
  */
 function howItEnded(job: { pid: number | null; logPath: string }, commandLineOf: (pid: number) => string | null = processCommandLine): WhileDown {
   const path = exitPathOf(job.logPath);
-  const code = fileExistsSync(path) ? Number.parseInt(readTextFileSync(path).trim(), 10) : Number.NaN;
+  const code = codeIn(path);
   if (Number.isInteger(code)) return { kind: "ended", exitCode: code };
   if (job.pid !== null && commandLineOf(job.pid)?.includes(path)) return { kind: "running" };
   return { kind: "cut-off" };
 }
 
+/** When a cut-off job's work stopped, as near as it is on record: its log's last line, or its start when it wrote none. */
+export function cutAtOf(job: Pick<JobRecord, "logPath" | "startedAt">): number {
+  return Math.max(job.startedAt, statFile(job.logPath)?.mtimeMs ?? job.startedAt);
+}
+
 /**
  * How a row the previous daemon left `running` is settled at this start, its exit file taken: done, failed with its
  * code, or cut off. Null for a command still at work, which is followed instead. A helper's or an ask's turn was that
- * process's, and is cut off with it.
+ * process's, and is cut off with it. `endedAt`: when its code was written, which is when it ended.
  */
-export function settledAtStart(job: Pick<JobRecord, "kind" | "pid" | "logPath">): { status: JobStatus; exitCode: number | null } | null {
+export function settledAtStart(job: Pick<JobRecord, "kind" | "pid" | "logPath">): { status: JobStatus; exitCode: number | null; endedAt?: number } | null {
   const how = job.kind === "command" ? howItEnded(job) : ({ kind: "cut-off" } as const);
   if (how.kind === "running") return null;
+  const written = statFile(exitPathOf(job.logPath))?.mtimeMs;
   void removePath(exitPathOf(job.logPath));
-  return how.kind === "ended" ? { status: how.exitCode === 0 ? "succeeded" : "failed", exitCode: how.exitCode } : { status: "interrupted", exitCode: null };
+  if (how.kind !== "ended") return { status: "interrupted", exitCode: null };
+  return { status: how.exitCode === 0 ? "succeeded" : "failed", exitCode: how.exitCode, ...(written ? { endedAt: Math.round(written) } : {}) };
 }
 
 /**

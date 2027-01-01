@@ -196,11 +196,27 @@ Profil adalah fakta di bawah heading. Tiap baris menyebut asalnya dan siapa yang
   automation bukan follow-up. Semuanya didaftar tersendiri di prompt, dan dihapus ketika percakapan
   berikutnya (atau agent, lewat `memory_write`) menyatakannya selesai atau harinya sudah lewat.
   Follow-up yang diusulkan dan gak diputuskan siapa pun gugur setelah dua minggu, atau begitu harinya lewat.
+- **`(in doubt 7f2a)`** (0.8.74) ada di belakang dua fakta yang gak mungkin sama-sama benar. Kedua barisnya membawa
+  empat karakter yang sama, dan keduanya tetap ada sampai kamu bilang mana yang benar. Agent yang mengingat salah
+  satunya diberi tahu apa kata yang lain.
+- **`(still true on YYYY-MM-DD)`** (0.8.74) adalah hari terakhir kamu, atau sebuah percakapan, bilang rencana itu masih
+  berlaku.
+
+Yang diajarkan sebuah percakapan dibandingkan dengan yang sudah tersimpan (0.8.74). Hal yang sama dengan kata lain tetap
+satu baris. Yang berubah, misalnya kerjaan baru atau ganti HP, menggantikan yang lama tanpa bertanya. Kalau dua fakta
+gak mungkin sama-sama benar dan gak ada yang menunjukkan mana yang benar, keduanya disimpan dan kamu ditanya. Yang
+dibandingkan cuma fakta yang boleh dibaca orang yang sama di tempat yang sama. Kalau ada fakta baru yang mendekati yang
+tersimpan, pass bertanya sekali lagi ke modelnya untuk percakapan itu, sekitar seribu token.
+
+Rencana tanpa batas waktu yang gak dibicarakan siapa pun selama 90 hari juga ditanyakan. Ia gak pernah dihapus sendiri.
 
 Apakah fakta dipelajari adalah pilihan: `facts` bernilai `off`, `ask` (tiap perubahan menjadi
 Proposal) atau `auto` (langsung diterapkan), untuk semua orang, dan bisa ditimpa per orang di tab
-People. Pengetahuan bersama dibaca di setiap chat, jadi ia hanya pernah diusulkan, gak pernah
-langsung diterapkan, dan hanya dengan `propose_shared`. Yang diusulkan pass adalah yang bukan milik
+People. Yang ditulis [aplikasi yang tersambung](/id/docs/manual/connected-apps/) bukan kata-kata
+orangnya sendiri: sejak 0.8.74 itu menjadi Proposal juga dengan `auto`, dan percakapan yang dimiliki
+atau disimpan sebuah aplikasi menyebutkannya di tempat agent membacanya lagi. Pengetahuan bersama
+dibaca di setiap chat, jadi ia hanya pernah diusulkan, gak pernah langsung diterapkan, dan hanya
+dengan `propose_shared`. Yang diusulkan pass adalah yang bukan milik
 siapa pun secara khusus: di rumah tangga, aturan rumah, siapa yang tinggal di sana dan perangkat
 rumahnya; di tim (0.8.54), apa yang dibuatnya dan untuk siapa, siapa yang bertanggung jawab atas apa,
 dan keputusan serta aturan yang dipegang semua orang. Cara software dipasang, dan kemajuan satu
@@ -214,7 +230,7 @@ sebelumnya: tinggal satu undo.
 
 | Di mana agent sedang bicara | Percakapan yang boleh diingatnya |
 |---|---|
-| DM dengan seseorang | Yang diikuti orang itu, di agent mana pun: DM-nya dan grup-grupnya |
+| DM dengan seseorang | Yang diikuti orang itu, di agent mana pun: DM-nya dan grup-grupnya, juga dari sebelum kamu menambahkannya ke People |
 | Sebuah grup | Milik grup itu sendiri |
 | Token MCP untuk seseorang | Seperti DM dengan orang itu, dibatasi ke agent yang disebut token tersebut |
 
@@ -327,7 +343,7 @@ lengkap dengan **Undo**.
 | **People** | Semua orang yang punya profil: fakta mereka, dari mana tiap fakta berasal dan siapa yang boleh membacanya, apakah fakta dipelajari untuk mereka (`off`, `ask`, `auto`), versi lama profilnya, dan **Forget**. **Notes** membuka notes mereka dari People, teks dan dialog yang sama. |
 | **Timeline** | Percakapan per hari, yang terbaru dulu, dengan ringkasan, tag, orang, dan tingkat pentingnya, plus yang gagal diproses pass, untuk dicoba ulang. |
 | **Shared** | `shared.md`, yang diketahui semua agent. |
-| **Proposals** | Perubahan yang menunggu persetujuan orang: fakta selama `facts = "ask"`, dan apa pun untuk `shared.md`. |
+| **Proposals** | Yang menunggu keputusan orang: dua fakta yang bertentangan, kamu pilih yang benar atau simpan keduanya; perubahan fakta selama `facts = "ask"`, yang ditulis aplikasi yang tersambung, dan apa pun untuk `shared.md`; dan rencana lama, yang masih berlaku atau dihapus. Tiap jawaban punya **Undo** selama sepuluh menit. |
 | **Settings** | Nightly pass, helper model (model milik pass, yang juga meringkas percakapan panjang) dan apakah ia jalan, berapa ringkasan terbaru yang dibawa tiap prompt, dan pencarian berdasarkan makna. |
 
 **Tidy tags** dan **Graph view** membuka dua alat yang dijelaskan di [Tag](#tag) dan di bawah ini.
@@ -432,6 +448,11 @@ menjelaskan cara menyimpannya.
   dipotong dulu, jadi yang dia katakan sejak potongan terakhir ikut hilang. Snapshot mingguan di atas tetap
   menyimpannya sampai dirotasi keluar, chat yang masih terbuka dengannya sampai `/new`, dan log turn
   selama `session_days`.
+- **Nama yang juga sebuah kata:** nama yang di chat-mu juga dipakai sebagai kata biasa (Will, May,
+  Bagus) dihapus dari percakapan orang lain hanya di tempat ia ditulis sebagai nama: `Bagus`, `BAGUS`
+  atau `@bagus`. Kamu diberi tahu berapa percakapan yang masih memuat kata itu. Sebuah nama dianggap
+  kata biasa kalau minimal tiga percakapan menulisnya dengan huruf kecil tanpa membahas orang itu, dan
+  jumlahnya lebih banyak daripada yang membahas dia.
 - **Secret gak pernah sampai ke memori:** transkrip diredaksi sebelum dilihat model, dan pass diberi
   instruksi untuk gak pernah menulis kredensial, kode atau alamat.
 
@@ -480,8 +501,6 @@ tetap di tempatnya: masing-masing diganti ketika percakapan atau fakta-nya di-em
 yang gak bisa dihubungi, atau model yang kamu ganti lalu kembalikan, membiarkan pencarian berdasarkan
 makna seperti semula.
 
-Nouride juga bisa menyajikan memori ke tool lain sebagai server MCP: mencari dan membaca sebagai
-seseorang, dan menyimpan percakapan dari tempat lain untuk diarsipkan malam ini. Lihat
-**Integrations** di dashboard.
-
-![Integrations: server MCP Nouride, dan satu key per aplikasi](/media/dashboard-integrations.png)
+Aplikasi AI lain juga bisa memakai memori ini: mencari dan membacanya seperti kamu, dan menyimpan
+percakapan dari tempat lain untuk diarsipkan malam ini, masing-masing setelah kamu nyalakan untuk
+aplikasi itu. [Aplikasi terhubung →](/id/docs/manual/connected-apps/)

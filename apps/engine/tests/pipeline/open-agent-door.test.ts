@@ -97,6 +97,16 @@ describe("who is let in", () => {
     expect(conversationsOf(h.db, "nouva")).toEqual([]);
   });
 
+  test("who is written down for an account is told whether only the open agent let it in", async () => {
+    const told: [string, boolean][] = [];
+    const h = await install({ deps: () => ({ learnAccount: (from, stranger) => void told.push([`${from.gatewayId} ${from.senderId}`, stranger]) }) });
+    await h.dm("nora", { text: "hello" });
+    await h.dm("nora", { text: "hello", senderId: OWNER });
+    await h.dm("nouva", { text: "hello", senderId: OWNER });
+    await h.dm("nouva", { text: "hello" });
+    expect(told).toEqual([[`telegram:nora ${STRANGER}`, true], [`telegram:nora ${OWNER}`, false], [`telegram:nouva ${OWNER}`, false]]);
+  });
+
   test("an open agent that is switched off lets nobody new in: no answer, no code, and nothing counted", async () => {
     // What an admin reaches for when the bot is abused: the agent's own switch. Its connection stays up, and the door
     // read the agent whether it was on or off, so strangers went on being answered.

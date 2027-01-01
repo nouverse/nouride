@@ -17,10 +17,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { MessageSquareShare } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { AdminsOnlyNote } from "@/commons/components/ui/AdminsOnlyNote";
+import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { showsError } from "@/commons/lib/held-read";
 
 const MIN_HOPS = 1;
 const MAX_HOPS = 20;
@@ -55,7 +57,7 @@ export function MentionSettings() {
   });
 
   // A daemon with no config file to write gets no control rather than a dead one.
-  if (settings.error || !settings.data) return null;
+  if (showsError(settings) || !settings.data) return null;
 
   const savedEnabled = settings.data.mentionsEnabled;
   const savedHops = settings.data.mentionMaxHops;
@@ -65,7 +67,7 @@ export function MentionSettings() {
   const parsedHops = Number.parseInt(hopsValue, 10);
   const hopsValid = Number.isInteger(parsedHops) && parsedHops >= MIN_HOPS && parsedHops <= MAX_HOPS;
   const editable = settings.data.editable !== false;
-  const writable = canWrite(me.data ?? null);
+  const writable = isAdmin(me.data ?? null);
 
   const dirtyEnabled = currentEnabled !== savedEnabled;
   const dirtyHops = hopsValid && parsedHops !== savedHops;
@@ -93,6 +95,7 @@ export function MentionSettings() {
               : "Off. Agents cannot trigger each other. An @mention in a reply is treated as plain text and does not start a new turn."}
           </p>
           {!editable && <NoSettingsFile keys={["[agents] mentions_enabled", "mention_max_hops"]} />}
+          <AdminsOnlyNote />
         </div>
 
         <div className="flex items-center gap-3">

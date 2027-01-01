@@ -72,6 +72,27 @@ function said(senderId: string, options: { chatType?: ChatType; admin?: boolean;
   } as unknown as HookContext;
 }
 
+describe("in a one-to-one that has an id of its own", () => {
+  const PUT = { gatewayId: "discord:bot", chatId: "214" };
+
+  test("a typed answer finds what was put to the account, by the account's other address too", async () => {
+    const first = await asked("214", "exec", PUT);
+    expect((await answerApproval(said("214", { chatType: "dm", where: { ...PUT, chatId: "channel-of-214" } }), "allow-once")).reply).toBe(`Approved \`${first}\`.`);
+    const second = await asked("214", "exec", PUT);
+    const byOtherAddress = said("214@lid", { chatType: "dm", where: { ...PUT, chatId: "214@lid" } });
+    expect((await answerApproval(byOtherAddress, "allow-once")).reply).toBe("Nothing is waiting for approval.");
+    expect((await answerApproval({ ...byOtherAddress, envelope: { ...byOtherAddress.envelope, senderAlso: ["214"] } }, "deny")).reply).toBe(`Denied \`${second}\`.`);
+  });
+
+  test("typed in a room they are in, or by somebody else in their own chat, it finds nothing", async () => {
+    const id = await asked("214", "exec", PUT);
+    for (const ctx of [said("214", { where: { ...PUT, chatId: "room-1" } }), said("999", { chatType: "dm", where: { ...PUT, chatId: "channel-of-999" } })]) {
+      expect((await answerApproval(ctx, "allow-once")).reply).toBe("Nothing is waiting for approval.");
+    }
+    expect(status(id)).toBe("pending");
+  });
+});
+
 const status = (id: string) => (db.prepare<{ status: string }>("SELECT status FROM approvals WHERE id = ?").get(id) as { status: string }).status;
 
 describe("in a room", () => {

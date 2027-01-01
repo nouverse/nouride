@@ -1329,11 +1329,16 @@ export interface MemorySection {
 
 /**
  * Nouride as an MCP server, at `/mcp`: other tools (Claude Code, an editor) reach this install's
- * memory and personas with tokens a person owns. The other direction — an agent using someone
+ * agents, memory and personas with tokens a person owns. The other direction — an agent using someone
  * else's MCP server — is per agent, switched on from the library (`agents/<id>/mcp.toml`).
  */
 export interface McpServerSection {
   enabled: boolean;
+  /**
+   * The longest one call waits for an agent's answer, whatever the app asks for; the work goes on after it. Below the
+   * hundred seconds after which a proxy in front (Cloudflare's among them) ends a request that has said nothing.
+   */
+  maxWaitSeconds: number;
 }
 
 export interface MemorySemanticSection {

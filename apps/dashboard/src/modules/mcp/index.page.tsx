@@ -1,5 +1,5 @@
 /**
- * Configure → MCP (0.7.19): the install's MCP servers. Added once — by hand or from the catalog — and switched on per
+ * Connectors (0.7.19): the install's MCP servers. Added once — by hand or from the catalog — and switched on per
  * agent, beside Skills because it is the same shape: one library, a switch for each agent. Each agent's MCP tab holds
  * only its switches and, when it needs one, its own credential.
  */
@@ -118,7 +118,7 @@ export default function McpLibraryPage({ install, agent }: { install?: string; a
 
       {tab !== "installed" ? null : library.isPending ? (
         <ListLoading />
-      ) : (
+      ) : !library.data ? null : (
         <ListCard title={`${servers.length} connector${servers.length === 1 ? "" : "s"} added`}>
           {servers.length === 0 ? (
             <EmptyState pose="delivery" title="No connectors yet" description="Find one in Explore, or add one by hand, then switch it on for the agents that should use it." />

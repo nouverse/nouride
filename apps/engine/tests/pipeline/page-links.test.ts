@@ -179,7 +179,7 @@ describe("a page made by work the answering turn did not do", () => {
         return {
           linkFor: linksFor({ dashboard: () => config.dashboard, hasAccount: () => true }),
           // The job store as the turn reads it: this one command's record, and nothing running or owed otherwise.
-          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", agentId: "nouva", startedAt: Date.now() - 60_000, endedAt: null, command: "API_KEY=sk-live-0123456789abcdefghij python3 make_dashboard.py" } : null) : () => []) }) as never,
+          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", agentId: "nouva", startedAt: Date.now() - 60_000, endedAt: null, command: "API_KEY=sk-live-0123456789abcdefghij python3 make_dashboard.py" } : null) : () => (name === "logDirFor" ? folder : [])) }) as never,
         };
       },
     });

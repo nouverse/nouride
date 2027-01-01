@@ -16,7 +16,7 @@ import { agentSkillPool, skillsDirFor, writeNewSkill, type AgentRegistry } from 
 import { migrate } from "@/db/index.ts";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
 import { CandidateStore, DraftStore, ReflectionEngine, ToolMemory } from "@/modules/reflection/index.ts";
-import { BODY_CHARS, draftRefusal, NEW_BODY_CHARS } from "@/modules/reflection/draft-lint.ts";
+import { BODY_CHARS, draftRefusal, NEW_BODY_CHARS, notAProcedure } from "@/modules/reflection/draft-lint.ts";
 import { refusedNote } from "@/modules/reflection/synthesis.ts";
 import { fakeAgent } from "../helpers.ts";
 
@@ -207,6 +207,17 @@ describe("what a drafted skill may not be", () => {
     expect(draftRefusal({ ...ok, body: "ssh to 172.16.42.7 first" })).toContain("172.16.42.7");
     expect(draftRefusal({ ...ok, body: "the MAC is 9C:6B:00:8C:1D:13" })).toContain("hardware address");
     expect(draftRefusal({ ...ok, body: "log in as nouva@nouverse.tech" })).toContain("nouva@nouverse.tech");
+  });
+
+  test("a version pin, a clone URL and a systemd unit have an address's shape and are nobody's account", () => {
+    const pins = ["npm i -g typescript@5.6.2", "bunx @biomejs/biome@2.0.0 check", "uses: pnpm/action-setup@v4.1.0", "git clone git@github.com:org/repo.git", "clone git+ssh://git@example.dev/org/repo.git", "pip install pkg@1.2"];
+    const units = ["service", "timer", "socket", "mount", "path", "target", "slice"].map((unit) => `systemctl status user@1000.${unit}`);
+    expect([...pins, ...units].filter((body) => notAProcedure(body) !== null)).toEqual([]);
+  });
+
+  test("an address is still an account, with a full stop, a comma or a bracket after it", () => {
+    const written = ["mail sam@nouverse.tech.", "mail sam@nouverse.tech, then wait", "From: Sam <sam@nouverse.co.id>", "digit@nouverse.tech is mine", "write to sam@service.io"];
+    expect(written.filter((body) => !notAProcedure(body)?.startsWith("it names an account"))).toEqual([]);
   });
 
   test("loopback, documentation ranges and example.com are placeholders, not anybody's machine", () => {

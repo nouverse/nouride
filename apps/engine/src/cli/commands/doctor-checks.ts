@@ -295,7 +295,7 @@ export function mcpWholeChecks(servers: McpResponse["servers"]): Check[] {
     .filter((server) => (server.wholeBytes ?? 0) > MCP_SCHEMA_WARN_BYTES)
     .map((server): Check => ({
       level: "warn",
-      message: `MCP server "${server.server}" (${server.agentId}): ${server.wholeTools} of its ${server.tools} tools are sent whole, ${formatBytes(server.wholeBytes ?? 0)} with every request that agent makes`,
+      message: `MCP server "${server.server}" (${server.agentId}): ${server.tools === 1 ? "its one tool is" : `${server.wholeTools} of its ${server.tools} tools are`} sent whole, ${formatBytes(server.wholeBytes ?? 0)} with every request that agent makes`,
       hint: `Take \`core\` off ${server.server} in agents/mcp.toml, or name fewer \`core_tools\`, so they stand behind \`use_tool\`. Or give ${server.agentId} only the tools it needs: \`nouride mcp tools ${server.server} --agent ${server.agentId}\` lists them, \`--only <tool,…>\` keeps those (or Tools on the agent's MCP tab), or give the server only to the agent that does.`,
     }));
 }
@@ -308,7 +308,7 @@ export function mcpWholeChecks(servers: McpResponse["servers"]): Check[] {
 export function sshReuseCheck(config: string | null): Check | null {
   if (config === null) return null;
   const hosts = config.split("\n").filter((line) => /^\s*Host\s+\S/i.test(line)).length;
-  if (hosts === 0 || /^\s*ControlMaster\s+(auto|autoask|yes)\b/im.test(config)) return null;
+  if (hosts === 0 || /^[ \t]*ControlMaster\s+(auto|autoask|yes)\b/im.test(config)) return null;
   return {
     level: "warn",
     message: `agents' ssh: ${hosts} host(s), and each ssh opens a new connection`,

@@ -46,7 +46,7 @@ the same machine.
 | Variable | For |
 |---|---|
 | `NOURIDE_URL` | a daemon somewhere else, e.g. `http://box.local:18254` |
-| `NOURIDE_TOKEN` | that daemon's token, when you cannot read its file |
+| `NOURIDE_TOKEN` | that daemon's token, when you cannot read its file; for `nouride acp`, also a connected app's key |
 | `NOURIDE_PORT` | this install's daemon on a port its config does not say |
 
 `PORT` and `HOST` are the daemon's — a container sets them — and the CLI does not read them: a web project's
@@ -220,9 +220,8 @@ included — without asking, as every secret was before 0.7.4. The old list form
 names the table.
 
 The value never enters the prompt, and if a command prints it anyway, tool results and background-job
-wake-ups show `[REDACTED:GITHUB_TOKEN]` instead — its base64 and URL-encoded forms too, and its first
-characters when a command prints only part of it. Output is masked with every secret the agent holds,
-whichever command printed it. File-shaped credentials go in the credentials directory, reached as
+wake-ups show `[REDACTED:GITHUB_TOKEN]` instead, also where it is encoded or printed in part. Output is
+masked with every secret the agent holds, whichever command printed it. File-shaped credentials go in the credentials directory, reached as
 `$NOURIDE_CREDENTIALS_DIR`.
 
 ### `nouride start`
@@ -535,8 +534,8 @@ nouride agent internal coder                            # its model answers it a
 Whether a coding CLI answers an agent that exists (0.8.1): `external` writes `[external] cli` (and `profile`) into
 its pack's `config.toml`, `internal` takes the block out. Its persona files, memory and notes stay. A CLI that is not
 installed on this machine is refused, with the command that installs it — `nouride agents scan` lists them. The
-orchestrator may be put on one too (0.8.50), on a CLI Nouride can set to ask before a command; on any other it is
-refused. After `external` the agent answers nothing until its CLI is signed in. Admin only; through the `nouride` tool it is a `config.toml` changed (`config`, `SPEC.md` §17.4).
+orchestrator may be put on one too (0.8.50), on any CLI: it asks as much as its pack's setting says, and what it asks
+only an admin answers. After `external` the agent answers nothing until its CLI is signed in. Admin only; through the `nouride` tool it is a `config.toml` changed (`config`, `SPEC.md` §17.4).
 
 ### `nouride agent skill-root add|rm <id> <path>`
 
@@ -665,27 +664,63 @@ further down the agents' `PATH`, which Nouride does not touch. Through the `nour
 as `tools run` is. Audited as `cli_uninstalled`, with who asked; an install and an update as `cli_installed` and
 `cli_updated`.
 
-### `nouride acp [--agent <id>]`
+### `nouride acp [--agent <id>] [--url <address>]`
 
-Nouride's agents in Zed and the editors that speak the Agent Client Protocol. The editor runs it; nobody types it:
+Nouride's agents in Zed, OpenBot and any other app that speaks the Agent Client Protocol (ACP).
+The app starts it and speaks ACP with it on stdin and stdout. Nobody types it, and everything it says for a person goes to stderr.
+It reaches a Nouride in one of two ways.
+
+**The one on this machine**, as every command does, with the install's control token.
+Whoever runs the app is an admin here:
 
 ```json
-{ "agent_servers": { "Nouride": { "command": "nouride", "args": ["acp", "--agent", "nouva"] } } }
+{ "agent_servers": { "Nouride": { "type": "custom", "command": "nouride", "args": ["acp", "--agent", "nouva"] } } }
 ```
 
-It speaks ACP on stdin and stdout and the daemon's control API on this machine, with the control token every command
-reads. A session is a conversation on the local connection; a prompt is that conversation's message, and what the
-turn does — its reasoning, each tool call with its arguments and result, the answer as it is written — arrives in the
-editor as it happens. A call that needs a person is the editor's permission prompt (always only where the daemon would
-keep it); a cancel is `/stop`; a reopened session shows what was asked and answered in it. The agent runs in the daemon
-as always — its workspace, sandbox, approvals and audit — and the editor's files and terminal are not borrowed: a
-session opened in a folder that is not one of the agent's roots is refused, naming `[workspace] roots` in its pack.
-Without `--agent`, the orchestrator answers. Everything said for a person goes to stderr.
+The agent works in its own folders and is told which one the app has open.
+Where that is not one of its own it asks for it once it needs it, and you say yes on the dashboard.
+Without `--agent`, the orchestrator answers.
 
-The editor has to run it on the machine the daemon runs on: it reads that install's control token and reaches its
-control API there, and the session's folder is a path on that machine, one of the agent's roots. It has no network
-mode of its own: an editor on a laptop reaches a daemon on a homelab box only through remote development over SSH, and
-only where the editor starts its agent servers on that machine.
+**A Nouride anywhere**, with the key of a connection made on its Connected apps page (`docs/SPEC.md` §7.7):
+
+```json
+{
+  "agent_servers": {
+    "Nouride": {
+      "type": "custom",
+      "command": "nouride",
+      "args": ["acp", "--url", "https://nouride.example.com"],
+      "env": { "NOURIDE_TOKEN": "nmcp_…" }
+    }
+  }
+}
+```
+
+The app's machine needs this one program: no install, no config and no daemon.
+The address can come in `$NOURIDE_URL` too, but OpenBot blots out the value of an agent's variables in what that agent says, and with it every link to a file.
+What is asked there is held to that connection's person, agents and scopes, and a revoked key ends it at the next call.
+Any folder will do, since the agent never sees that machine.
+Without `--agent`, the connection's first agent answers.
+Every other command refuses such a key.
+
+In both, a session is a conversation of its own, and what a turn does arrives as it happens: the reasoning, each tool call with its result, the answer as it is written.
+
+| | This machine's | With a key |
+|---|---|---|
+| A call that needs a yes | The app's own prompt: once, always where the daemon would keep it, or no | Once or no, where the connection has `approvals`. Without it, the answer says that Nouride waits for your yes |
+| Pictures, sounds, long texts in the prompt | Go along as files | Go along as files |
+| A file the prompt only links to | Its path stays in the words where it is in one of the agent's folders, and it goes along from anywhere else | Is read on the app's machine and goes along |
+| Files the agent sends | A link for somebody signed in on the dashboard, at its `public_url` where one is set, and pictures drawn | A link of an hour that needs no sign-in, and pictures drawn |
+| A connection that drops | The prompt fails | Taken up again for two minutes, while the agent works on |
+
+Some questions the app is never asked, whichever way it came: a folder, a setting, who an agent is, this machine's packages, and the rest of what only an admin answers or every approval level asks (`docs/SPEC.md` §17.4).
+An app may be set to allow all it is asked, and would say yes with nobody reading.
+The answer says what is asked instead, and where to answer it.
+
+Calling a prompt off stops the agent.
+A session opened again shows what was asked, done and answered in it, and goes on with the agent it was begun with.
+Where `--agent` names another by then, the app is told there is no such session, and begins a new one.
+The app's own files and terminal are not borrowed: the agent runs in the daemon as always, with its workspace, sandbox, approvals and audit.
 
 ### `nouride provider` · `nouride secret`
 
@@ -695,6 +730,7 @@ printf %s "$KEY" | nouride provider add groq --kind openai \
   --url https://api.groq.com/openai/v1 --stdin
 printf %s "$KEY" | nouride secret set local_api_key --stdin
 nouride provider add local --kind openai --url http://localhost:11434/v1   # picks up local_api_key
+printf %s "$KEY" | nouride provider set groq --stdin   # `set` keeps the kind and address you do not give
 nouride provider rm groq
 
 nouride secret                                     # names, their fields, where each resolves from — never values
@@ -738,6 +774,7 @@ nouride gateway rename telegram:main telegram:nouva --apply    # the daemon must
 Instances are named (`platform:name`), because each one is a separate bot identity.
 `--stdin` reads the token from standard input, so it never reaches the argv the grant and the audit log keep; `--token <value>` puts it inline, and both of those keep it for good.
 `--token-secret <name>` points at a secret already stored instead, `--session-dir <path>` sets where a WhatsApp connection keeps its login (a folder of its own: one with other files in it is refused, and what goes with the connection is the login's own files, 0.8.73; not one an agent names through its `nouride` tool, since the daemon writes and deletes there with its own rights), and `--disabled` writes the instance without connecting it.
+`gateway set` leaves a connection on or off as it was: `--disabled` turns it off, `--enabled` turns it on.
 A gateway added or changed connects at the next restart: adapters are built at boot.
 A WhatsApp number takes no token: `nouride gateway add --platform whatsapp --name shop --agent nora` makes its key, and the command says where its code to scan is (the agent's Connections page, once it has started). Each number is a connection of its own, so a second is added the same way, for another agent, and keeps its login in a folder of its own (`<data_dir>/whatsapp-<name>`). An agent has one connection on each chat app: a second on an app it has is refused, naming the one it has, and two already in the file are left as they are.
 `rename` rewrites everything that names the gateway — the database, `config.toml`, every agent pack's `[channels]` and `sender_allowlist`, and the memory vault (snapshotted first, under `data/backups/memory/<stamp>-before-rename`) — and moves a WhatsApp login kept in the folder named for its connection to the new name's folder, so it refuses while the daemon runs, and it is a dry run until `--apply` — what it protects against is a rename that reached the sessions but not the allowlist.
@@ -985,6 +1022,7 @@ nouride mission pause <id>               # hold a running or queued one where it
 nouride mission continue <id> [text]     # on past a limit it reached or after a pause, with a line for it if you like;
                                          # an ended one is opened again, with what to do now (0.8.73)
 nouride mission accept <id>              # starts a draft; done, where one waits for your yes
+nouride mission accept <id> --outside "<where>"   # done another way: its checks are not run
 nouride mission tell <id> <words>        # words for it while it works (0.8.10): read before its next step, never a new goal
 nouride mission stop <id>
 ```
@@ -1006,7 +1044,7 @@ and the answer wakes the asking agent in that chat when it comes; `background: t
 
 | | |
 |---|---|
-| Output | a file, `0600`, in `data/jobs/` — a build log is megabytes, and the agent can `read` it with an offset |
+| Output | a file, `0600`, in `data/jobs/` — a build log is megabytes, and the agent can `read` it with an offset. Past `[security] tool_max_output_bytes` (100MB) it keeps that much from the start and the last 64KB, with a line between them that says how much was left out |
 | Concurrency | 4 commands per agent, and the cap is a **refusal**, not a queue; helpers and asks are counted apart, against `[delegate] max_background` |
 | A restart | kills the children and marks the rows `interrupted`. We cannot tell `bun test` from `docker compose up -d`, and orphaning unknown processes is worse than stopping them. Each job's agent is told after the restart, once the messages that arrived during it have been answered |
 | Running too long | `[security] job_max_ms`, off by default: a job that is not a service and is still running after it is stopped as `kill` stops one, recorded `killed`, and its agent is told it ran out of time and did not finish — the daemon posts that line itself. The agent is told the limit when the job starts (since 0.7.6) |
@@ -1114,6 +1152,7 @@ nouride access approve DFY-HXR --me         # …and it is you, on another platf
 nouride access approve DFY-HXR --as sam     # …it is somebody already in [[people]] (by key)
 nouride access approve DFY-HXR --new "Sam"  # …it is somebody new
 nouride access allow telegram:nouva:555000111 --name "Sam"  # in before they ask: Approved, revocable
+nouride access allow whatsapp:main:+628111000001            # a phone number, with its country code
 nouride access deny telegram:nouva:555000111     # no, this time: ignored for a day, then may ask again
 nouride access reset telegram:nouva:555000111    # …end that wait now
 nouride access block telegram:nouva:555000111    # no, until unblocked
@@ -1132,12 +1171,14 @@ How pairing goes:
 
 The dashboard's **Access** page does all of this for every agent at once — Pending, Approved, Denied,
 Blocked and History tabs — and its History is the audit log's `access_*` rows: requested, approved, denied,
-blocked, revoked, reset, unblocked, expired.
+blocked, revoked, reset, unblocked, expired, taken up (somebody's first message under a username that was answered).
 
 | | |
 |---|---|
 | Identity | `(gateway instance, sender id)`. Pairing with `telegram:nouva` does **not** admit you to `telegram:nox` |
+| A username or a phone number | an answer given to one is the account's that first writes under it, `allow` and `block` alike, and nobody's who has the name later. The list says both (`5550001111, known as @sam_lee`), and every answer takes either. On WhatsApp the number is the hidden id's that last wrote from it. A name in `allowlist` stays whoever's it is |
 | Code | 6 characters, no `O`/`0`/`I`/`1`/`U`, expires in 15 minutes, single use |
+| Not on the list, in `allowlist` | told nothing, and listed under pending for a week from what they last wrote, the newest 50 on each connection. The code beside them is for `approve` alone: they were not given it |
 | Repeat messages | one code, not one pending request per message; the "I don't know you" reply is rate limited |
 | Denied sender | dropped in silence for `deny_cooldown_ms` (a day), then their next message is a new request with a new code. `reset` ends the wait. Telling them invites retrying and confirms the bot is live |
 | Blocked sender | dropped in silence until `unblock`, which lets them ask again — it admits nobody. A block beats `allowlist` too, and keeps a sender out of an agent open to everyone |
@@ -1149,20 +1190,22 @@ blocked, revoked, reset, unblocked, expired.
 ```toml
 [security.access]
 mode = "pair"                 # "pair" | "allowlist"
-allowlist = []                # honoured in every mode: "123456789" or "telegram:nouva:123456789"
+allowlist = []                # honoured in every mode: "whatsapp:main:+62 812-3456-7890", "telegram:123456789"
 code_ttl_ms = 900000
 notify_cooldown_ms = 300000
 deny_cooldown_ms = 86400000   # how long a denied sender is ignored before they may ask again
 ```
 
-`mode = "allowlist"` admits only listed and already-paired ids, **everyone else dropped in
-silence** — no reply at all. Use the qualified spelling when one daemon runs bots on several
-platforms, since a Telegram id and a Discord snowflake are both numeric.
+`mode = "allowlist"` admits only listed and already-paired ids, **everyone else told nothing** — no
+reply at all, and a line under pending. An entry is where it counts (a connection, or a platform for all of its
+connections) and who, written as `access allow` takes it. One with no place counts on every connection, and is
+read as a phone number or a username only where a single platform of the install could mean somebody by it. One
+that cannot be anybody (`0812…`, with no country code) is named by `nouride doctor` and on the Overview.
 
 **Turning pairing off, once you have paired the people you want.** `nouride access mode allowlist`, or
 the switch on the dashboard's Agent Settings page — it is daemon-wide, so it is not inside any one agent.
 Senders already approved keep talking — the store answers `approved` before the mode is consulted — and
-every unknown sender is dropped at the gate: no code, no reply, nothing queued, no agent turn. That is
+every unknown sender is stopped at the gate: no code, no reply, nothing queued, no agent turn, only a line on the Access page. That is
 the anti-spam posture, and it takes effect on the next message, with no restart, because an operator
 switching it off is usually reacting to a flood right now. Switching back to `pair` re-opens the door.
 Run by an agent, it asks an admin at every approval level, `trusted` too, as a setting changed by its key does (0.8.73).
@@ -1184,6 +1227,7 @@ Who the agents know.
 nouride people                                          # [[people]], and paired senders nobody has named yet
 nouride people set sam --name "Kak Sam"                 # somebody by key — new, with no account yet
 nouride people set telegram:555000111 --name "Sam" --note "Alex's partner"   # whoever holds that account
+nouride people set "+62 812 3456 7890" --name "Sam"     # on WhatsApp: their phone number
 nouride people remove sam                               # by key, or by an account they hold; their memory stays — `memory forget` removes it
 ```
 
@@ -1216,8 +1260,9 @@ nouride memory set semantic_dimensions 512       # for a model that can shorten 
 nouride memory episodes bali --person alex --since 2026-09-01
 nouride memory show 2026-09-25-1405-nouva        # one conversation, whole
 nouride memory pass                              # run the nightly pass now
-nouride memory proposals                         # what the pass proposed and waits for you
-nouride memory approve <id>                      # or: deny <id>
+nouride memory proposals                         # what waits for you: proposed changes, facts that disagree, old plans
+nouride memory approve <id>                      # or: deny <id>; of an old plan, approve removes it and deny keeps it
+nouride memory keep <id> 2                       # of two facts that disagree, the true one: 1, 2 or both
 nouride memory changes --person alex           # what memory changed, and why, newest first
 nouride memory failed                            # conversations the pass could not file
 nouride memory retry [<episode>]                 # try those again on the next pass
@@ -1272,8 +1317,8 @@ and they wait their turn: a tidy is refused while the nightly pass, a reindex or
 ### `nouride mcp`
 
 The install's MCP servers — the other direction from `nouride mcp-server`. Since 0.7.19 a server is added once, to
-the library (`agents/mcp.toml`), and switched on for the agents that use it, as skills are; Configure → Connectors in the
-dashboard is the same list.
+the library (`agents/mcp.toml`), and switched on for the agents that use it, as skills are; the dashboard's
+Connectors page is the same list.
 
 ```bash
 nouride mcp                                                     # the library: each server, the agents it is on for, their tools
@@ -1339,9 +1384,10 @@ that holds `__` or ends in `_`, is refused when the library loads, naming the en
 
 ### `nouride mcp-server`
 
-Nouride as an MCP server, for other tools: Claude Code, an editor. They reach this install's
-memory and personas at `POST /mcp`, with a token. Not `nouride mcp`, which is the other direction:
-the MCP servers an agent here uses.
+Nouride as an MCP server, for other apps: Claude Code, an editor. They ask this install's agents, and read its
+memory and personas, at `POST /mcp`, with a token. An app that signs in by itself, as ChatGPT and Claude do, is let
+in on the dashboard instead; the list says which those are. Not `nouride mcp`, which is the other direction: the MCP
+servers an agent here uses.
 
 ```
 nouride mcp-server                               # on or off, and the tokens
@@ -1353,13 +1399,20 @@ nouride mcp-server token list                    # or: revoke <id>
 ```
 
 A token stops working after `--ttl` days, 90 when not given (since 0.7.10); `--ttl 0` is one that never
-expires, asked for by name. A token made before 0.7.10 has no end and keeps working — revoke it and make
-another to give it one. The list says when each expires, or that it has.
+expires, asked for by name. A token made before 0.7.10 has no end and keeps working. An end is given to it, or changed,
+on the dashboard: Connected apps, the app, Change access. The list says when each expires, or that it has.
 
-A token belongs to a person (their `[[people]] key`): memory is what they would see talking to the
-agents it names. Its scopes say what of those agents it reaches: `memory` (search, read, count),
-`memory:write` (save a conversation, condensed, as a transcript filed tonight), `personas` (who each agent is). Without `--scopes` a
-token reads memory and personas and writes nothing. Its value is printed once. All of it is an
+A token belongs to a person (their `[[people]] key`): it asks the agents it names for them, and memory is what they
+would see talking to those agents. Its scopes say what of those agents it reaches: `agents` (give them work and files,
+and read what they answer and send; what needs a yes is asked of the person), `missions` (see the person's missions, and draft one, which
+they start), `missions:start` (start a draft in their place), `schedules` (see their automations), `approvals` (see
+what waits for their yes, and answer it in their place), `memory` (search, read, count), `memory:write` (save a
+conversation, condensed, as a transcript filed tonight), `sessions` (Claude Code and Codex: have its sessions saved
+automatically, by a command the app's page on the dashboard gives for each computer), `personas` (who each agent is), `exec` (run commands on this
+machine as one of those agents, under its approval level), `admin` (run this command line, to change agents,
+connections, people, access, skills and settings), `secrets` (use saved secrets by their names, and save more; it never
+reads one). `admin` and `secrets` are given only to a token of somebody who is an admin here.
+Without `--scopes` a token asks its agents and does nothing else. Its value is printed once. All of it is an
 admin's. Run by an agent, `on`, `off` and `token create` ask an admin at every approval level, `trusted` too (0.8.73),
 and `token revoke` asks at `careful` and `balanced`.
 
@@ -1490,6 +1543,7 @@ nouride users reset                # every dashboard account and sign-in removed
 It empties the account table, so the daemon's next start creates the first admin again and prints its password, as a first start does — or takes `INITIAL_ADMIN_USERNAME` and `INITIAL_ADMIN_PASSWORD` from the install's `.env` when both are set.
 Local, like `db restore`: it refuses while a daemon runs on this data directory, which also keeps it from an agent, whose commands run only while the daemon does.
 It snapshots the database first, records a `users_reset` audit row, and names the snapshot, which `nouride db restore` puts back, and each account it removed with its role and `web:<id>` — a People entry that named one needs that line changed, because the new admin is a new id.
+An app connected under an account that is gone does nothing until an admin sets it up again on **Connected apps** (since 0.8.74).
 With no account there is nothing to do, and it says so; with no database it fails, since the first start has not run.
 A bare `nouride users` is its help.
 
@@ -1524,6 +1578,8 @@ nouride logs --component gateway.telegram -f
 ```
 
 The daemon's recent lines, from the daemon itself rather than the platform, so it works under Docker, launchd or an LXC without a journal, and from another machine.
+`-n` is how many lines are printed first; `-f` then prints every new one, and says how many it missed where the daemon dropped lines before they were read.
+`--level` takes `debug`, `info`, `warn` or `error` and shows that level and above; any other word is refused with exit code 2.
 The full history is still the platform's log (`journalctl -u nouride`, `docker logs`), and the dashboard's System Logs reads the daemon's own log table.
 
 ### `nouride service`
@@ -1845,7 +1901,7 @@ To give a family member or new person access to your agents and ensure the agent
      ```
    - *Before they ever write*: allow them on the connection they will use — it shows under Approved, where it can be revoked or blocked:
      ```bash
-     nouride access allow whatsapp:main:628111000001@s.whatsapp.net --name "Kak Sam"
+     nouride access allow whatsapp:main:+628111000001 --name "Kak Sam"
      ```
      (`[security.access] allowlist` in `config.toml` does the same for an install set up from files — `[security] sender_allowlist`, its old name, is refused since 0.8.0 — and the dashboard shows it but cannot revoke it.)
 
@@ -1855,9 +1911,10 @@ To give a family member or new person access to your agents and ensure the agent
    [[people]]
    key   = "sam"
    name  = "Kak Sam"
-   ids   = ["whatsapp:628111000001@s.whatsapp.net", "whatsapp:100000000000002@lid"]
+   ids   = ["whatsapp:+62 811 1000 001", "telegram:5550001111"]
    notes = "Sam, Alex's partner."
    ```
+   A WhatsApp account is their phone number with its country code. The hidden id WhatsApp delivers most people under is added the first time they write, and a username (`telegram:@sam_lee`) makes way for the account's id then.
 
 3. **Durable Context & Memory**:
    - Their notes in People: markdown, read by every agent whenever they are the one speaking — what to call them, who they are to whom. (`USER.md` did this until 0.7.0, for everyone at once; it is no longer read.)

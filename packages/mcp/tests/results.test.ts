@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { McpClient } from "../src/client.ts";
-import { flattenContent } from "../src/protocol.ts";
+import { flattenContent, notification, refusal, reply, request } from "../src/protocol.ts";
 import { stdioClient } from "./fixtures/clients.ts";
 
 const opened: McpClient[] = [];
@@ -69,6 +69,16 @@ describe("from a real server", () => {
   });
 });
 
+describe("what is written to a server", () => {
+  test("a text cut through an emoji goes out with whole characters alone, whichever message it is in", () => {
+    const text = "cut \ud83e";
+    for (const line of [request(1, "tools/call", { text }), notification("notifications/cancelled", { text }), reply(1, { text }), refusal(1, -32601, text)]) {
+      expect(line).toContain('"cut \\ufffd"');
+      expect(line).not.toContain("d83e");
+    }
+  });
+});
+
 describe("each rule", () => {
   test("text is preferred only when it says something: an empty text block leaves the data to be read", () => {
     expect(flattenContent({ content: [{ type: "text", text: "  " }], structuredContent: { ok: true } })).toBe('{"ok":true}');
@@ -90,6 +100,18 @@ describe("each rule", () => {
     );
     expect(flattenContent({ content: [{ type: "resource_link", uri: "file:///b" }] })).toBe("[resource link] file:///b");
     expect(flattenContent({ content: [{ type: "resource_link", name: "nowhere" }] })).toBe("[resource_link content, not renderable as text]");
+  });
+
+  test("a file handed over as a resource is read, under its address; one that holds bytes, or nothing, is named", () => {
+    const resource = (held: Record<string, unknown>) => ({ type: "resource", resource: held });
+    const file = resource({ uri: "repo://acme/site/contents/README.md", mimeType: "text/plain; charset=utf-8", text: "# Site\n\nHow it is built." });
+    expect(flattenContent({ content: [{ type: "text", text: "successfully downloaded text file" }, file] })).toBe(
+      "successfully downloaded text file\n[resource] repo://acme/site/contents/README.md (text/plain; charset=utf-8)\n# Site\n\nHow it is built.",
+    );
+    // Its text is what is read, so the same answer as data is not written out before it.
+    expect(flattenContent({ content: [resource({ uri: "file:///a", text: "kept" })], structuredContent: { ok: true } })).toBe("[resource] file:///a\nkept");
+    expect(flattenContent({ content: [resource({ uri: "file:///a.pdf", mimeType: "application/pdf", blob: "JVBERi0=" })] })).toBe("[resource content, not renderable as text]");
+    expect(flattenContent({ content: [resource({ uri: "file:///x" }), { type: "resource" }] })).toBe("[resource content, not renderable as text]\n[resource content, not renderable as text]");
   });
 
   test("content that is not a list, or blocks that are not objects, are passed over rather than thrown on", () => {

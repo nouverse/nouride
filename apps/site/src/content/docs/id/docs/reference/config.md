@@ -422,8 +422,9 @@ provider = ""
 model = ""
 dimensions = 512
 
-[mcp_server]                        # Nouride sebagai server MCP di /mcp
-enabled = false
+[mcp_server]                        # Nouride untuk aplikasi AI lain, di /mcp: halaman Connected apps
+enabled = false                     # "Let connected apps in"
+max_wait_seconds = 90               # paling lama satu panggilan menunggu jawaban agent; pekerjaannya jalan terus sesudahnya
 
 [rollover]
 mode = "none"                       # none | daily | idle
@@ -454,7 +455,8 @@ morning_to = "telegram:5550001111"         # tujuannya, salah satu ids-nya; koso
 
 Gak ada secara default. Key berisi huruf kecil dan angka, kata-katanya disambung `-`. Akun ditulis
 `platform:akun`, bot mana pun yang ia hubungi, dan akun yang ditulis bersama koneksi tempat ia masuk
-(`telegram:nouva:814` itu `telegram:814`) ditolak. `morning` adalah jam, `HH:MM`, dan `morning_to` salah satu
+(`telegram:nouva:814` itu `telegram:814`) ditolak. Akun WhatsApp boleh berupa nomor telepon dengan kode
+negaranya, `whatsapp:+62 812 3456 7890`. `morning` adalah jam, `HH:MM`, dan `morning_to` salah satu
 `ids` telegram, discord atau whatsapp-nya. Berkas yang gak bisa dimuat (bukan TOML, akunnya sudah dipegang
 berkas orang lain, jam yang salah) disebut di log dan orang itu ditinggalkan; daemon tetap jalan. Halaman People,
 CLI dan agent menulis berkas ini, masing-masing menyimpan versi terakhirnya sebagai `<key>.toml.bak.N`, dan
@@ -663,7 +665,7 @@ ditulis di `config.toml`, dan `nouride config explain <kunci>` menjelaskannya le
 | `[daemon] log_pretty` | `false` | Baris log yang enak dibaca manusia, bukan satu objek JSON per baris. Buat development. |
 | `[agents] mention_max_hops` | `5` | Berapa kali agent saling oper lewat @mention sebelum rantainya berhenti; manusia yang bicara mereset hitungannya. Ada juga di Agent Settings dashboard, di bawah Advanced. |
 | `[agents] job_wake_max_chain` | `100` | Berapa kali background job yang selesai boleh membangunkan agent-nya tanpa ada orang yang bicara. `0` mencabut plafonnya. |
-| `[security] tool_max_output_bytes` | `104857600` | Batas output satu perintah yang disimpan di disk (100 MB). Model tetap cuma melihat cuplikannya. |
+| `[security] tool_max_output_bytes` | `104857600` | Batas output satu perintah yang disimpan di disk (100 MB). Model tetap cuma melihat cuplikannya. Sejak 0.8.74, log background job menyimpan sebanyak ini dari awalnya, lalu cuma baris-baris terakhirnya. |
 | `[security] credentials_dir` | `""` | Tempat kredensial berbentuk file; kosong berarti `<data_dir>/credentials`, dibuat `0700`. Gak ada tool file yang bisa menjangkaunya, hanya perintah lewat `$NOURIDE_CREDENTIALS_DIR`, dan daemon menolak start kalau ia jatuh di dalam root yang bisa dibaca. |
 | `[security.access] code_ttl_ms` | `900000` | Berapa lama kode pairing bisa dipakai. |
 | `[security.access] notify_cooldown_ms` | `300000` | Jeda antar balasan "aku gak kenal kamu" ke pengirim yang sama. |
@@ -675,7 +677,7 @@ ditulis di `config.toml`, dan `nouride config explain <kunci>` menjelaskannya le
 | `[media] max_audio_bytes` | `20971520` | Klip yang lebih besar dari ini, setelah di-transcode, dilaporkan, bukan dikirim. |
 | `[control] enabled` | `true` | Sajikan control API ber-token yang dipakai CLI. |
 | `[control] chat` | `true` | Daftarkan gateway in-process yang dipakai `nouride chat`. |
-| `[llm.streaming] enabled` | `true` | Balasan provider di-stream, bukan ditunggu utuh. |
+| `[llm.streaming] enabled` | `true` | Balasan provider di-stream, bukan ditunggu utuh. Kalau dimatikan, satu jawaban boleh makan waktu 10 menit, dan yang lebih lama dari itu gak diminta ulang. |
 | `[llm.streaming] typing_indicator` | `true` | Tampilkan indikator "mengetik" platform selama giliran jalan. |
 | `[llm.streaming] progress_in_chat` | `true` | Satu baris hidup di chat yang menyebut tool yang sedang jalan, dan kalimat pembuka agent langsung dikirim. |
 | `[llm.context] max_context_ratio` | `0.8` | Porsi jendela model yang boleh diisi percakapan. |

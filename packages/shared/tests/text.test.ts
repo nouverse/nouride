@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { clip, clipTrimmed, cutAtWord, elide, joinLines, keepEnds, oneLine, plural } from "../src/text.ts";
+import { clip, clipTrimmed, cutAtWord, elide, joinLines, keepEnds, oneLine, plural, startOf } from "../src/text.ts";
 
 describe("oneLine", () => {
   test("every run of whitespace, line breaks and tabs included, is one space, and the ends are trimmed", () => {
@@ -54,6 +54,29 @@ describe("clip", () => {
 
   test("a space the cut ends on is kept", () => {
     expect(clip("two words and more", 11)).toBe("two words …");
+  });
+});
+
+describe("a cut that would go through an emoji", () => {
+  const foxes = `a${"🦊".repeat(40)}`;
+
+  test("leaves it out, at every length, and is never longer than asked for", () => {
+    for (let max = 2; max <= foxes.length; max += 1) {
+      for (const cut of [clip(foxes, max), clipTrimmed(foxes, max), cutAtWord(foxes, max), elide(foxes, max)]) {
+        expect([max, cut.isWellFormed(), cut.length <= max]).toEqual([max, true, true]);
+        expect(cut.length).toBeGreaterThanOrEqual(max - 2);
+      }
+      expect([max, keepEnds(foxes, max).isWellFormed()]).toEqual([max, true]);
+      expect([max, startOf(foxes, max).isWellFormed(), max - startOf(foxes, max).length < 2]).toEqual([max, true, true]);
+    }
+  });
+
+  test("a half that was there before is no reason to cut elsewhere", () => {
+    expect(startOf("ab\ud83e", 2)).toBe("ab");
+    expect(startOf("a\udd8ab", 2)).toBe("a\udd8a");
+    expect(startOf("🦊", 0)).toBe("");
+    expect(startOf("🦊", 1)).toBe("");
+    expect(startOf("🦊", 2)).toBe("🦊");
   });
 });
 

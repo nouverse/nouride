@@ -1,8 +1,8 @@
 /**
  * A mission's notice into its chat, in the one form that chat takes.
  *
- * A card with Open (`cards.ts`), where the mission's page opens from there: in the dashboard's own chat, and in a chat
- * app a link of the dashboard may go into (`web/links.ts`). The notice in words, answered with typed commands
+ * A card that opens the mission's page (`cards.ts`), where that opens from there: in the dashboard's own chat, and in a
+ * chat app a link of the dashboard may go into (`web/links.ts`). The notice in words, answered with typed commands
  * (`notices.ts`), where it does not. Either way the dashboard's conversation keeps the card, since whoever reads it
  * there can open the page; and the agent reads the notice back in words, with the id its tools take.
  */
@@ -25,9 +25,21 @@ export function pageOpens(deps: Opens, mission: Parameters<NonNullable<MissionsD
   return (deps.pageOf?.(mission) ?? null) !== null;
 }
 
+/**
+ * How a person starts or drops a draft from the chat its notice is in: with the buttons under it, in their own words
+ * where that chat draws none, or on the page its card opens, which is how the dashboard's own chat has it.
+ */
+export type DraftAnswered = "buttons" | "reply" | "page";
+
+export function draftAnswered(deps: Opens & Pick<MissionsDeps, "drawsButtons">, mission: Parameters<NonNullable<MissionsDeps["pageOf"]>>[0] & Pick<Mission, "agentId">): DraftAnswered {
+  const page = deps.pageOf?.(mission) ?? null;
+  if (page && !page.link) return "page";
+  return deps.drawsButtons?.(mission) === false ? "reply" : "buttons";
+}
+
 /** The page, as a message opens it: nothing in the dashboard's own chat, which draws the card with its own way in. */
 export function openLink(link: string | undefined): MessageLink[] {
-  return link ? [{ label: "Open", url: link }] : [];
+  return link ? [{ label: "Open page", url: link }] : [];
 }
 
 /** A notice as its chat is sent it, with `buttons` for what can be tapped there. */

@@ -76,6 +76,40 @@ describe("a line at a time", () => {
     expect(editNotes(notes, { change: "remove", current: "Prefers Indonesian." })).toMatchObject({ notes: "Runs the homelab." });
   });
 
+  test("a part of a line is whole words, in any script", () => {
+    expect(editNotes("Works in a team.", { change: "remove", current: "tea" })).toMatchObject({ ok: false, reason: "not_found" });
+    expect(editNotes("Works in a team.", { change: "update", current: "tea", content: "coffee" })).toMatchObject({ ok: false, reason: "not_found" });
+    expect(editNotes("Живёт в Москве.", { change: "remove", current: "Моск" })).toMatchObject({ ok: false, reason: "not_found" });
+    expect(editNotes("Teams up often. Drinks tea.", { change: "update", current: "tea", content: "coffee" })).toMatchObject({ notes: "Teams up often. Drinks coffee." });
+    expect(editNotes("Teams up often, likes tea", { change: "remove", current: "tea" })).toMatchObject({ notes: "Teams up often, likes" });
+  });
+
+  test("a part is found in writing that puts no space between words, and beside it", () => {
+    expect(editNotes("好きな食べ物は寿司です", { change: "remove", current: "寿司" })).toMatchObject({ notes: "好きな食べ物はです" });
+    expect(editNotes("好きな食べ物は寿司です", { change: "update", current: "寿司", content: "天ぷら" })).toMatchObject({ notes: "好きな食べ物は天ぷらです" });
+    expect(editNotes("ฉันชอบกินข้าวผัด", { change: "update", current: "ข้าวผัด", content: "ส้มตำ" })).toMatchObject({ notes: "ฉันชอบกินส้มตำ" });
+    expect(editNotes("好きなteaです", { change: "update", current: "tea", content: "coffee" })).toMatchObject({ notes: "好きなcoffeeです" });
+  });
+
+  test("the whole line sent back with its part changed replaces the line, and says nothing twice", () => {
+    expect(editNotes("- Vegetarian since 2020", { change: "update", current: "since 2020", content: "Vegetarian since 2021" })).toMatchObject({ notes: "- Vegetarian since 2021" });
+    // Sent as a sentence for one word of it: what stands around that word is said once.
+    for (const [notes, current, content, after] of [
+      ["Works at Acme. Has two kids, Al and Bo.", "Acme", "Works at Beta.", "Works at Beta. Has two kids, Al and Bo."],
+      ["Lives in Depok, works remotely.", "Depok", "in Bogor", "Lives in Bogor, works remotely."],
+      ["Allergic to a nut.", "a nut", "to nuts", "Allergic to nuts."],
+      ["Keeps a cat.", "cat", "cat and a dog.", "Keeps a cat and a dog."],
+      ["Reads Acme.", "Acme", "ads and news", "Reads ads and news."],
+      // And where more follows what they stand before: only as far as all of it is said again.
+      ["Birthday 3 May", "3", "3 May 1990", "Birthday 3 May 1990"],
+      ["Birthday 3 May, likes tea.", "3", "3 May 1990", "Birthday 3 May 1990, likes tea."],
+      ["Likes tea and coffee.", "tea", "tea and cake", "Likes tea and cake and coffee."],
+    ] as const) expect(editNotes(notes, { change: "update", current, content })).toMatchObject({ notes: after });
+    expect(editNotes("Lives in Depok, works remotely.", { change: "update", current: "Depok", content: "Lives in Bogor, works remotely." })).toMatchObject({
+      notes: "Lives in Bogor, works remotely.",
+    });
+  });
+
   test("a line that is not there, or is in two, is refused with what to send instead", () => {
     expect(editNotes(PAGE, { change: "update", current: "Lives in Bali.", content: "Lives in Bandung." })).toMatchObject({ ok: false, reason: "not_found" });
     // A heading is not a line of notes to rewrite.
@@ -336,4 +370,11 @@ describe("in turn with the dashboard", () => {
     expect(file).toContain("Allergic to shrimp.");
     expect(file).toContain("Birthday is 12 May.");
   });
+});
+
+test("a note changed in part keeps the dollar signs of its new words", () => {
+  const added = editNotes("", { change: "add", content: "Pays in cash at the shop" });
+  if (!added.ok) throw new Error(added.error);
+  const changed = editNotes(added.notes, { change: "update", current: "cash", content: "$$ and $&" });
+  expect(changed.ok && changed.line).toContain("Pays in $$ and $& at the shop");
 });

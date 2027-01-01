@@ -29,11 +29,12 @@ describe("what the config's own docs say since 0.8.1", () => {
     expect(approvals).toContain("this machine's system packages changed (`nouride pkg install|remove|upgrade`)");
   });
 
-  test("the orchestrator may be on a coding CLI that asks; on one that cannot be set to, a start runs without one", () => {
+  test("the orchestrator may be on any coding CLI, which follows its pack's setting; what it asks is an admin's", () => {
     const orchestrator = said("daemon.orchestrator");
-    expect(orchestrator).toContain("An agent on a coding CLI may be it (0.8.50), where Nouride can set that CLI to ask before a command");
-    expect(orchestrator).toContain("its CLI then always asks, whatever its pack says, and only an admin answers");
-    expect(orchestrator).toContain("a start that finds one anyway runs with no orchestrator and says so");
+    expect(orchestrator).toContain("An agent on any coding CLI may be it.");
+    expect(orchestrator).toContain("what its CLI does ask only an admin answers");
+    expect(orchestrator).toContain("Free in its folder by default where agents have users of their own");
+    expect(orchestrator).not.toContain("always asks");
     expect(orchestrator).not.toContain("Never an external agent");
   });
 

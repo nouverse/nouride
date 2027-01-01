@@ -135,6 +135,18 @@ export function updatePending(installDir: string): boolean {
   return read(join(installDir, PENDING_FILE)) !== null;
 }
 
+/**
+ * The update that is installed and waits for its restart, or null: one that is marked and is not what runs. The build
+ * that is running and still proving itself is not one. A marker that names no version is read as the running one.
+ */
+export function awaitingRestart(installDir: string, running: { version: string; edition: string }): { version: string; edition: string } | null {
+  const marked = read(join(installDir, PENDING_FILE));
+  if (!marked) return null;
+  const version = marked.to ?? bare(running.version);
+  const edition = marked.editions?.to ?? running.edition;
+  return version === bare(running.version) && edition === running.edition ? null : { version, edition };
+}
+
 export interface UpdateReport {
   tag: string;
   outcome: "installed" | "rolled_back";
@@ -161,6 +173,7 @@ export interface ConfirmDeps {
   onEditionPutBack?(): void;
   /** Registered so shutdown clears them. */
   timers: ReturnType<typeof setInterval>[];
+  /** Milliseconds that only go forward; a test passes its own. */
   now?: () => number;
   /** Tests only: how often to look. */
   pollMs?: number;
@@ -171,7 +184,9 @@ export interface ConfirmDeps {
  * gives up on — an update this process is the new version of.
  */
 export function watchPendingUpdate(deps: ConfirmDeps): void {
-  const now = deps.now ?? Date.now;
+  // Not the wall clock: a board that keeps none sets it forward by months while the new version is still coming up,
+  // and the first look after that gave up on a good update.
+  const now = deps.now ?? (() => performance.now());
   const report = (r: UpdateReport) => void deps.report?.(r).catch(() => undefined);
 
   const running = bare(deps.version);
@@ -245,6 +260,13 @@ export function watchPendingUpdate(deps: ConfirmDeps): void {
           log.warn("could not tell whether this update is healthy", { to: pending.to, error: String(err) });
           return false;
         });
+      // A newer release installed meanwhile has written its own marker over this one. Removed, or counted out, it
+      // left that release to start with no way back. Read after the check, which may take a while.
+      if (read(pendingPath)?.held !== marked.held) {
+        clearInterval(timer);
+        log.info("another update was installed while this one was being confirmed: its marker is left alone", { watched: pending.to });
+        return;
+      }
       if (healthy) {
         clearInterval(timer);
         removePath(pendingPath);

@@ -7,7 +7,7 @@
  * they can be checked against each other without a timer or a store in the way.
  */
 
-import type { Job, JobTarget } from "@nouride/shared";
+import type { Job, JobDelivery, JobPayload, JobTarget } from "@nouride/shared";
 import { cronSessionChat } from "./session.ts";
 
 /** A conversation, as a session key's two halves: the gateway instance and the chat in it. */
@@ -27,6 +27,36 @@ export function deliveryTarget(job: Job): JobTarget {
   return job.delivery.gatewayId && job.delivery.chatId
     ? { gatewayId: job.delivery.gatewayId, chatId: job.delivery.chatId }
     : job.target;
+}
+
+/** Whether it starts a mission, which always tells its chat. */
+export const startsMission = (payload: JobPayload): boolean =>
+  payload.kind === "mission" || (payload.kind === "steps" && payload.steps.some((step) => step.kind === "mission"));
+
+/**
+ * The delivery of a change that waits for a yes, once the job it would rewrite sends its results elsewhere, or to nobody.
+ * What the change left as the job had it goes along with the job: turned on as it was, it undid what the owner had set
+ * since. A change that names another chat keeps it, and is told there.
+ */
+export function carriedDelivery(change: Job, was: Job, now: Job): JobDelivery {
+  const its = deliveryTarget(change);
+  const before = deliveryTarget(was);
+  // `schedule` has no word for telling in the quiet hours too: only a person sets that on the change itself.
+  const { atOnce, ...said } = change.delivery;
+  const always = atOnce === was.delivery.atOnce ? now.delivery.atOnce : atOnce;
+  const delivery: JobDelivery = { ...said, ...(always ? { atOnce: always } : {}) };
+  if (its.gatewayId !== before.gatewayId || its.chatId !== before.chatId) return delivery;
+  const { mode, webhookUrl, once, ...marks } = delivery;
+  const left = mode === was.delivery.mode && webhookUrl === was.delivery.webhookUrl && !startsMission(change.payload);
+  const how = left ? now.delivery : change.delivery;
+  return {
+    ...marks,
+    mode: how.mode,
+    ...(how.webhookUrl ? { webhookUrl: how.webhookUrl } : {}),
+    // Who tells nobody has no first time that it tells.
+    ...(once && how.mode !== "none" ? { once } : {}),
+    ...deliveryTarget(now),
+  };
 }
 
 /**

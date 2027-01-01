@@ -13,6 +13,7 @@
  * and the draft's other messages keep their buttons, each saying "already decided" to a press.
  */
 
+import { beingDecided, type DiscardOutcome } from "./decisions.ts";
 import { approvedSentence, createLogger, type ButtonPress, type MessageButton, type PressAnswer } from "@nouride/shared";
 import type { ChatTarget, Notifier } from "@/commons/notify.ts";
 import type { SkillDraft } from "./types.ts";
@@ -55,12 +56,12 @@ export function listButtons(pending: readonly Pick<SkillDraft, "id">[]): Message
 }
 
 /** One draft in full, as `/drafts show` and a press on Show say it: what it is, who drafted it and why, then its text. */
-export function draftInFull(draft: Pick<SkillDraft, "name" | "description" | "requires" | "body" | "agentId" | "triggerReason">): string {
+export function draftInFull(draft: Pick<SkillDraft, "name" | "description" | "requires" | "body" | "agentId" | "triggerReason">, nameOf: (agentId: string) => string): string {
   return [
     `**${draft.name}**`,
     draft.description,
     ...(draft.requires ? [`Needs: ${draft.requires}`] : []),
-    `Drafted by ${draft.agentId}: ${draft.triggerReason}`,
+    `Drafted by ${nameOf(draft.agentId)}: ${draft.triggerReason}`,
     "",
     "---",
     "",
@@ -80,10 +81,12 @@ export interface DraftCardsDeps {
   drafts: () => {
     get(id: string): SkillDraft | null;
     approve(id: string, by: string): Promise<{ ok: true; path: string; notLoaded?: string } | { ok: false; error: string }>;
-    deny(id: string, by: string): boolean;
+    deny(id: string, by: string): DiscardOutcome;
   };
   /** Whether this person's typed `/drafts` would be taken: an admin, or somebody the door lets in to type commands. */
-  mayAnswer: (press: Pick<ButtonPress, "gatewayId" | "chatId" | "senderId">) => boolean;
+  mayAnswer: (press: Pick<ButtonPress, "gatewayId" | "chatId" | "senderId" | "senderAlso">) => boolean;
+  /** An agent's name, for the draft shown whole. */
+  nameOf: (agentId: string) => string;
 }
 
 interface Posted {
@@ -146,13 +149,15 @@ export class DraftCards {
     if (draft.status !== "pending") {
       return { notice: `${draft.name} was already ${draft.status}.`, settled: `⌛ **${draft.name}**: already ${draft.status}.` };
     }
+    // Asked before the cards are taken: the decision under way rewrites them, and finds them where they were.
+    if (beingDecided(draft.id)) return { notice: `${draft.name} is being decided right now.` };
     // The message pressed is rewritten by the answer to the press, and the draft's others by `decided` below, with the
     // name of who pressed: taken out first, so the decision's own call (`decisions.ts`) does not rewrite them nameless.
     const cards = this.posted.get(draft.id) ?? [];
     this.posted.delete(draft.id);
     const others = cards.filter((card) => !(card.messageId === press.messageId && card.chatId === press.chatId));
     if (verb === "no") {
-      if (!drafts.deny(draft.id, press.senderId)) {
+      if (!drafts.deny(draft.id, press.senderId).ok) {
         return { notice: `${draft.name} was already decided.`, settled: `⌛ **${draft.name}**: already decided.` };
       }
       log.info("a draft discarded from a button", { draft: draft.id, by: press.senderId });
@@ -181,7 +186,8 @@ export class DraftCards {
   private async show(press: ButtonPress, draft: SkillDraft): Promise<PressAnswer> {
     const waits = draft.status === "pending";
     const target = { gatewayId: press.gatewayId, chatId: press.chatId, replyTo: press.messageId };
-    const said = await this.post(target, draft, () => (waits ? draftInFull(draft) : `${draftInFull(draft)}\n\n---\n\nAlready ${draft.status}.`), waits ? draftButtons(draft, false) : []);
+    const whole = draftInFull(draft, this.deps.nameOf);
+    const said = await this.post(target, draft, () => (waits ? whole : `${whole}\n\n---\n\nAlready ${draft.status}.`), waits ? draftButtons(draft, false) : []);
     return { notice: said ? "Shown below." : "Could not show it here." };
   }
 }

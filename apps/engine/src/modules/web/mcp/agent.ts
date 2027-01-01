@@ -1,6 +1,6 @@
 /**
  * `POST /mcp/agent` — Nouride's tools for an external agent's CLI, during its turn (0.8.1). The
- * protocol is `/mcp`'s (`serveRpc`); what is offered and how a call runs is `external-agents/lent-tools.ts`'s.
+ * protocol is `/mcp`'s (`rpc.ts`); what is offered and how a call runs is `external-agents/lent-tools.ts`'s.
  *
  * Its own path and its own bearer — `nagt_…`, handed to the CLI when its session opens, one conversation's, or the
  * agent's own in the CLI's environment with the conversation named beside it (`lent-tools.ts`) — never a
@@ -9,16 +9,18 @@
  */
 
 import type { Hono } from "hono";
-import { createLogger } from "@nouride/shared";
+import { createLogger, type GlobalConfig } from "@nouride/shared";
 import { negotiateVersion } from "@nouride/mcp";
 import { CONVERSATION_HEADER, type LentTools, type Session } from "@/modules/external-agents/lent-tools.ts";
-import { fail, ok, serveRpc, type Message, type Reply } from "./index.ts";
+import { Reading } from "./allowance.ts";
+import { answered, fail, longestRequest, type Message, ok, type Reply } from "./rpc.ts";
 
 const log = createLogger("web.mcp.agent");
 
 const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/;
 
 export interface AgentMcpDeps {
+  config: Pick<GlobalConfig, "attachments">;
   lent: Pick<LentTools, "resolve" | "listed" | "call">;
   version: string;
 }
@@ -54,6 +56,7 @@ async function answer(deps: AgentMcpDeps, session: Session, message: Message): P
 }
 
 export function mountAgentMcp(app: Hono, deps: AgentMcpDeps): void {
+  const reading = new Reading();
   app.all("/mcp/agent", async (c) => {
     // The socket's address, as the server hands it over (`web/server.ts`) — never a header a caller writes.
     const address = (c.env as { peerAddress?: string | null } | undefined)?.peerAddress ?? "";
@@ -62,6 +65,8 @@ export function mountAgentMcp(app: Hono, deps: AgentMcpDeps): void {
     const token = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
     const session = token ? deps.lent.resolve(token, c.req.header(CONVERSATION_HEADER)) : null;
     if (!session) return c.json({ error: "this path answers an external agent's CLI, with the token its session was given" }, 401);
-    return await serveRpc(c, (message) => answer(deps, session, message), (message, err) => log.warn("an external agent's tool call failed", { method: message.method, agent_id: session.agentId, error: err instanceof Error ? (err.stack ?? err.message) : String(err) }));
+    const asked = await reading.request(c, { id: session.agentId, label: session.agentId }, longestRequest(deps.config.attachments.maxSizeMb));
+    if (asked instanceof Response) return asked;
+    return await answered(c, asked, (message) => answer(deps, session, message), (message, err) => log.warn("an external agent's tool call failed", { method: message.method, agent_id: session.agentId, error: err instanceof Error ? (err.stack ?? err.message) : String(err) }));
   });
 }

@@ -19,6 +19,9 @@ const PROVIDER_FIELDS: Record<ProviderField, string> = {
   headers: "the extra headers",
 };
 
+/** A name another provider has, in the words of the form that adds one. */
+const TAKEN = "There is a provider with this name already. Give this one another name, or change that one with its Edit button.";
+
 export function registerProviderRoutes(control: ControlApp, deps: ControlDeps): void {
   control.get("/providers", (c) => {
     if (!deps.settings) return c.json({ providers: [], editable: false } satisfies { providers: ProviderProfileView[]; editable: boolean });
@@ -42,10 +45,11 @@ export function registerProviderRoutes(control: ControlApp, deps: ControlDeps): 
       kind: String(body.kind ?? ""),
       baseUrl: String(body.baseUrl ?? ""),
       actor: principal.actor,
+      ...(body.adding === true ? { adding: true } : {}),
       ...(typeof body.apiKey === "string" ? { apiKey: body.apiKey } : {}),
       ...(providerHeaders(body.headers) ? { headers: providerHeaders(body.headers)! } : {}),
     });
-    return result.ok ? c.json(result satisfies { ok: true; restartRequired: boolean }) : c.json({ error: result.error, plain: notSaved(result.field && PROVIDER_FIELDS[result.field]) }, 400);
+    return result.ok ? c.json(result satisfies { ok: true; restartRequired: boolean }) : c.json({ error: result.error, plain: result.taken ? TAKEN : notSaved(result.field && PROVIDER_FIELDS[result.field]) }, 400);
   });
 
   control.delete("/providers/:name", async (c) => {
@@ -54,13 +58,8 @@ export function registerProviderRoutes(control: ControlApp, deps: ControlDeps): 
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
 
     const name = c.req.param("name");
-    const result = await deps.settings.removeProvider(name, principal.actor, () =>
-      deps.registry
-        .all()
-        .filter((agent) => agent.config.llm.provider === name)
-        .map((agent) => agent.config.id),
-    );
-    return result.ok ? c.json(result satisfies { ok: true }) : c.json({ error: result.error, plain: NOT_CHANGED }, 400);
+    const result = await deps.settings.removeProvider(name, principal.actor, () => deps.registry.all().map((agent) => agent.config));
+    return result.ok ? c.json(result satisfies { ok: true; credentialRemoved?: boolean; keyStays?: "used" | "failed"; secret?: string }) : c.json({ error: result.error, plain: NOT_CHANGED }, 400);
   });
 
   /**

@@ -11,6 +11,9 @@
  * anything is sent: Keep both, Merge or Skip. One over what a folder goes up with is said in words and not sent
  * (`folder-tree.ts`).
  *
+ * Each pick or drop is a batch with rows of its own. One still going keeps them when another begins, and two that meet
+ * names already there ask one after the other.
+ *
  * Only where the folder's listing says files may go in (`upload`); elsewhere the button stays, disabled, with why
  * said under it in words: as the button's hint alone it was never read on a phone, and only on a hover elsewhere, so a
  * person at the top of the workspace met a dead button and a drop that did nothing.
@@ -32,6 +35,8 @@ const BUTTON = "btn btn-ghost btn-sm min-h-11 gap-1.5 rounded-xl border border-b
 
 type Choice = "replace" | "both" | "skip" | "merge";
 interface Row {
+  /** The pick or drop it came from: two may hold one name. */
+  batch: number;
   /** A file's name, a folder's with a `/` after it, or the path of a file in a folder that did not land. */
   name: string;
   size: number;
@@ -40,17 +45,19 @@ interface Row {
   state: "going" | "done" | "exists" | "credential" | "failed";
   said?: string;
   /** Where a credential's file was to go, for the secret store's note of where it came from. */
-  into?: string;
+  into: string;
 }
 
-/** What an upload works with: the folder open, its rows and notes, the question, and the files a credential's name kept out. */
+const keyOf = (row: Pick<Row, "batch" | "name">): string => `${row.batch}/${row.name}`;
+
+/** What an upload works with: the folder open, its batch's rows and notes, the question, and where a file kept out is held. */
 interface Going {
   folder: string;
   set: (name: string, change: Partial<Row>) => void;
-  add: (row: Row) => void;
+  add: (row: Omit<Row, "batch" | "into"> & { into?: string }) => void;
   say: (note: string) => void;
   ask: Confirmation["ask"];
-  held: Map<string, File>;
+  hold: (name: string, file: File) => void;
 }
 
 const count = (n: number): string => `${n} ${n === 1 ? "file" : "files"}`;
@@ -92,7 +99,7 @@ async function one(going: Going, file: File, name: string, replace: boolean): Pr
     return "done";
   }
   if (answer.status === 409) return "exists";
-  if (answer.status === 422) going.held.set(file.name, file);
+  if (answer.status === 422) going.hold(file.name, file);
   going.set(file.name, { state: answer.status === 422 ? "credential" : "failed", ...(answer.plain ? { said: answer.plain } : {}) });
   return answer.status === 422 ? "credential" : "failed";
 }
@@ -131,7 +138,7 @@ async function takeFiles(going: Going, picked: File[]): Promise<string[]> {
 /** A file of a folder that did not land: a row of its own, by its path in the folder. */
 function refusedRow(going: Going, path: string, file: File, answer: Sent): void {
   const credential = answer.status === 422;
-  if (credential) going.held.set(path, file);
+  if (credential) going.hold(path, file);
   const said = answer.status === 409 && answer.reason !== "blocked" ? "skipped: one of that name is there" : answer.plain;
   going.add({ name: path, size: file.size, done: 0, state: credential ? "credential" : "failed", ...(said ? { said } : {}), into: `${going.folder}/${path.slice(0, path.lastIndexOf("/"))}` });
 }
@@ -169,16 +176,16 @@ async function takeTrees(going: Going, trees: Tree[]): Promise<string[]> {
 }
 
 /** The rows of what was sent, with why files may not go in and what was left out said above them. */
-function UploadRows({ rows, notes, why, held, onImport }: { rows: Row[]; notes: string[]; why: string | null; held: Map<string, File>; onImport: (row: Row) => void }): ReactNode {
+function UploadRows({ rows, notes, why, held, onImport }: { rows: Row[]; notes: { batch: number; text: string }[]; why: string | null; held: Map<string, File>; onImport: (row: Row) => void }): ReactNode {
   if (rows.length === 0 && notes.length === 0 && !why) return null;
   return (
     <div className="space-y-1" data-upload-rows>
       {why ? <p className="text-xs text-base-content/70" data-upload-why>{why}</p> : null}
       {notes.map((note) => (
-        <p key={note} className="text-xs text-base-content/70" data-upload-note>{note}</p>
+        <p key={`${note.batch}/${note.text}`} className="text-xs text-base-content/70" data-upload-note>{note.text}</p>
       ))}
       {rows.map((row) => (
-        <div key={row.name} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-upload-row={row.name} data-state={row.state}>
+        <div key={keyOf(row)} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-upload-row={row.name} data-state={row.state}>
           <span className="min-w-0 flex-1 font-mono break-all">{row.name}</span>
           <span className="shrink-0 text-base-content/65">{formatBytes(row.size)}</span>
           {row.state === "going" ? <progress className="progress progress-primary h-1.5 w-20" value={Math.round(row.done * 100)} max={100} /> : null}
@@ -188,13 +195,13 @@ function UploadRows({ rows, notes, why, held, onImport }: { rows: Row[]; notes: 
           {row.state === "credential" ? (
             <span className="w-full text-base-content/70">
               {row.said}{" "}
-              {held.has(row.name) ? (
+              {held.has(keyOf(row)) ? (
                 <button type="button" className="link link-primary" onClick={() => onImport(row)} data-import-to-secrets>
                   Import to Secrets
                 </button>
               ) : null}
               {/* Two links in a row read as one run of underlined words: a dot stands between them. */}
-              {held.has(row.name) ? <span aria-hidden="true"> · </span> : " "}
+              {held.has(keyOf(row)) ? <span aria-hidden="true"> · </span> : " "}
               <Link to="/secrets" className="link link-primary">
                 Open Secrets
               </Link>
@@ -211,8 +218,12 @@ const picksFolders = (): boolean => "webkitdirectory" in document.createElement(
 
 export function useFolderUpload(listing: SystemFolderListing | undefined, onDone: (names: string[]) => void) {
   const [rows, setRows] = useState<Row[]>([]);
-  const [notes, setNotes] = useState<string[]>([]);
+  const [notes, setNotes] = useState<{ batch: number; text: string }[]>([]);
   const { ask, dialog } = useConfirm();
+  const batches = useRef(0);
+  const running = useRef(new Set<number>());
+  // A second question answers the open one "no" (`useConfirm`), so a batch asks once the one before it is answered.
+  const asked = useRef<Promise<unknown>>(Promise.resolve());
   const input = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   // The files a credential's name kept out, still in the browser: "Import to Secrets" sends one to the store instead.
@@ -221,21 +232,36 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
   const folder = listing?.path ?? "";
   const open = listing?.upload?.ok === true;
 
+  const askInTurn: Confirmation["ask"] = (request) => {
+    const answer = asked.current.then(() => ask(request));
+    asked.current = answer;
+    return answer;
+  };
+
   const take = async (files: File[], trees: Tree[] = [], unread: string[] = []) => {
-    setNotes(unread);
+    const batch = (batches.current += 1);
+    // What a batch that ended left goes as the next begins; one still going stays, above it.
+    const before = new Set(running.current);
+    const stays = (was: { batch: number }) => before.has(was.batch);
+    setNotes((now) => [...now.filter(stays), ...unread.map((text) => ({ batch, text }))]);
     if (!open || files.length + trees.length === 0) return;
     const going: Going = {
       folder,
-      set: (name, change) => setRows((now) => now.map((row) => (row.name === name ? { ...row, ...change } : row))),
-      add: (row) => setRows((now) => [...now.filter((was) => was.name !== row.name), row]),
-      say: (note) => setNotes((now) => [...now, note]),
-      ask,
-      held: held.current,
+      set: (name, change) => setRows((now) => now.map((row) => (row.batch === batch && row.name === name ? { ...row, ...change } : row))),
+      add: (row) => setRows((now) => [...now.filter((was) => was.batch !== batch || was.name !== row.name), { into: folder, ...row, batch }].sort((a, b) => a.batch - b.batch)),
+      say: (note) => setNotes((now) => [...now, { batch, text: note }]),
+      ask: askInTurn,
+      hold: (name, file) => held.current.set(keyOf({ batch, name }), file),
     };
     if (files.length > AT_ONCE) going.say(`${AT_ONCE} files at a time: the first ${AT_ONCE} go now.`);
     const picked = files.slice(0, AT_ONCE);
-    setRows(picked.map((file) => ({ name: file.name, size: file.size, done: 0, state: "going" })));
-    onDone([...(await takeFiles(going, picked)), ...(await takeTrees(going, trees))]);
+    running.current.add(batch);
+    setRows((now) => [...now.filter(stays), ...picked.map((file): Row => ({ batch, name: file.name, size: file.size, done: 0, state: "going", into: folder }))]);
+    try {
+      onDone([...(await takeFiles(going, picked)), ...(await takeTrees(going, trees))]);
+    } finally {
+      running.current.delete(batch);
+    }
   };
 
   /** Why files may not go into the folder open, where they may not: the daemon's own words. */
@@ -278,7 +304,7 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
     </div>
   );
 
-  const progress = <UploadRows rows={rows} notes={notes} why={why} held={held.current} onImport={(row) => void importing.start(held.current.get(row.name)!, row.into ?? folder)} />;
+  const progress = <UploadRows rows={rows} notes={notes} why={why} held={held.current} onImport={(row) => void importing.start(held.current.get(keyOf(row))!, row.into)} />;
 
   /** A drop onto the listing: files go as picked ones do, a folder with what is in it. */
   const onDrop = (event: React.DragEvent) => {

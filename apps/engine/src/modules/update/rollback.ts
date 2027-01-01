@@ -20,7 +20,7 @@
  * Nouride Box's and refuses to start. It is put aside for that build, and the next one that starts beside it takes it back.
  */
 
-import { join, listDir, readTextFileSync, removePath, renamePath, statFile, writeBytesSync } from "@nouride/runtime";
+import { join, listDir, readTextFileSync, removePath, renamePath, standsAt, statFile, writeBytesSync } from "@nouride/runtime";
 import { takenAt, type RestoreOutcome } from "@/db/backup.ts";
 import { PENDING_FILE, SWAPPED } from "@/service/update-guard.ts";
 import { rememberRollback } from "./confirm.ts";
@@ -163,34 +163,60 @@ export function rollbackRefusal(plan: KeptBuild, current: string, edition: strin
  * cannot update. Each name is swapped through a third path beside it, and a failure part-way swaps back what it had
  * already swapped: an install left half on each version is a dashboard that does not match its binary.
  */
-export function swapBack(installDir: string): string[] {
+export function swapBack(installDir: string, move: (from: string, to: string) => void = renamePath): string[] {
   const previous = join(installDir, PREVIOUS);
-  const exists = (path: string) => statFile(path) !== null;
+  const asideOf = (name: string) => join(installDir, `.nouride-swap-${name}`);
   const exchange = (name: string) => {
     const live = join(installDir, name);
     const kept = join(previous, name);
-    const aside = join(installDir, `.nouride-swap-${name}`);
+    const aside = asideOf(name);
+    // Left by one cut off after its first move, it is the part that ran, and stands nowhere else.
+    if (standsAt(aside) && !standsAt(live)) move(aside, live);
     removePath(aside);
-    if (exists(live)) renamePath(live, aside);
-    if (exists(kept)) renamePath(kept, live);
-    if (exists(aside)) renamePath(aside, kept);
+    const moved: [from: string, to: string][] = [];
+    try {
+      for (const [from, to] of [[live, aside], [kept, live], [aside, kept]] as const) {
+        if (!standsAt(from)) continue;
+        move(from, to);
+        moved.push([from, to]);
+      }
+    } catch (err) {
+      try {
+        for (const [from, to] of moved.toReversed()) move(to, from);
+      } catch {
+        // The error being reported is the one that started this; what still stands aside is named with it.
+      }
+      throw err;
+    }
   };
   const swapped: string[] = [];
+  // Cut off before its last move: the older part is in place, and the one that ran stands only aside. The names before
+  // it were swapped before the cut, and swapping them once more would put half of each version side by side.
+  const cut = SWAPPED.findIndex((name) => standsAt(asideOf(name)) && standsAt(join(installDir, name)) && !standsAt(join(previous, name)));
   try {
-    for (const name of SWAPPED) {
-      if (!exists(join(previous, name))) continue;
+    for (const [at, name] of SWAPPED.entries()) {
+      if (at === cut) move(asideOf(name), join(previous, name));
+      if (!standsAt(join(previous, name))) continue;
+      if (at <= cut) {
+        swapped.push(name);
+        continue;
+      }
       exchange(name);
       swapped.push(name);
     }
   } catch (err) {
+    const stuck: string[] = [];
     for (const name of swapped.toReversed()) {
       try {
         exchange(name);
       } catch {
-        // The error being reported is the one that started this.
+        if (!standsAt(asideOf(name))) stuck.push(`${join(installDir, name)} is the older one, and the one that ran is at ${join(previous, name)}`);
       }
     }
-    throw new Error(`putting the previous build back failed, and its files were left as they were: ${err instanceof Error ? err.message : String(err)}`);
+    for (const name of SWAPPED) if (standsAt(asideOf(name))) stuck.push(`${join(installDir, name)} is at ${asideOf(name)}`);
+    const why = err instanceof Error ? err.message : String(err);
+    if (stuck.length > 0) throw new Error(`putting the previous build back failed and could not be undone: ${why}. Before restarting, see to this: ${stuck.join("; ")}.`);
+    throw new Error(`putting the previous build back failed, and its files were left as they were: ${why}`);
   }
   return swapped;
 }

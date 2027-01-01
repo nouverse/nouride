@@ -23,92 +23,24 @@
  * each row to its own. The examples are built at run time (`sample`): a token spelled out in the source is one a
  * secret scanner flags, whether or not it was ever real. Patterns are a vendor's documented format or one seen in the
  * wild — never a guess, since a guessed prefix is a word somebody will type.
+ *
+ * Anybody who may write to an agent has these rules read what they wrote, however long. So no rule looks at a character
+ * more often than a fixed number of times: what repeats before a rule's fixed part has a most, and what lies between a
+ * key's two ends stops at the next key's beginning.
  */
 
-export type SecretTier = "certain" | "context" | "eager";
+import { LABELLED } from "./labelled.ts";
+import { plausibleHeaderToken, plausibleSecret } from "./plausible.ts";
+import { sample, type SecretPattern, whole, within } from "./rule.ts";
 
-/** Text a rule must take, and exactly the part of it that is the secret. */
-export interface SecretExample {
-  text: string;
-  value: string;
-}
-
-export interface SecretPattern {
-  /** Stable, kebab-case: what a log line names. */
-  id: string;
-  /** What a person reads: "an OpenAI-style key". */
-  label: string;
-  tier: SecretTier;
-  /** What `redact` writes in its place: `[redacted:<redactAs>]`. */
-  redactAs: string;
-  /** Global. A named group `value` is the secret part; without one, the whole match is. */
-  pattern: RegExp;
-  /** Whether a matched value is a credential — a context rule's half of the decision. */
-  accept?: (value: string) => boolean;
-  examples: readonly SecretExample[];
-  /** Text nothing in the registry may take from a message. */
-  nearMisses?: readonly string[];
-}
-
-const BASE62 = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const BASE64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const HEX = "0123456789abcdef";
 const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const LOWER = "abcdefghijkmnopqrstuvwxyz23456789";
 const DIGITS = "0123456789";
 
-/** A credential-shaped string of `length` after `prefix`, the same on every run — for the examples. */
-export function sample(prefix: string, length: number, alphabet = BASE62): string {
-  let seed = [...`${prefix}${length}${alphabet}`].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7);
-  let out = prefix;
-  for (let i = 0; i < length; i += 1) {
-    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
-    out += alphabet[(seed >>> 8) % alphabet.length];
-  }
-  return out;
-}
-
-/** An example whose whole text is the secret. */
-const whole = (text: string): SecretExample => ({ text, value: text });
-
-/** An example where only `value` is the secret, between what names it and what follows it. */
-const within = (before: string, value: string, after = ""): SecretExample => ({ text: before + value + after, value });
-
-/** A token on its own, not the middle of a longer one — `\b`, for tokens that may hold `-` and `_`. */
-const token = (body: string) => new RegExp(`(?<![A-Za-z0-9_-])${body}(?![A-Za-z0-9_-])`, "g");
-
-/** Words and digits joined by `_` or `-`, in one case, with a word among them: an identifier somebody named. */
-const nameLike = (value: string) =>
-  /^[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)+$/.test(value) &&
-  (value === value.toLowerCase() || value === value.toUpperCase()) &&
-  value.split(/[_-]/).some((part) => /^[A-Za-z]{3,}$/.test(part));
-
-const kindsOf = (value: string) => [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9_-]/].filter((kind) => kind.test(value)).length;
-
-/**
- * Whether a value something names as a secret is one, rather than a word, a name, a reference or code.
- *
- * What a key called `token` holds is as often `nougate` (a Nouride config names its secrets), `${TOKEN}`,
- * `process.env.TOKEN` or `./secrets/token` as a credential, and taking one of those out of a message takes out the part
- * of it that mattered. Short of all that: more than one kind of character — "Hunter2024!" is a password, "expired" is
- * a word.
- */
-export function plausibleSecret(value: string): boolean {
-  if (value.length < 6 || value.length > 512) return false;
-  // A reference or a placeholder: ${KEY}, $KEY, %KEY%, <your key>, {{ secrets.KEY }}, xxxx, ****.
-  if (/^(?:\$\{?\w+\}?|%\w+%|<.*>|\{\{.*\}\}|x{4,}|\*{4,}|\.{3,}|…)$/i.test(value)) return false;
-  // An address or a path.
-  if (/^(?:[a-z][a-z0-9+.-]*:\/\/|~?\.{0,2}\/)/i.test(value) || /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(value)) return false;
-  // A number, a date, a time, an address, a version.
-  if (/^[\d.,:/_-]+$/.test(value) || /^v?\d+(?:\.\d+)+(?:[-+][\w.]+)?$/i.test(value)) return false;
-  // A word or a name: `expired`, `openai_main`, `your-secret-key`, `TokenType` — and a name with a digit in it,
-  // `e2e_saved_token`, `AWS_S3_BUCKET`: words joined by `_` or `-` in one case, which a key or a password rarely is.
-  // ("Simpan token tadi sebagai e2e_saved_token" lost the name it asked for, on the box.) A UUID has no word in it.
-  if (/^[A-Za-z]+(?:[_-][A-Za-z]+)*$/.test(value) || nameLike(value)) return false;
-  // Code: `process.env.TOKEN`, `getenv("TOKEN")`, `z.string().min(8)`.
-  if (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/.test(value) || /[()[\]{}]/.test(value)) return false;
-  return kindsOf(value) >= 2;
-}
+/** A token on its own, not the middle of a longer one — `\b`, for tokens that may hold `-` and `_`. The `_` that Markdown slants a word with is no part of one. */
+const token = (body: string) => new RegExp(`(?<![A-Za-z0-9-]|[A-Za-z0-9-]_)${body}(?![A-Za-z0-9-]|_[A-Za-z0-9-])`, "g");
 
 /**
  * One character of a token in a header: base64 and its URL form, or a percent-escape, since a client that sends `+` as
@@ -119,6 +51,36 @@ const HEADER_CHAR = "(?:[A-Za-z0-9._~+/=-]|%[0-9A-Fa-f]{2})";
 /** What a key assigned a secret is called: `DB_PASSWORD`, `api_key`, `authToken`, `kata sandi`. */
 const SECRET_KEY = "(?:passwo?rd|passwd|passphrase|sandi|secret|token|api[_-]?key|apikey|access[_-]?key|credentials?|private[_-]?key|auth[_-]?key)";
 
+/**
+ * A key that names a secret, `=` or `:`, then the value. One that begins with a quote runs to that quote, so a comma, a
+ * semicolon or a bracket inside it is part of it; bare, any of those ends it.
+ */
+const assigned = (atMost: number | "") =>
+  new RegExp(
+    `(?<![A-Za-z0-9_-])(?:[A-Za-z_][A-Za-z0-9_-]{0,40}?)?${SECRET_KEY}[A-Za-z0-9_-]{0,40}["']?\\s*[:=]\\s*(?<q>["']?)` +
+      `(?<value>(?<=")[^"\\s]{6,${atMost}}|(?<=')[^'\\s]{6,${atMost}}|[^\\s"'\`,;)]{6,${atMost}})\\k<q>`,
+    "gi",
+  );
+
+/**
+ * A quoted value with blanks in it, only where the name is an environment variable's, `=` against it: elsewhere a quoted
+ * text with blanks is a sentence. Case is the point, so no `i`; and no blank at either end, or the text between the
+ * quote that closes one value and the next one's would be taken for one. Blanks only where the name ends with a word
+ * for a password or a passphrase: no token or key holds one, and `ERROR_INVALID_TOKEN="Token is not valid"` is a text.
+ */
+const ASSIGNED_IN_ENV = new RegExp(
+  `(?<![A-Za-z0-9_-])[A-Z0-9_]{0,40}?${SECRET_KEY.toUpperCase()}[A-Z0-9_]{0,40}=(?<q>["'])` +
+    `(?:(?<=(?:PASSWORD|PASSWD|PASSPHRASE|PASS|PWD|SANDI)[0-9]{0,10}=.)|(?<=")(?=[^"\\s]{0,512}")|(?<=')(?=[^'\\s]{0,512}'))` +
+    `(?<value>(?<=")[^"\\s][^"\\r\\n]{4,510}[^"\\s]|(?<=')[^'\\s][^'\\r\\n]{4,510}[^'\\s])\\k<q>`,
+  "g",
+);
+
+/** What a key's lines have between them: a line's end, written out too, and what a quote, a list or a table puts there. */
+const BETWEEN_LINES = String.raw`(?:\s|\\[nr]|[>|]|[*-](?=\s))+`;
+const KEY_LINE = "[A-Za-z0-9+/]{16,}={0,2}";
+/** A key's last line where the text was cut inside it: too short for a line of one, no word, and nothing after it. */
+const CUT_LINE = String.raw`(?:\r?\n|\\n)[ \t>|]{0,8}(?!(?:[A-Z]?[a-z]+|[A-Z]+)(?![A-Za-z0-9+/]))[A-Za-z0-9+/]{1,15}(?=[ \t]{0,4}(?:…|\.{3}|$))`;
+
 export const SECRET_PATTERNS: readonly SecretPattern[] = [
   // ── keys ───────────────────────────────────────────────────────────────────────────────────────────────────────
   {
@@ -126,14 +88,20 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     label: "a private key",
     tier: "certain",
     redactAs: "private-key",
-    // To its END line or, pasted cut short, to the end of its base64.
-    pattern:
-      /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:\s*[A-Za-z0-9+/]{16,}={0,2})+)/g,
+    // To its END line or, pasted cut short, to the end of its base64, over what a person left out of it with dots.
+    pattern: new RegExp(
+      String.raw`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN )[\s\S])*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----` +
+        String.raw`|(?:${BETWEEN_LINES}(?:(?:Proc-Type|DEK-Info|Version|Comment|Charset|Hash): (?:(?!-----)[^\n\\]){1,200}|\.{3,}|…)){0,8}${BETWEEN_LINES}${KEY_LINE}(?:${BETWEEN_LINES}(?:${KEY_LINE}|\.{3,}|…))*(?:${BETWEEN_LINES}[A-Za-z0-9+/]{1,15}={1,2}|${CUT_LINE})?)`,
+      "g",
+    ),
     examples: [
       whole(`-----BEGIN OPENSSH PRIVATE KEY-----\n${sample("b3BlbnNzaC1rZXktdjE", 51)}\n-----END OPENSSH PRIVATE KEY-----`),
       whole(`-----BEGIN RSA PRIVATE KEY-----\n${sample("MIIEow", 58)}\n${sample("", 64)}\n-----END RSA PRIVATE KEY-----`),
       whole(`-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n${sample("lQOYBF", 58)}\n-----END PGP PRIVATE KEY BLOCK-----`),
       within("my key:\n", `-----BEGIN PRIVATE KEY-----\n${sample("MIIEvQ", 58)}\n${sample("", 40)}==`, "\n\nthanks"),
+      within('{"key": "', `-----BEGIN PRIVATE KEY-----\\n${sample("MIIEvQ", 58)}\\n${sample("", 64)}`, '"}'),
+      within("cat key: ", `-----BEGIN PRIVATE KEY-----\n${sample("MIIEvQ", 58)}\n${sample("", 9)}`, "…"),
+      within("> ", `-----BEGIN RSA PRIVATE KEY-----\n> Proc-Type: 4,ENCRYPTED\n>\n> ${sample("MIIEow", 58)}\n> ...\n> ${sample("", 64)}`, "\n\nthanks"),
     ],
     nearMisses: ["-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n-----END PUBLIC KEY-----", "-----BEGIN CERTIFICATE-----"],
   },
@@ -142,7 +110,7 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     label: "a PuTTY private key",
     tier: "certain",
     redactAs: "private-key",
-    pattern: /PuTTY-User-Key-File-\d+: [\s\S]*?Private-MAC: [a-f0-9]{40,}/g,
+    pattern: /PuTTY-User-Key-File-\d+: (?:(?!PuTTY-User-Key-File-)[\s\S])*?Private-MAC: [a-f0-9]{40,}/g,
     examples: [whole(`PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\nPrivate-Lines: 1\n${sample("AAAAI", 43)}\nPrivate-MAC: ${sample("", 64, HEX)}`)],
   },
   {
@@ -294,6 +262,7 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
   { id: "figma-token", label: "a Figma token", tier: "certain", redactAs: "api-key", pattern: token("figd_[A-Za-z0-9_-]{40,}"), examples: [whole(sample("figd_", 40, BASE64URL))] },
   { id: "shopify-token", label: "a Shopify token", tier: "certain", redactAs: "api-key", pattern: token("shp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}"), examples: [whole(sample("shpat_", 32, HEX))] },
   { id: "postman-key", label: "a Postman key", tier: "certain", redactAs: "api-key", pattern: token("PMAK-[a-f0-9]{24}-[a-f0-9]{34}"), examples: [whole(`${sample("PMAK-", 24, HEX)}-${sample("", 34, HEX)}`)] },
+  { id: "nouride-app-key", label: "a connected app's key", tier: "certain", redactAs: "api-key", pattern: token("nmc[prs]_[A-Za-z0-9_-]{40,}"), examples: [whole(sample("nmcp_", 43, BASE64URL)), whole(sample("nmcs_", 43, BASE64URL))] },
 
   // ── shapes any service uses ────────────────────────────────────────────────────────────────────────────────────
   {
@@ -311,10 +280,34 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     label: "a password in a URL",
     tier: "certain",
     redactAs: "url-credentials",
-    // The host and the user stay — they are usually the point. Only the password goes.
-    pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:(?<value>[^\s/@]+)@/gi,
-    examples: [within("postgres://app:", sample("", 16), "@db.internal:5432/app"), within("https://deploy:", sample("", 12), "@git.example.com/repo.git")],
-    nearMisses: ["https://example.com/path?q=1", "mailto:someone@example.com", "ssh://git@github.com/org/repo.git", "http://localhost:8080/@admin"],
+    // The host and the user stay — they are usually the point. Only the password goes. A port is none, though an e-mail
+    // address further on made it one: it ends with the quote the URL stands in, or, after a host, at its query. A user
+    // ends at `?` or `#`, a host in brackets is none, and in a web address digits before either are a port.
+    pattern:
+      /\b[a-z][a-z0-9+.-]{0,30}:\/\/(?!\[|(?<=\b(?:https?|wss?):\/\/)[^\s/@:?#]*:\d{1,5}[?#]|(?<=(["'`])[a-z][a-z0-9+.-]{0,30}:\/\/)[^\s/@:]{0,253}:\d{1,5}\\?\1|(?:localhost|[^\s/@:.]{1,63}\.[^\s/@:]{1,253})?:\d{1,5}\?[\w.~%-]{1,64}=)[^\s/@:?#]*:(?<value>[^\s/@]+)@/gi,
+    examples: [
+      within("postgres://app:", sample("", 16), "@db.internal:5432/app"),
+      within("https://deploy:", sample("", 12), "@git.example.com/repo.git"),
+      within('"smtp://budi.santoso:', "12#ab?c", '@mail.example.com"'),
+      within("redis://:", sample("", 14), "@cache:6379/0"),
+    ],
+    nearMisses: [
+      "https://example.com/path?q=1",
+      "mailto:someone@example.com",
+      "http://:8080/",
+      "nothing but ://:@ here",
+      "redis://:@cache:6379/0",
+      '{"url":"http://:8080","email":"budi@example.com"}',
+      "ssh://git@github.com/org/repo.git",
+      "http://localhost:8080/@admin",
+      '{"url":"http://localhost:3000","email":"budi@example.com"}',
+      '{\\"url\\":\\"http://nas:5000\\",\\"email\\":\\"budi@example.com\\"}',
+      "open https://app.example.com:8443?invite=budi@example.com",
+      "http://app:3000#user@host",
+      "wss://app:3000?as=budi@example.com",
+      "http://[2001:db8::1]:8080?u=a@b.com",
+      "https://example.com?at=10:30&by=budi@example.com",
+    ],
   },
 
   // ── a key that names a secret, then the value ──────────────────────────────────────────────────────────────────
@@ -325,16 +318,23 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     redactAs: "bearer-token",
     // The header, not the word: `Authorization: Bearer …`.
     pattern: new RegExp(`\\b(?:Bearer|Basic)\\s+(?<value>${HEADER_CHAR}{16,})`, "gi"),
-    accept: plausibleSecret,
+    accept: plausibleHeaderToken,
     examples: [within("Authorization: Bearer ", sample("", 32)), within("-H 'Authorization: Basic ", `${sample("", 30)}==`, "'"), within("Authorization: Bearer ", `${sample("", 14)}%2B${sample("", 12)}%3D`)],
-    nearMisses: ["the bearer of bad news", "basic internationalization support", "Basic plan-is-now-at-50%-off-for-teams"],
+    nearMisses: [
+      "the bearer of bad news",
+      "basic internationalization support",
+      "Basic plan-is-now-at-50%-off-for-teams",
+      "Can you help me with basic troubleshooting.",
+      "I only know basic HTML/CSS/JavaScript, keep it simple",
+      "the job needs basic reading/writing/arithmetic...",
+    ],
   },
   {
     id: "auth-header",
     label: "an API key in a header",
     tier: "context",
     redactAs: "bearer-token",
-    pattern: new RegExp(`\\b(?:Authorization|X-[A-Za-z-]*(?:Key|Token|Secret|Auth)[A-Za-z-]*)\\s*:\\s*(?:[A-Za-z]+\\s+)?(?<value>${HEADER_CHAR}{12,})`, "gi"),
+    pattern: new RegExp(`\\b(?:Authorization|X-(?=[A-Za-z-]{0,60}(?:Key|Token|Secret|Auth))[A-Za-z-]{2,80})\\s*:\\s*(?:[A-Za-z]+\\s+)?(?<value>${HEADER_CHAR}{12,})`, "gi"),
     accept: plausibleSecret,
     examples: [within("curl -H 'X-Api-Key: ", sample("", 32), "'"), within("Authorization: Token ", sample("", 40)), within("X-Api-Key: ", `${sample("", 10)}%2F${sample("", 10)}`)],
     nearMisses: ["Authorization: required for every request", "X-Api-Key: <your key here>", "X-Auth-Note: uptime-was-99%-in-november"],
@@ -345,7 +345,7 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     tier: "context",
     redactAs: "assigned-secret",
     // `DB_PASSWORD=…`, `api_key: "…"`, `"token": "…"`. The key is kept and only the value goes.
-    pattern: new RegExp(`(?<![A-Za-z0-9_-])(?:[A-Za-z_][A-Za-z0-9_-]{0,40}?)?${SECRET_KEY}[A-Za-z0-9_-]{0,40}["']?\\s*[:=]\\s*(?<q>["']?)(?<value>[^\\s"'\`,;)]{6,512})\\k<q>`, "gi"),
+    pattern: assigned(512),
     accept: plausibleSecret,
     examples: [
       within('DB_PASSWORD="', sample("", 14), '"'),
@@ -353,6 +353,9 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
       within('"auth_token": "', sample("", 24), '"'),
       within("password=", "Hunter2024!"),
       within("kata sandi: ", "Rumah2024#9"),
+      within('DB_PASSWORD="', "Tr0ub4dor,Horse9!", '"'),
+      within("password: '", "Kp9;vQ2m#Lx7", "'"),
+      within('"password": "', "Xy7)kLm92pQ!", '"'),
     ],
     nearMisses: [
       "token: expired",
@@ -368,6 +371,31 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
       "Simpan token tadi sebagai e2e_saved_token.",
       "password nya lupa, minta reset dong",
       "the token expired yesterday",
+      "harga token: Rp50.000",
+      "this turn's tokens: 128k/200k",
+      "token_expires_at: 2026-12-30T10:00:00Z",
+      '"token_expires_at":"2026-12-30T10:00:00.123+07:00"',
+      'password: "at least 8 characters, one digit"',
+      'token: "getenv(TOKEN, fallback)"',
+    ],
+  },
+  {
+    id: "assigned-secret-env",
+    label: "a password or key",
+    tier: "context",
+    redactAs: "assigned-secret",
+    pattern: ASSIGNED_IN_ENV,
+    accept: plausibleSecret,
+    examples: [within('DB_PASSWORD="', "my Secret pass 99!", '"'), within("export DB_PASSPHRASE='", "Kp9 vQ2m, Lx7;", "'"), within('SECRET_PASS2="', "my Secret pass 99!", '"')],
+    nearMisses: [
+      'PASSWORD_HINT: "at least 8 characters, one digit"',
+      'password="at least 8 characters, one digit"',
+      'DB_PASSWORD = "at least 8 characters, one digit"',
+      'echo "DB_PASSWORD=" >> .env; echo "Done, 2 lines"',
+      'TOKEN="$(gh auth token)"',
+      'RESET_PASSWORD_SUBJECT="Reset your password"',
+      'ERROR_INVALID_TOKEN="Token is not valid"',
+      'TOKEN_EXPIRED_MESSAGE="Sesi habis, login lagi."',
     ],
   },
   // ── what only a draft or a transcript loses ────────────────────────────────────────────────────────────────────
@@ -394,8 +422,16 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     tier: "eager",
     redactAs: "assigned-secret",
     // Anything assigned to a secret-sounding key, a word or not: `password=hunter` goes from a draft.
-    pattern: new RegExp(`(?<![A-Za-z0-9_-])(?:[A-Za-z_][A-Za-z0-9_-]{0,40}?)?${SECRET_KEY}[A-Za-z0-9_-]{0,40}["']?\\s*[:=]\\s*(?<q>["']?)(?<value>[^\\s"'\`,;)]{6,})\\k<q>`, "gi"),
+    pattern: assigned(""),
     examples: [within("password=", "hunter")],
+  },
+  {
+    id: "assigned-secret-env-eager",
+    label: "a password or key",
+    tier: "eager",
+    redactAs: "assigned-secret",
+    pattern: ASSIGNED_IN_ENV,
+    examples: [within('DB_PASSWORD="', "two [made up] words", '"')],
   },
   {
     id: "long-hex",
@@ -406,4 +442,5 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     pattern: /\b[0-9a-f]{40,}\b/gi,
     examples: [whole(sample("", 40, HEX))],
   },
+  ...LABELLED,
 ];

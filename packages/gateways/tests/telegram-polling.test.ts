@@ -11,6 +11,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { Api, Bot, GrammyError } from "grammy";
 import { POLL_PROVES_ALIVE_MS, TelegramGateway, isConflict, pollingOptions } from "../src/channels/telegram/gateway.ts";
+import { eventually } from "./wait.ts";
 
 /**
  * Telling a 409 apart from every other failure.
@@ -108,6 +109,19 @@ describe("the health check, beside a long poll", () => {
     }
   });
 
+  test("what a call says reaches Telegram in whole characters: it refuses a message for half of one", async () => {
+    const { inner, restore } = await started();
+    try {
+      const [record] = inner.bot.api.config.installedTransformers();
+      let sent: unknown;
+      const telegram = async (_method: string, payload: unknown) => ((sent = payload), { ok: true as const, result: {} });
+      await record!(telegram as never, "sendMessage", { chat_id: 7, text: "cut \ud83e" } as never, undefined);
+      expect(sent).toEqual({ chat_id: 7, text: "cut \ufffd" });
+    } finally {
+      await restore();
+    }
+  });
+
   test("a poll gone quiet for two windows is asked about, the way it always was", async () => {
     const { inner, getMe, restore } = await started();
     try {
@@ -122,6 +136,87 @@ describe("the health check, beside a long poll", () => {
   test("polls hold the most Telegram allows, and the request outlasts them", () => {
     expect(pollingOptions().timeout).toBe(50);
     expect(POLL_PROVES_ALIVE_MS).toBe(100_000);
+  });
+});
+
+/**
+ * `bot.stop()` tells Telegram how far was read, with one `getUpdates` more. Telegram did not answer that one, and the
+ * daemon's shutdown sat its whole thirty seconds on it: gone for that long, with its clean ending skipped.
+ *
+ * grammY's own loop and its own stop here, through the transformer the gateway installs, to a Telegram that never
+ * answers: a call to it ends when its signal does, and not before.
+ */
+describe("a stop while Telegram does not answer", () => {
+  type Call = Parameters<Api["getUpdates"]>;
+
+  async function polling() {
+    const calls: Call[] = [];
+    const silent = (_method: string, ...call: Call) => {
+      calls.push(call);
+      return new Promise<never>((_resolve, reject) => {
+        const end = () => reject(new Error("aborted"));
+        if (call[1]?.aborted) end();
+        else call[1]?.addEventListener("abort", end, { once: true });
+      });
+    };
+    const spies = [
+      spyOn(Bot.prototype, "init").mockImplementation(async function (this: Bot) {
+        this.botInfo = { id: 1, is_bot: true, first_name: "Nouva", username: "nouva_bot", can_read_all_group_messages: true } as Bot["botInfo"];
+      }),
+      spyOn(Api.prototype, "deleteWebhook").mockImplementation(async () => true),
+      spyOn(Api.prototype, "getUpdates").mockImplementation(function (this: Api, ...call: Call) {
+        const [ours] = this.config.installedTransformers();
+        return ours!(silent as never, "getUpdates", call[0] as never, call[1]) as never;
+      }),
+    ];
+    const gateway = new TelegramGateway({ id: "telegram:main", platform: "telegram", token: "1:a", mode: "polling", resilience: { healthCheckIntervalMs: 3_600_000 } });
+    await gateway.start();
+    await eventually(() => calls.length === 1, 2_000, "the first poll");
+    return { gateway, calls, restore: () => spies.forEach((spy) => spy.mockRestore()) };
+  }
+
+  test("the last call has an end of its own, seconds away, and the stop ends with it", async () => {
+    const deadline = new AbortController();
+    const limits = spyOn(AbortSignal, "timeout").mockImplementation(() => deadline.signal);
+    const { gateway, calls, restore } = await polling();
+    try {
+      // The loop's own poll is ended by the stop, and by nothing else.
+      expect(calls[0]![0]).toMatchObject({ timeout: 50 });
+      expect(calls[0]![1]?.aborted).toBe(false);
+      expect(limits).not.toHaveBeenCalled();
+
+      let stopped = false;
+      void gateway.stop().then(() => (stopped = true));
+      await eventually(() => calls.length === 2, 2_000, "the last call");
+      expect(calls[0]![1]?.aborted).toBe(true);
+      expect(calls[1]![0]).toEqual({ offset: 1, limit: 1 });
+      expect(limits.mock.calls).toEqual([[3_000]]);
+      expect(stopped).toBe(false);
+
+      deadline.abort();
+      await eventually(() => stopped, 2_000, "the stop to end");
+    } finally {
+      restore();
+      limits.mockRestore();
+    }
+  });
+
+  test("a call that is no poll keeps the time it had", async () => {
+    const limits = spyOn(AbortSignal, "timeout");
+    const { gateway, restore } = await polling();
+    try {
+      const [ours] = (gateway as unknown as { bot: Bot }).bot.api.config.installedTransformers();
+      const signals: unknown[] = [];
+      const answers = async (_method: string, _payload: unknown, signal: unknown) => (signals.push(signal), { ok: true as const, result: {} });
+      await ours!(answers as never, "sendMessage", {} as never, undefined);
+      expect(signals).toEqual([undefined]);
+      expect(limits).not.toHaveBeenCalled();
+    } finally {
+      limits.mockImplementation(() => AbortSignal.abort());
+      await gateway.stop();
+      restore();
+      limits.mockRestore();
+    }
   });
 });
 

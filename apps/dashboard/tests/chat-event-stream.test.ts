@@ -206,8 +206,8 @@ describe("the conversation's event stream", () => {
     try {
       await eventually(() => view.latest()?.liveTurns[0]?.status === "running", 2_000);
       const from = daemon.polls();
-      await sleep(1_200);
-      expect(daemon.polls() - from).toBeGreaterThanOrEqual(2);
+      // Three in less than two of an open stream's 2 s nets: every half second, with room for a machine that is busy.
+      await eventually(() => daemon.polls() - from >= 3, 3_900, "three polls");
     } finally {
       view.unmount();
     }

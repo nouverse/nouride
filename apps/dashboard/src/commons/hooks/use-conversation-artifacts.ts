@@ -8,6 +8,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/commons/components/ui/toast";
 import { api } from "@/commons/lib/api";
 import { artifactsIn, keyOf, type MadeArtifact } from "@/commons/lib/conversation-artifacts";
 
@@ -23,12 +24,14 @@ export interface ListedArtifact {
 
 export function useConversationArtifacts(sessionId: string | undefined, agentId: string) {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const key = ["active-artifact", sessionId];
   const transcript = useQuery({ queryKey: ["transcript", sessionId], queryFn: () => api.transcript(sessionId!), enabled: false });
   const pointed = useQuery({ queryKey: key, queryFn: () => api.activeArtifact(sessionId!), enabled: Boolean(sessionId), retry: false });
   const letGo = useMutation({
     mutationFn: () => api.pointArtifact(sessionId!, null),
     onSuccess: (now) => queryClient.setQueryData(key, now),
+    onError: (error) => toast.error("Could not let go of the page", error),
   });
 
   const path = pointed.data?.path ?? null;

@@ -8,10 +8,12 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { buttonsFor } from "@/modules/missions/actions.ts";
 import { askCard, type Card, cardText, doneCard, draftCard, pressedCard, startedCard } from "@/modules/missions/cards.ts";
 import { progressNotice } from "@/modules/missions/notices.ts";
 import { optionButtons, optionsOf, questionAlone, withOptions } from "@/modules/missions/options.ts";
 import { ProgressLines } from "@/modules/missions/progress-line.ts";
+import { openLink } from "@/modules/missions/telling.ts";
 import { leavePage, type Locale, openPage, ROOT, site, wordsOf } from "./site-demo/page.ts";
 
 type Name = "asked" | "draft" | "started" | "working" | "asks" | "restart" | "answered" | "failed" | "reviewed" | "done";
@@ -47,9 +49,11 @@ const board = (await import(join(ROOT, "apps/dashboard/src/modules/missions/lib/
 };
 
 /** A mission as the engine keeps it, as far as its notices read it. */
-const missionOf = (words: Words, summary = "") => ({ id: `${demo.ID}0123456789`, title: TITLE, goal: "", gist: words.gist, agentId: "nouva", byAgent: "nouva", checks: CHECKS, summary, reviewed: true, reason: null, workdir: "/srv/site", branch: null });
+const missionOf = (words: Words, summary = "") => ({ id: `${demo.ID}0123456789`, title: TITLE, goal: "", gist: words.gist, agentId: "nouva", byAgent: "nouva", byApp: null, checks: CHECKS, summary, reviewed: true, reason: null, workdir: "/srv/site", branch: null });
 /** A card as the chat gets it, where the chat draws its buttons. */
 const sent = (card: Card) => cardText(card, card.answer?.(true) ?? "");
+/** What is under every card: the way to its page. */
+const OPEN = openLink("https://box.example").map(({ label }) => label);
 
 describe("what the chat is sent", () => {
   /** The lines that say how far it is, at each moment, as the engine's own sender leaves them in a chat that can edit. */
@@ -82,13 +86,16 @@ describe("what the chat is sent", () => {
       const question = withOptions(words.question, words.options);
       const asked = { question, options: words.options, at: 0 };
       const mission = missionOf(words);
-      const draft = sent(draftCard(mission, (id) => id));
+      // Pressed, the draft's card says so.
+      const draft = cardText(pressedCard(mission, "▶", `Started by ${PERSON}`));
       const started = sent(startedCard(mission, { stronger: false }, null, false));
       // Among them the lines that say how far it is, which the test above has.
       const texts = (at: number, picked = 0) => demo.chatAt(at, picked, words).map(({ text }) => (text.startsWith("…") ? "…" : text));
+      const under = (at: number) => demo.chatAt(at, 0, words).map(({ buttons }) => buttons?.map(({ label }) => label) ?? []);
+      expect(texts(indexOf("draft"))).toEqual([sent(draftCard(mission, (id) => id))]);
+      expect(under(indexOf("draft"))).toEqual([[...buttonsFor({ id: mission.id, status: "waiting", waitKind: "accept", answers: [], startedAt: null })!.map(({ label }) => label), ...OPEN]]);
       expect(texts(indexOf("asks"))).toEqual([draft, started, "…", sent(askCard(mission, question, true))]);
-      const [ask] = demo.chatAt(indexOf("asks"), 0, words).slice(-1);
-      expect(ask!.buttons!.map(({ label }) => label)).toEqual([...optionButtons(mission.id, optionsOf(asked), asked).map(({ label }) => label), "Open"]);
+      expect(under(indexOf("asks"))).toEqual([OPEN, OPEN, [], [...optionButtons(mission.id, optionsOf(asked), asked).map(({ label }) => label), ...OPEN]]);
       for (const picked of [0, 1]) {
         const answered = cardText(pressedCard(mission, "❓", `Answered by ${PERSON}: ${words.options[picked]}`, questionAlone(asked)));
         const done = sent(doneCard(missionOf(words, SUMMARY[picked]), false, { files: [], goes: "" }));
@@ -163,17 +170,24 @@ describe("the demo on its page", () => {
     };
   }
 
-  test("started from its page, answered from the chat, and through to the end", async () => {
+  test("started from the chat or from its page, answered from the chat, and through to the end", async () => {
     const at = await page();
     expect([at.now(), at.badge(), at.find("[data-back]").getAttribute("aria-disabled")]).toEqual(["asked", "", "true"]);
     at.press("[data-back]");
     at.press("[data-on]");
     expect([at.now(), at.badge()]).toEqual(["draft", "Draft"]);
-    // Open leads to the page, which is where it is started.
+    // Dropped, there is no draft any more; what moves the night on makes it again.
+    at.press('[data-chat] [data-press="drop"]');
+    expect([at.now(), at.badge(), at.said().length, at.focused() === at.find("[data-on]")]).toEqual(["asked", "", 1, true]);
+    at.press("[data-on]");
+    // Open page leads to the page, where it can be started too.
     at.press('[data-press="open"]');
     expect(at.focused()).toBe(at.find("[data-page]"));
-    at.press('[data-press="start"]');
-    expect([at.now(), at.focused() === at.find("[data-on]")]).toEqual(["started", true]);
+    for (const where of ["[data-page]", "[data-chat]"]) {
+      at.drag("draft");
+      at.press(`${where} [data-press="start"]`);
+      expect([at.now(), at.focused() === at.find("[data-on]"), at.said()[1]!]).toEqual(["started", true, expect.stringContaining("Started by Mira")]);
+    }
     at.drag("asks");
     at.press('[data-press="pick-1"]');
     expect([at.now(), at.said().at(-1)!.includes("Answered by Mira: The older one")]).toEqual(["answered", true]);

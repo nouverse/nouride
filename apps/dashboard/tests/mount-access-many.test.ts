@@ -73,3 +73,48 @@ test("a list let in at once is one line of the history, with its counts", async 
   expect(line).toContain("A list of senders");
   expect(line).toContain("Let in from a list by gading: 9,950 new, 30 in already, 2 blocked and left out");
 });
+
+test("somebody kept under a number as it was typed, whom the last start let in or kept out, is a line by name", async () => {
+  const line = (now: string, sender: string, sender_name: string) => ({ action: "access_matched", actor: "system", gatewayId: "whatsapp:main", details: { sender, sender_name, now }, timestamp: at });
+  answer({ "/access": page(newest, 2), "/access/history": ok({ entries: [line("approved", "6281200000003@s.whatsapp.net", "Mira"), line("blocked", "6281200000004@s.whatsapp.net", "Rio")] }) });
+  let lines: string[] = [];
+  await renderPage("/access?tab=history", async (host) => {
+    await eventually(() => host.textContent?.includes("Rio") === true, 3_000, "the lines");
+    lines = [...host.querySelectorAll("li")].map((one) => one.textContent?.replace(/\s+/g, " ").trim() ?? "").filter((one) => one.includes("from now on"));
+  });
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatch(/Mira.*Let in from now on: as it was typed before, no message matched it/);
+  expect(lines[1]).toMatch(/Rio.*Kept out from now on: as it was typed before, no message matched it/);
+});
+
+test("a yes that went for a no said after it says so; one that somebody took back says who", async () => {
+  const line = (actor: string, details: object) => ({ action: "access_revoked", actor, gatewayId: "whatsapp:main", details: { sender: "6281200000003@s.whatsapp.net", sender_name: "Mira", ...details }, timestamp: at });
+  answer({ "/access": page(newest, 2), "/access/history": ok({ entries: [line("nouride", { overruled: true }), line("gading", {})] }) });
+  let lines: string[] = [];
+  await renderPage("/access?tab=history", async (host) => {
+    await eventually(() => host.textContent?.includes("Mira") === true, 3_000, "the lines");
+    lines = [...host.querySelectorAll("li")].map((one) => one.textContent?.replace(/\s+/g, " ").trim() ?? "").filter((one) => one.includes("Approval revoked"));
+  });
+  expect(lines[0]).toContain("Approval revoked: they were turned away after it, under the id they write from ·");
+  expect(lines[1]).toContain("Approval revoked by gading ·");
+});
+
+test("a history cut short says how many it shows, and an agent's is asked of its own connections", async () => {
+  answer({
+    "/access": page(newest, 2),
+    "/gateways": ok({ gateways: [{ id: "telegram:nova", agent: "nova" }] }),
+    "/access/history": ok({ cut: true, entries: [{ action: "access_blocked", actor: "gading", gatewayId: "whatsapp:main", details: { sender: "1" }, timestamp: at }, { action: "access_blocked", actor: "gading", details: { sender: "2" }, timestamp: at }] }),
+    "/access/history?on=telegram%3Anova": ok({ cut: false, entries: [{ action: "access_blocked", actor: "gading", gatewayId: "telegram:nova", details: { sender: "7", sender_name: "Older Sam" }, timestamp: at }] }),
+  });
+  let cut = "";
+  await renderPage("/access?tab=history", async (host) => {
+    await eventually(() => host.textContent?.includes("The newest 1 requests and answers") === true, 3_000, "that it is cut");
+    cut = host.textContent ?? "";
+  });
+  expect(cut).not.toContain("Every request and every answer");
+  await renderPage("/access?tab=history&agent=nova", async (host) => {
+    await eventually(() => host.textContent?.includes("Older Sam") === true, 3_000, "the agent's own lines");
+    expect(host.textContent).toContain("Every request and every answer");
+  });
+});
+

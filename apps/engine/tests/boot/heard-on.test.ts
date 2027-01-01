@@ -4,9 +4,10 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import type { ChatType } from "@nouride/shared";
 import { heardOn, questionOn } from "@/boot/heard-on.ts";
 
-const types: Record<string, string> = { "8142": "dm", "-100": "group", general: "channel" };
+const types: Record<string, ChatType> = { "8142": "dm", "-100": "group", general: "channel" };
 /** Nova has a bot of its own beside Nox's, whose chat with the person each of these is. */
 const pipeline = { voiceGatewayId: (agentId: string) => `telegram:${agentId}`, chatTypeOf: (_gatewayId: string, chatId: string) => types[chatId] };
 

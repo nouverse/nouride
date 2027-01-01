@@ -5,7 +5,7 @@
  * nobody after the first, and a last line with no newline left the question waiting for good.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { PassThrough } from "node:stream";
 import { openLinePrompt } from "../src/prompt.ts";
 import { sleep } from "./wait.ts";
@@ -71,5 +71,41 @@ describe("openLinePrompt over a pipe", () => {
     await prompt.askHidden("key: ");
     await expect(prompt.ask("you › ")).rejects.toThrow("the input ended");
     expect(written.join("")).toBe("you › visible\nkey: \n");
+  });
+});
+
+describe("a question called off", () => {
+  const off = () => new AbortController();
+
+  test("over a pipe takes no line: the next one is the next question's", async () => {
+    const input = new PassThrough();
+    const prompt = openLinePrompt({ input, output: { write: () => {} } });
+    const called = off();
+    const first = prompt.ask("approve? ", { signal: called.signal });
+    called.abort();
+    await expect(first).rejects.toThrow();
+    const second = prompt.ask("you ");
+    input.write("hello\n");
+    expect(await second).toBe("hello");
+    prompt.close();
+  });
+
+  test("at a terminal takes what was half typed to it with it", async () => {
+    const input = Object.assign(new PassThrough(), { isTTY: true });
+    const written = spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      const prompt = openLinePrompt({ input });
+      const called = off();
+      const first = prompt.ask("approve? ", { signal: called.signal });
+      input.write("ye");
+      called.abort();
+      await expect(first).rejects.toThrow();
+      const second = prompt.ask("you ");
+      input.write("hello\r");
+      expect(await second).toBe("hello");
+      prompt.close();
+    } finally {
+      written.mockRestore();
+    }
   });
 });

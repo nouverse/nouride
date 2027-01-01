@@ -153,6 +153,7 @@ export function ImportCard({ state, title = "Bring a Nouride in from another mac
             <button type="button" className="btn btn-ghost btn-sm rounded-xl" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
               Take it back
             </button>
+            <ErrorNote error={cancel.error} />
           </div>
         ) : (
           <>

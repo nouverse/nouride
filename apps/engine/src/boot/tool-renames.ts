@@ -27,7 +27,7 @@
  */
 
 import { toolGrantKey } from "@nouride/policy";
-import { dirExists, join, listDir, parseToml, readTextFileIfExists, type SqliteDb } from "@nouride/runtime";
+import { dirExists, join, listDir, parseToml, readTextFileIfExists, statFile, type SqliteDb } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
 import { editPackFile } from "@/modules/config/config-file.ts";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
@@ -144,7 +144,8 @@ function sayChanges(agent: string, changes: readonly Change[]): void {
 export async function packsWithOldToolNames(agentsDir: string): Promise<string[]> {
   const found: string[] = [];
   for (const { name } of dirExists(agentsDir) ? listDir(agentsDir).filter((entry) => entry.isDirectory) : []) {
-    const source = await readTextFileIfExists(join(agentsDir, name, "config.toml"));
+    // One that cannot be read is said where the pack is loaded.
+    const source = await readTextFileIfExists(join(agentsDir, name, "config.toml")).catch(() => null);
     if (source !== null && withNewToolNames(source).changes.length > 0) found.push(name);
   }
   return found;
@@ -155,14 +156,14 @@ async function renamePackTools(agentsDir: string): Promise<string[]> {
   const written: string[] = [];
   for (const { name } of dirExists(agentsDir) ? listDir(agentsDir).filter((entry) => entry.isDirectory) : []) {
     const path = join(agentsDir, name, "config.toml");
-    if ((await readTextFileIfExists(path)) === null) continue;
+    if (statFile(path)?.isDirectory !== false) continue;
     const found: Change[] = [];
     const edit = (source: string) => {
       const done = withNewToolNames(source);
       found.splice(0, found.length, ...done.changes);
       return done.text;
     };
-    // A folder that cannot be written in throws from the write itself: caught, so one agent's pack never stops the start.
+    // A file that cannot be read and a folder that cannot be written in both throw from here: caught, so one agent's pack never stops the start.
     const saved = await editPackFile({ path, edit, reload: async () => {} }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) }));
     if (saved.ok && saved.changed) {
       written.push(name);

@@ -84,6 +84,15 @@ describe("work notes in a conversation", () => {
     expect(said(h.requests.at(-1)!)).not.toContain("WORK NOTES");
   });
 
+  test("/notes says how far a plan is, one step as one", async () => {
+    for (const [steps, said] of [[[{ text: "Look", state: "active" }], "0 of 1 step done."], [[{ text: "Look", state: "done" }, { text: "Write", state: "pending" }], "1 of 2 steps done."]] as const) {
+      const h = await bench([{ toolCalls: [{ id: "n1", name: "notes", args: { ...WRITE, steps } }] }, { text: "Noted." }]);
+      await h.say("mulai");
+      await h.say("/notes");
+      expect(h.gateway.lastText()).toContain(`Plan for "Verify 52 documents": ${said}`);
+    }
+  });
+
   test("/notes shows them, and /notes clear empties them", async () => {
     const h = await bench([{ toolCalls: [{ id: "n1", name: "notes", args: WRITE }] }, { text: "Noted." }]);
     await h.say("mulai");

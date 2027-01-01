@@ -4,7 +4,7 @@
  * conversation that long. Asked of the system's own threads instead, and given up on after a time.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readlinkSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
@@ -28,6 +28,20 @@ function mountTable(): string {
   return read.text;
 }
 
+/** The mount points of the table last read, the longest first: every call an agent makes is placed by them. */
+let points: { of: string; found: string[] } = { of: "", found: [] };
+function mountPoints(table: string): string[] {
+  if (points.of !== table) {
+    // The fifth field, its spaces and the like written as octal escapes.
+    const found = table.split("\n").flatMap((line) => {
+      const point = line.split(" ")[4];
+      return point ? [point.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(parseInt(code, 8)))] : [];
+    });
+    points = { of: table, found: found.sort((a, b) => b.length - a.length) };
+  }
+  return points.found;
+}
+
 /**
  * The mount `path` is under, by the text of the mount table alone (no mount point is touched, so a hung one holds
  * nothing here): a lookup under the same mount as one still hanging would hang beside it. Its first two folders where
@@ -35,18 +49,53 @@ function mountTable(): string {
  */
 export function placeOf(path: string, table: () => string = mountTable): string {
   const at = resolve(path);
-  let mounts: string[];
+  let mounts: string[] = [];
   try {
-    // The fifth field, its spaces and the like written as octal escapes.
-    mounts = table().split("\n").flatMap((line) => {
-      const point = line.split(" ")[4];
-      return point ? [point.replace(/\\([0-7]{3})/g, (_, code: string) => String.fromCharCode(parseInt(code, 8)))] : [];
-    });
+    mounts = mountPoints(table());
   } catch {
-    return at.split("/").slice(0, 3).join("/");
+    // No table to read.
   }
-  const under = mounts.filter((point) => point === "/" || at === point || at.startsWith(`${point}/`));
-  return under.sort((a, b) => b.length - a.length)[0] ?? at.split("/").slice(0, 3).join("/");
+  return mounts.find((point) => point === "/" || at === point || at.startsWith(`${point}/`)) ?? at.split("/").slice(0, 3).join("/");
+}
+
+/** So many links the system follows on one path. */
+const MOST_LINKS = 40;
+
+/**
+ * The mount `path` leads to: the one it is under, or where that is the system's own and a link on the way leads to
+ * another, that one. Only names on the system's own are read for it, so nothing waits here. A link to a drive that hung
+ * had the system's own taken for the one that hangs, and with it every other folder.
+ */
+function leadsTo(path: string, table: () => string): string {
+  let at = resolve(path);
+  for (let links = 0; links < MOST_LINKS; links++) {
+    const place = placeOf(at, table);
+    const past = place === "/" ? pastItsFirstLink(at) : null;
+    if (past === null) return place;
+    at = past;
+  }
+  return "/";
+}
+
+/** `path` with the first link on it replaced by what that points to, or null where there is none. */
+function pastItsFirstLink(path: string): string | null {
+  const names = path.split("/");
+  for (let upTo = 2; upTo <= names.length; upTo++) {
+    const at = names.slice(0, upTo).join("/");
+    try {
+      return resolve(dirname(at), readlinkSync(at), names.slice(upTo).join("/"));
+    } catch (err) {
+      // It is there and is no link. Past one that is not there, nothing is.
+      if ((err as { code?: string }).code !== "EINVAL") return null;
+    }
+  }
+  return null;
+}
+
+/** Whether `path` leads to a mount that is neither the system's own nor the one `dir` is on: a drive that may be away while this runs. */
+export function onAnotherDrive(path: string, dir: string, table: () => string = mountTable): boolean {
+  const place = leadsTo(path, table);
+  return place !== "/" && place !== leadsTo(dir, table);
 }
 
 /**
@@ -56,7 +105,7 @@ export function placeOf(path: string, table: () => string = mountTable): string 
  * agent, in their own folders too; and one call naming twenty paths under a hung mount started twenty lookups.
  */
 export async function lookedUpWithin(path: string, ms: number, lookUp: (path: string) => Promise<unknown> = realpath, table: () => string = mountTable): Promise<boolean> {
-  const place = placeOf(path, table);
+  const place = leadsTo(path, table);
   const ahead = asking.get(place);
   if (hung.has(place) || (ahead && !(await ahead)) || hung.has(place)) return false;
   if (hung.size >= MOST_HANGING && !answered.has(place)) return false;

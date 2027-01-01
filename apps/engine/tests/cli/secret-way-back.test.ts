@@ -123,6 +123,19 @@ describe("nouride secret restore", () => {
     expect(reopened.describe("telegram_bot")?.fields).toEqual({ domain: "telegram.org" });
   });
 
+  test("the copy may come through a pipe, as `<(ssh nas cat secrets.sealed)` hands it over", async () => {
+    const at = await install();
+    sealedSecretsCopy(at.dataDir, backupSealFor(PASSPHRASE), at.store.sealedCopyText());
+    const pipe = join(dir, "pipe");
+    expect(spawnSync("mkfifo", [pipe]).status).toBe(0);
+    const over = spawn("sh", ["-c", 'cat "$0" > "$1"', join(at.dataDir, "secrets.sealed"), pipe], { stdio: "ignore" });
+    try {
+      expect(cli(at.configPath, ["restore", pipe, "--stdin"], `${PASSPHRASE}\n`)).toMatchObject({ status: 0, out: expect.stringContaining("2 secret(s) restored") });
+    } finally {
+      over.kill("SIGKILL");
+    }
+  });
+
   test("a wrong passphrase changes nothing; a running Nouride is not restored under", async () => {
     const at = await install();
     sealedSecretsCopy(at.dataDir, backupSealFor(PASSPHRASE), at.store.sealedCopyText());

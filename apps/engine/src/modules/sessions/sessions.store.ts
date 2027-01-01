@@ -13,7 +13,9 @@
  */
 
 import {
+  APP_GATEWAY_ID,
   createLogger,
+  platformIdentity,
   sessionIdFor,
   type ChatMessage,
   type Session,
@@ -47,7 +49,7 @@ interface SessionRow {
  * `telegram:814…`), from its turn records: a turn with no cause, from a sender that is neither the daemon's own nor
  * another agent's. `083_conversation_opener.sql` filled the rows from before with the same words.
  */
-const PERSON = "substr(t.gateway_id, 1, instr(t.gateway_id, ':') - 1) || ':' || t.sender_id";
+const PERSON = `CASE WHEN t.gateway_id = '${APP_GATEWAY_ID}' THEN t.sender_id ELSE substr(t.gateway_id, 1, instr(t.gateway_id, ':') - 1) || ':' || t.sender_id END`;
 const A_PERSON = `t.cause IS NULL AND t.sender_id IS NOT NULL AND t.sender_id <> ''
     AND t.sender_id <> 'nouride:system' AND t.sender_id NOT LIKE 'agent:%' AND instr(t.gateway_id, ':') > 1`;
 const FIRST_PERSON = `(SELECT ${PERSON} FROM turn_records t WHERE t.session_id = ? AND ${A_PERSON} ORDER BY t.started_at, t.rowid LIMIT 1)`;
@@ -60,7 +62,7 @@ export function personWhoOpened(turn: { gatewayId: string; senderId?: string | u
   const at = turn.gatewayId.indexOf(":");
   const sender = turn.senderId ?? "";
   if (turn.cause || at < 1 || !sender || sender === "nouride:system" || sender.startsWith("agent:")) return undefined;
-  return `${turn.gatewayId.slice(0, at)}:${sender}`;
+  return platformIdentity(turn.gatewayId, sender);
 }
 
 export interface LoadedSession extends Session {
@@ -272,7 +274,8 @@ export class SessionStore {
      * A new conversation started when its first message came, not when its first turn was written at the end: written
      * then, the usage that turn recorded was older than the conversation, and `/status` — which counts usage since it
      * started — said a coding CLI's tokens were "none reported" after its first answer (0.8.13, found live). A row a
-     * choice wrote before any message has not started (`keepModel`), and takes its start from this save.
+     * choice wrote before any message has not started (`keepModel`), and takes its start from this save. So does one
+     * that holds no message yet: dated by `/new` the evening before, its second message rolled the first one away.
      */
     const started = Math.min(now, ...messages.flatMap((message) => (typeof message.timestamp === "number" ? [message.timestamp] : [])));
     const texts = messages.map((message) => JSON.stringify(message));
@@ -288,7 +291,7 @@ export class SessionStore {
            VALUES (?, ?, ?, ?, ?, 'main', 'active', ?, ?, ?, ${FIRST_PERSON})
            ON CONFLICT(id) DO UPDATE SET
              context_token_count = excluded.context_token_count,
-             started_at = CASE WHEN ? OR sessions.started_at = 0 THEN excluded.started_at ELSE sessions.started_at END,
+             started_at = CASE WHEN ? OR NOT EXISTS (SELECT 1 FROM session_messages WHERE session_id = sessions.id) THEN excluded.started_at ELSE sessions.started_at END,
              updated_at = excluded.updated_at,
              opened_by = COALESCE(sessions.opened_by, excluded.opened_by),
              title = CASE WHEN ? THEN NULL ELSE sessions.title END`,
@@ -459,17 +462,22 @@ export class SessionStore {
    *
    * `keep` is passed over however old: what somebody pinned (`ConversationPinStore.pinned`). Said by every caller, here
    * and in each store swept with this one, so that none can sweep a pinned conversation by forgetting there are any.
+   * `gone` is told of each one removed: what remembers it outside this database has no row left to learn it from.
    */
-  sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now()): number {
+  sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now(), gone?: (key: SessionKey) => void): number {
     if (retentionDays <= 0) return 0;
     const cutoff = now - retentionDays * 24 * 60 * 60_000;
     const kept = JSON.stringify(keep.map(sessionIdFor));
-    return this.db.transaction(() => {
+    const removed = this.db.transaction(() => {
       this.db
         .prepare("DELETE FROM session_messages WHERE session_id IN (SELECT id FROM sessions WHERE updated_at < ? AND id NOT IN (SELECT value FROM json_each(?)))")
         .run(cutoff, kept);
-      return Number(this.db.prepare("DELETE FROM sessions WHERE updated_at < ? AND id NOT IN (SELECT value FROM json_each(?))").run(cutoff, kept).changes ?? 0);
+      return this.db
+        .prepare<Pick<SessionRow, "agent_id" | "chat_id" | "gateway">>("DELETE FROM sessions WHERE updated_at < ? AND id NOT IN (SELECT value FROM json_each(?)) RETURNING agent_id, chat_id, gateway")
+        .all(cutoff, kept);
     });
+    for (const row of removed) gone?.({ agentId: row.agent_id, chatId: row.chat_id, gatewayId: row.gateway });
+    return removed.length;
   }
 
 }

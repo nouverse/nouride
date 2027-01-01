@@ -4,10 +4,12 @@
  * asked for an id typed by hand; this is the one picker for both, and an id nobody knows can still be typed.
  */
 
+import { useState } from "react";
 import { Combobox } from "@/commons/components/ui/Combobox";
 import { Field } from "@/commons/components/ui/ui";
 import type { GatewayInstance } from "@nouride/wire";
 import { useKnownChats } from "@/commons/hooks/use-known-chats";
+import { onDashboard } from "@/commons/lib/platform";
 
 export function ChatPicker({
   gateways,
@@ -30,12 +32,21 @@ export function ChatPicker({
     ...new Set([...chats, ...recent].filter((chat) => chat.gatewayId === gatewayId).map((chat) => chat.chatId)),
   ];
   const chosen = chatId.trim() ? labelOf(gatewayId, chatId.trim()) : undefined;
+  // What it was opened with is offered beside the connections: a chat of the dashboard is on none of them, and the first
+  // bot stood there as the one picked, where picking it changed nothing.
+  const [opened] = useState(gatewayId);
+  const unlisted = [...new Set([opened, gatewayId])].filter((id) => id !== "" && !gateways.some((gateway) => gateway.id === id));
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <Field label="Connection" hint="One bot or number, not a whole chat app.">
         <select className="select select-sm w-full rounded-xl font-mono text-xs" value={gatewayId} onChange={(e) => onGateway(e.target.value)}>
-          {gateways.length === 0 && <option value="">no connections configured</option>}
+          {gateways.length === 0 && unlisted.length === 0 && <option value="">no connections configured</option>}
+          {unlisted.map((id) => (
+            <option key={id} value={id}>
+              {onDashboard(id) ? "The dashboard" : gateways.length === 0 ? id : `${id} (removed)`}
+            </option>
+          ))}
           {gateways.map((gateway) => (
             <option key={gateway.id} value={gateway.id}>
               {gateway.id}

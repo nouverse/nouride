@@ -73,6 +73,7 @@ import { registerMcpHeaderRoutes } from "./routes/mcp-headers.ts";
 import { registerSkillRoutes } from "./routes/skills.ts";
 import { registerMemoryRoutes } from "./routes/memory.ts";
 import { registerMemoryDocumentRoutes } from "./routes/memory-documents.ts";
+import { registerMemoryProposalRoutes } from "./routes/memory-proposals.ts";
 import { registerMemoryTagRoutes } from "./routes/memory-tags.ts";
 import { registerKnowledgeRoutes } from "./routes/knowledge.ts";
 import { registerKnowledgeWaitingRoutes } from "./routes/knowledge-waiting.ts";
@@ -201,6 +202,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   // segment counts.
   registerMemoryRoutes(control, deps);
   registerMemoryDocumentRoutes(control, deps);
+  registerMemoryProposalRoutes(control, deps);
   registerMemoryTagRoutes(control, deps);
   // `/knowledge*` — the knowledge base (0.8.20): its own prefix.
   registerKnowledgeRoutes(control, deps);

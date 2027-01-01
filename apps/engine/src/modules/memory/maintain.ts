@@ -7,22 +7,24 @@
  *   model, not to be recalled.
  * - **Day hubs**, rewritten for the days that changed and their neighbours.
  * - **Deleting an episode** takes its archive copy, its rows of memory's archive (`memory-messages.store.ts`), its
- *   vectors, and every fact it sourced with it: a fact must never outlive the conversation that justified who may
+ *   vectors, what it proposed, and every fact it sourced with it: a fact must never outlive the conversation that justified who may
  *   read it.
  */
 
-import { fileExists, gunzipText, gzipText, join, listDir, readFileBytes, statFile, writeFileAtomic } from "@nouride/runtime";
+import { basename, fileExists, gunzipText, gzipText, join, listDir, readFileBytes, statFile, writeFileAtomic } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
 import { parseEpisode } from "./episode.ts";
 import { recordDeleted } from "./deleted.ts";
 import { renderDay } from "./graph.ts";
 import { filesWithVersions } from "./history.ts";
+import { factId } from "./index-sync.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
-import { readProfile, withoutSources, writeProfile } from "./profile.ts";
-import { EPISODE_ID, type Vault } from "./vault.ts";
+import { factsOf, readProfile, withoutSources, writeProfile } from "./profile.ts";
+import { denyProposalsFrom, forgetQuoted } from "./proposals.ts";
+import { EPISODE_ID, SHARED, type Vault } from "./vault.ts";
 import { changeEpisode, removeEpisode, rewriteProfile, scrubVersions, writeSide } from "./write.ts";
 
 const log = createLogger("memory");
@@ -106,7 +108,7 @@ export async function refreshDays(vault: Vault, index: MemoryIndexPort, days: It
 }
 
 /**
- * Delete episodes and everything that depends on them. Returns how many facts went with them. A value
+ * Delete episodes and everything that depends on them. Returns how many facts and proposals went with them. A value
  * that is not an episode id names no episode, and is passed over rather than built into a path.
  *
  * Final, as the dashboard says: what they taught leaves every place it was kept. The profiles change
@@ -117,9 +119,9 @@ export async function refreshDays(vault: Vault, index: MemoryIndexPort, days: It
 export async function deleteEpisodes(
   input: { vault: Vault; index: MemoryIndexPort; messages: Pick<MemoryMessagesPort, "deleteEpisodes">; vectors?: MemoryVectorPort; state: Pick<MemoryStatePort, "forget" | "recordChanges">; now: () => number },
   requested: readonly string[],
-): Promise<{ episodes: number; facts: number }> {
+): Promise<{ episodes: number; facts: number; proposals: number }> {
   const ids = requested.filter((id) => EPISODE_ID.test(id));
-  if (ids.length === 0) return { episodes: 0, facts: 0 };
+  if (ids.length === 0) return { episodes: 0, facts: 0, proposals: 0 };
   const sources = new Set(ids);
   const days = new Set<string>();
   const found = input.index.episodesById(ids);
@@ -134,31 +136,49 @@ export async function deleteEpisodes(
   for (const id of ids) await removeEpisode(input, id);
   // And its words, from the archive: a conversation a person deleted is not read back from anywhere.
   input.messages.deleteEpisodes(ids);
+  // Before the profiles are swept: an approval under way holds its proposal, so what it writes is there to be swept.
+  let proposals = await denyProposalsFrom(input.vault, sources);
 
   let facts = 0;
   const subjects = input.index.subjects();
   // Their vectors, by the ids the index gives the facts — read before the sweep below drops them.
   const gone = input.index.facts(subjects).filter((fact) => fact.source !== undefined && sources.has(fact.source)).map((fact) => fact.id);
+  // What went, as the files said it. A merged fact is indexed under its newest conversation alone, and the change that
+  // merged it is recorded under that one: both are found by these words.
+  const said: { subject: string; text: string }[] = [];
+  const sweep = (subject: string, text: string): { text: string; removed: number } => {
+    const profile = readProfile(text);
+    const result = withoutSources(profile.body, sources);
+    said.push(...result.removed.map((removed) => ({ subject, text: removed })));
+    return { text: result.removed.length ? writeProfile({ front: profile.front, body: result.body }) : text, removed: result.removed.length };
+  };
   for (const subject of subjects) {
     await rewriteProfile(input, subject, (existing) => {
-      const profile = readProfile(existing);
-      const result = withoutSources(profile.body, sources);
-      facts += result.removed;
-      return { text: result.removed ? writeProfile({ front: profile.front, body: result.body }) : existing };
+      const swept = sweep(subject, existing);
+      facts += swept.removed;
+      return { text: swept.text };
     }, { keepVersion: false });
   }
-  for (const file of filesWithVersions(input.vault)) await scrubVersions(input.vault, file, (text) => withoutSourcesIn(text, sources));
+  /** What an Undo of a profile could still bring back. */
+  const earlier = new Set<string>();
+  for (const file of filesWithVersions(input.vault)) {
+    const subject = file === input.vault.shared ? SHARED : basename(file, ".md");
+    await scrubVersions(input.vault, file, (text) => {
+      const left = sweep(subject, text).text;
+      for (const fact of factsOf(readProfile(left).body)) earlier.add(factId(subject, fact.text));
+      return left;
+    });
+  }
+  // What waits quotes the kept fact it would change, or disagrees with. Words that stand in no profile any more, nor in
+  // an earlier version, may be this conversation's whether they went now or with an Undo before, and a change to them
+  // can never be made: gone too. The same words from another conversation keep it.
+  const stands = (subject: string, id: string) => earlier.has(id) || input.index.facts([subject]).some((fact) => fact.id === id);
+  proposals += await forgetQuoted(input.vault, (subject, text) => !stands(subject, factId(subject, text)));
+  gone.push(...new Set(said.map((one) => factId(one.subject, one.text))));
   input.vectors?.remove([...ids, ...gone]);
-  input.state.forget({ episodes: ids });
+  input.state.forget({ episodes: ids, facts: said });
   await refreshDays(input.vault, input.index, days);
-  return { episodes, facts };
-}
-
-/** A profile's text without the facts sourced from these episodes — or as it was, when it had none. */
-function withoutSourcesIn(text: string, sources: ReadonlySet<string>): string {
-  const profile = readProfile(text);
-  const result = withoutSources(profile.body, sources);
-  return result.removed ? writeProfile({ front: profile.front, body: result.body }) : text;
+  return { episodes, facts, proposals };
 }
 
 /**

@@ -20,6 +20,7 @@ import { ProjectNotes } from "@/modules/llm/project-notes.ts";
 import { createBuiltinTools, resolveToolset } from "@/modules/tools/registry.ts";
 import { envelope, fakeAgent, FakeGateway } from "../helpers.ts";
 import { pipelineBench } from "../pipeline-bench.ts";
+import { workOf } from "../wait.ts";
 
 const security = DEFAULT_CONFIG.security;
 const OPENS = "[Nouride: this project's own conventions, read from ";
@@ -156,6 +157,14 @@ describe("the first step that works in a project", () => {
 });
 
 describe("which folder is a project", () => {
+  test("a step at a path of thousands of folders that are not there costs little, and is still the project's", async () => {
+    const b = bench();
+    const project = shop(b.work);
+    const req = { agent: fakeAgent({ dir: b.pack, config: { ...fakeAgent().config, workspaceRoots: [b.work] } }), sessionId: "s1", workspaceDir: b.shared } as never;
+    expect(workOf(() => b.notes.stepped(req, join(project, "src", "a/".repeat(20_000), "x.ts")))).toBeLessThan(300);
+    expect(await b.notes.opening(req, "cli-1")).toContain(`${project}/AGENTS.md:\nPrices are kept in cents.`);
+  });
+
   test("a worktree, whose `.git` is a file; and the nearest one, where a repository holds another", async () => {
     const b = bench();
     const tree = join(b.work, "tree");

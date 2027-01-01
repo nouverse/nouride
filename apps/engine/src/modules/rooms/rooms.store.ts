@@ -21,8 +21,8 @@
  * `membersOf` returns an **empty array for a room nobody has defined**, and that is not the same as
  * "a room with no agents in it". Both consumers — the prompt's OTHER AGENTS section and the
  * unaddressed-message guard — must read empty as "no opinion, carry on as before", because that is
- * every Discord and Telegram chat in existence. `hasMembers` is the predicate for asking the
- * question at all, and it exists so a caller cannot accidentally treat "undefined" as "nobody".
+ * every Discord and Telegram chat in existence. Whether a chat is a room at all is `has`: one whose
+ * agents were all deleted has no member left and is a room still, its history there to be read.
  */
 
 import { createLogger, type Port} from "@nouride/shared";
@@ -173,14 +173,9 @@ export class RoomStore {
       .map((row) => row.agent_id);
   }
 
-  /** Whether this chat has a membership list at all — the question to ask before narrowing on one. */
-  hasMembers(gatewayId: string, chatId: string): boolean {
-    const row = this.db
-      .prepare<{ n: number }>(
-        "SELECT COUNT(*) AS n FROM chat_members WHERE gateway_id = ? AND chat_id = ?",
-      )
-      .get(gatewayId, chatId);
-    return (row?.n ?? 0) > 0;
+  /** Whether this chat is a room made here, with agents left in it or none. */
+  has(gatewayId: string, chatId: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM chat_rooms WHERE gateway_id = ? AND chat_id = ?").get(gatewayId, chatId));
   }
 
   get(gatewayId: string, chatId: string): Room | null {

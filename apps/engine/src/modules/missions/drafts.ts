@@ -74,14 +74,14 @@ export function ownLimits(mission: Pick<Mission, "limits">, settings: LimitSetti
  * words. A person who wanted two drafts to follow the mission at work left them unstarted, since nothing said that
  * a start then is a place in the queue and not a second mission at once.
  */
-export function draftNotice(mission: Pick<Mission, "id" | "title" | "goal" | "agentId" | "byAgent" | "checks" | "reviewOn">, brief: boolean, changed: readonly string[] = [], behind: string | null = null, limits: string | null = null): string {
+export function draftNotice(mission: Pick<Mission, "id" | "title" | "goal" | "agentId" | "byAgent" | "byApp" | "checks" | "reviewOn">, nameOf: (agentId: string) => string, brief: boolean, changed: readonly string[] = [], behind: string | null = null, limits: string | null = null): string {
   const id = shortId(mission.id);
-  const who = mission.byAgent && mission.byAgent !== mission.agentId ? `${mission.agentId}, drafted by ${mission.byAgent}` : mission.agentId;
+  const who = `${nameOf(mission.agentId)}${mission.byAgent && mission.byAgent !== mission.agentId ? `, drafted by ${nameOf(mission.byAgent)}` : ""}`;
   const checks = mission.checks.length === 0 ? "no checks" : `${mission.checks.length} ${plural(mission.checks.length, "check")}`;
   return [
     ...(changed.length > 0 ? [`✎ Draft ${id} changed: ${changed.join(", ")}.`] : []),
     // Its name, then the goal whole: what the person decides on is what it will do, and the name is how it is called after.
-    `📝 Draft ${id} · ${who}: ${mission.title.trim() || "untitled"}`,
+    `📝 Draft ${id} · ${who}${mission.byApp ? `, from ${mission.byApp}` : ""}: ${mission.title.trim() || "untitled"}`,
     mission.goal.trim(),
     // Named as the file that follows the notice (`brief-sent.ts`): "on the mission's page" sent a person in a chat app
     // to a dashboard to read what they were about to start.
@@ -127,6 +127,8 @@ export interface DraftChange {
 /** Who changes it: an agent's words are working text, held to English as its start is; a person's are theirs. */
 export interface DraftEditor {
   byAgent?: string;
+  /** That agent had read outside content in the turn it changes the draft in: the draft counts as having read it. */
+  outside?: true;
 }
 
 /**
@@ -215,6 +217,7 @@ export function changedDraft(
     changed.push("the brief");
   }
   if (changed.length === 0) return { refused: "Nothing in the draft changes." };
+  if (editor.outside) next.untrusted = true;
   if (!next.title) next.title = titleFromGoal(next.goal);
   const request: StartRequest = {
     agentId: next.agentId,
@@ -232,7 +235,7 @@ export function changedDraft(
   // The day's count is the start's, and this draft is in it already.
   const refused = startRefusal(request, {
     exists: deps.exists,
-    store: { get: (id) => deps.store.get(id), startedByAgentSince: () => 0 },
+    store: { get: (id) => deps.store.get(id), startedByAgentSince: () => 0, draftedByAppSince: () => 0 },
     now: deps.now,
     judges: deps.judges,
   });

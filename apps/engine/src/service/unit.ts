@@ -141,7 +141,7 @@ export const SYSTEMD_UNIT_NAME = "nouride.service";
 
 /** The service's HOME: inside `.nouride/`, beside everything else the agents keep. See the note at the top. */
 function agentHome(workingDir: string): string {
-  return `${workingDir.replace(/\/+$/, "")}/.nouride/home`;
+  return `${workingDir.replace(/(?<!\/)\/+$/, "")}/.nouride/home`;
 }
 export const LAUNCHD_LABEL = "tech.nouverse.nouride";
 
@@ -238,7 +238,7 @@ export function systemdUnit(params: UnitParams): string {
  * agent runs as; without one, `~/.local/bin` is left out rather than guessed.
  */
 function launchdPath(home?: string): string {
-  const own = home ? [`${home.replace(/\/+$/, "")}/.local/bin`] : [];
+  const own = home ? [`${home.replace(/(?<!\/)\/+$/, "")}/.local/bin`] : [];
   return ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", ...own, "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
 }
 

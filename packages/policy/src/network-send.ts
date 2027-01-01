@@ -9,7 +9,8 @@
  * model call, never a question. Reading over the network — `curl` a page, `git pull` — is not sending.
  */
 
-import { commandSegments, looseSegments } from "./exec-secrets.ts";
+import { entryOf } from "@nouride/shared";
+import { commandsSeen } from "./commands-run.ts";
 
 /** Programs that send whenever they run. */
 const ALWAYS = new Set(["scp", "sftp", "ftp", "lftp", "nc", "ncat", "netcat", "socat", "telnet", "mail", "mailx", "sendmail", "msmtp", "mutt", "swaks", "ssh"]);
@@ -94,11 +95,11 @@ const runsInline = (segment: readonly string[]) => {
 
 /** What this command sends off the machine, in words for the second look — or null when it sends nothing out. */
 export function sendsOverNetwork(argv: readonly string[]): string | null {
-  const segments = commandSegments(argv) ?? looseSegments(argv);
+  const segments = commandsSeen(argv);
   for (const segment of segments) {
     const program = segment[0]?.replace(/^.*\//, "") ?? "";
     const args = segment.slice(1);
-    if (ALWAYS.has(program) || WRITES[program]?.(args)) return `runs \`${segment.join(" ").slice(0, 300)}\`, which sends to another machine`;
+    if (ALWAYS.has(program) || entryOf(WRITES, program)?.(args)) return `runs \`${segment.join(" ").slice(0, 300)}\`, which sends to another machine`;
   }
   // The code is one word to a reader that understood the line and scattered over several to one that did not, so it is
   // looked for in the whole command.
@@ -156,14 +157,14 @@ const DESTINATIONS: Readonly<Record<string, (args: readonly string[]) => string[
  * cloud CLI — and such a command is asked every time: an allowance must say where, or it allows everything.
  */
 export function sendDestinations(argv: readonly string[]): string[] | null {
-  const segments = commandSegments(argv) ?? looseSegments(argv);
+  const segments = commandsSeen(argv);
   if (segments.some(runsInline) && NETWORK_CODE.test(argv.join(" "))) return null;
   const keys = new Set<string>();
   for (const segment of segments) {
     const program = segment[0]?.replace(/^.*\//, "") ?? "";
     const args = segment.slice(1);
-    if (!ALWAYS.has(program) && !WRITES[program]?.(args)) continue;
-    const named = DESTINATIONS[program]?.(args) ?? [];
+    if (!ALWAYS.has(program) && !entryOf(WRITES, program)?.(args)) continue;
+    const named = entryOf(DESTINATIONS, program)?.(args) ?? [];
     if (named.length === 0) return null;
     for (const key of named) keys.add(key);
   }

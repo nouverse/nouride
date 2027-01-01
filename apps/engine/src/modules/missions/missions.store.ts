@@ -12,8 +12,9 @@
  */
 
 import type { SqliteDb } from "@nouride/runtime";
-import { newId, type Port } from "@nouride/shared";
+import { newId, type Port, type SessionKey } from "@nouride/shared";
 import type { MissionFile, MissionStatus, MissionWaitKind } from "@nouride/wire";
+import { MISSION_GATEWAY_ID } from "./gateway.ts";
 import type { Answered, Mission, NoteFile, OpenedAgain, Told } from "./types.ts";
 
 interface Row {
@@ -71,6 +72,7 @@ interface Row {
   opened_again: string | null;
   gist: string | null;
   word_owed_at: number | null;
+  by_app: string | null;
 }
 
 /** Every column, written whole — `toRow` gives the values in this order. */
@@ -80,8 +82,8 @@ const UPSERT = `INSERT INTO missions (
   limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, warned_at,
   followed_up_at, progress_at, progress_done, nudged_at, created_at, started_at, updated_at, ended_at, branch, told,
   summary, cli_turns, cli_unreported, helpers_since, owner, title, paused_by, paused_by_agent, after_id, opened_again, gist,
-  word_owed_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  word_owed_at, by_app
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   agent_id = excluded.agent_id, started_by = excluded.started_by, by_agent = excluded.by_agent,
   gateway_id = excluded.gateway_id, chat_id = excluded.chat_id, goal = excluded.goal, checks = excluded.checks,
@@ -99,7 +101,7 @@ ON CONFLICT(id) DO UPDATE SET
   cli_turns = excluded.cli_turns, cli_unreported = excluded.cli_unreported, helpers_since = excluded.helpers_since,
   owner = excluded.owner, title = excluded.title, paused_by = excluded.paused_by,
   paused_by_agent = excluded.paused_by_agent, after_id = excluded.after_id, opened_again = excluded.opened_again,
-  gist = excluded.gist, word_owed_at = excluded.word_owed_at`;
+  gist = excluded.gist, word_owed_at = excluded.word_owed_at, by_app = excluded.by_app`;
 
 /** A list that must parse to strings — read back from a JSON column this store wrote. */
 function strings(text: string): string[] {
@@ -120,7 +122,7 @@ function filesOf(text: string): MissionFile[] {
 const KINDS: readonly NoteFile["kind"][] = ["picture", "file", "folder"];
 
 /** What went with a note or an answer, and who said it: what the two keep alike, each field only where it is there. */
-function saidAlike(one: Partial<Told & Answered>): Pick<Told, "from" | "via" | "read" | "files"> {
+function saidAlike(one: Partial<Told & Answered>): Pick<Told, "from" | "via" | "byAgent" | "read" | "files"> {
   const files = (Array.isArray(one.files) ? one.files : []).flatMap((entry: Partial<NoteFile> | null) => {
     const kind = KINDS.find((known) => known === entry?.kind);
     return entry && kind && typeof entry.name === "string" && typeof entry.path === "string" ? [{ name: entry.name, path: entry.path, kind, ...(typeof entry.size === "number" ? { size: entry.size } : {}), ...(entry.closed === true ? { closed: true as const } : {}) }] : [];
@@ -128,6 +130,7 @@ function saidAlike(one: Partial<Told & Answered>): Pick<Told, "from" | "via" | "
   return {
     ...(typeof one.from === "string" ? { from: one.from } : {}),
     ...(typeof one.via === "string" ? { via: one.via } : {}),
+    ...(one.byAgent === true ? { byAgent: true as const } : {}),
     ...(typeof one.read === "number" ? { read: one.read } : {}),
     ...(files.length > 0 ? { files } : {}),
   };
@@ -182,6 +185,7 @@ function fromRow(row: Row): Mission {
     agentId: row.agent_id,
     startedBy: row.started_by,
     byAgent: row.by_agent,
+    byApp: row.by_app,
     owner: row.owner,
     gatewayId: row.gateway_id,
     chatId: row.chat_id,
@@ -245,7 +249,7 @@ function toRow(mission: Mission): unknown[] {
     mission.nudgedAt, mission.createdAt, mission.startedAt, mission.updatedAt, mission.endedAt, mission.branch,
     JSON.stringify(mission.told), mission.summary, mission.cliTurns, mission.cliUnreported, mission.helpersSince,
     mission.owner, mission.title, mission.pausedBy, mission.pausedByAgent, mission.after,
-    mission.again ? JSON.stringify(mission.again) : null, mission.gist, mission.wordOwedAt,
+    mission.again ? JSON.stringify(mission.again) : null, mission.gist, mission.wordOwedAt, mission.byApp,
   ];
 }
 
@@ -272,6 +276,11 @@ export class MissionStore {
       .prepare<Row>("SELECT * FROM missions WHERE status IN ('queued', 'running', 'waiting', 'checking') ORDER BY created_at, id")
       .all()
       .map(fromRow);
+  }
+
+  /** The conversations of those not yet final: housekeeping passes over them, however long one is paused or waits. */
+  openConversations(): SessionKey[] {
+    return this.open().map((mission) => ({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }));
   }
 
   /** The newest first, for the lists — `agentId` narrows to one agent's. */
@@ -336,8 +345,29 @@ export class MissionStore {
     return row?.n ?? 0;
   }
 
-  /** One mission's record, removed — its conversation was deleted (`Missions.forget`). */
+  /** Missions an app drafted itself for this person since `since`: not those an agent drafted as it worked for that app. */
+  draftedByAppSince(app: string, owner: string, since: number): number {
+    const row = this.db
+      .prepare<{ n: number }>("SELECT COUNT(*) AS n FROM missions WHERE by_app = ? AND owner = ? AND by_agent IS NULL AND created_at >= ?")
+      .get(app, owner, since);
+    return row?.n ?? 0;
+  }
+
+  /** Of those still open, the ones that follow a mission that ended done and whose row is `going` follow nothing now. */
+  private freeFollowers(going: (first: Mission) => boolean): void {
+    for (const one of this.open()) {
+      const first = one.after ? this.get(one.after) : null;
+      if (first?.status === "done" && going(first)) this.db.prepare("UPDATE missions SET after_id = NULL WHERE id = ?").run(one.id);
+    }
+  }
+
+  /**
+   * One mission's record, removed — its conversation was deleted (`Missions.forget`). Those that follow one that ended
+   * done follow nothing once its row goes, here and in `sweep`: nothing else says it did, and one still queued, or a
+   * draft, was held as if the first had been deleted before its end.
+   */
   remove(id: string): void {
+    this.freeFollowers((first) => first.id === id);
     this.db.prepare("DELETE FROM missions WHERE id = ?").run(id);
   }
 
@@ -349,6 +379,7 @@ export class MissionStore {
   sweep(retentionDays: number, now: number = Date.now()): number {
     if (retentionDays <= 0) return 0;
     const cutoff = now - retentionDays * 24 * 60 * 60_000;
+    this.freeFollowers((first) => first.endedAt! < cutoff);
     return Number(this.db.prepare("DELETE FROM missions WHERE status IN ('done', 'failed', 'stopped') AND ended_at < ?").run(cutoff).changes ?? 0);
   }
 

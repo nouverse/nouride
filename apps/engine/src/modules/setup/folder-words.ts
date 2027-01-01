@@ -147,9 +147,12 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["offline", /^(?<path>.+) is on a drive that is not connected now,/],
 ];
 
+/** Longer than any of them: a folder's path has 4,096 characters at most. */
+const LONGEST_REFUSAL = 5_000;
+
 /** The kind of a folder's refusal, its folder, and the name it holds (a home's owner, a folder of keys, a grant). */
 export function refusalOf(sentence: string, fallback: string): { kind: FolderRefusalKind; path: string; name: string } {
-  for (const [kind, pattern] of KINDS) {
+  for (const [kind, pattern] of sentence.length > LONGEST_REFUSAL ? [] : KINDS) {
     const found = pattern.exec(sentence);
     if (found) return { kind, path: found.groups?.path ?? fallback, name: found.groups?.name ?? "" };
   }

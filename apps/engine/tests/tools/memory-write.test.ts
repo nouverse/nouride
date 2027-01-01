@@ -29,6 +29,14 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const START = "# MEMORY\n\n## Hardware\n\n- Home PC: Ryzen 7.\n- Phone: Redmi 12.\n- Server: Geekom A5.\n\n## Projects\n\n- LedgerLab: commit aaa111.\n";
 
+test("a MEMORY.md that is not UTF-8 is left as it is", async () => {
+  const bytes = Buffer.from("# MEMORY\n\ncaf\xe9\n", "latin1");
+  writeFileSync(file(), bytes);
+  const result = await write({ mode: "append", content: "- more" });
+  expect(result.isError).toBe(true);
+  expect(readFileSync(file())).toEqual(bytes);
+});
+
 describe("a section sent whole, heading and all", () => {
   test("an `about` sent empty is one left out: the write goes where one with no `about` goes, not refused", async () => {
     writeFileSync(file(), START);
@@ -116,5 +124,57 @@ describe("what the tool tells the model", () => {
     const tool = createMemoryWriteTool({} as never);
     expect(tool.definition.description).toContain("never facts about a person");
     expect(tool.definition.description).toContain("sent whole");
+  });
+});
+
+describe("a heading-like line inside a code block", () => {
+  const block = ["````bash", "```", "# stop the old one first", "systemctl stop app", "````"].join("\n");
+  const file_ = `# MEMORY\n\n## Deploy\n\n${block}\n\n## Notes\n\n~~~\n## Secrets\n~~~\n`;
+
+  test("does not end a section: the whole block is replaced with it", async () => {
+    writeFileSync(file(), file_);
+    expect((await write({ mode: "replace_section", section: "Deploy", content: "Use `make deploy`." })).isError).toBe(false);
+    expect(read()).toBe("# MEMORY\n\n## Deploy\n\nUse `make deploy`.\n\n## Notes\n\n~~~\n## Secrets\n~~~\n");
+  });
+
+  test("is no section of the file, to replace or to refuse a second copy of", async () => {
+    writeFileSync(file(), file_);
+    expect((await write({ mode: "replace_section", section: "Secrets", content: "x" })).isError).toBe(true);
+    expect((await write({ mode: "append", content: "## Secrets\n\n- none" })).isError).toBe(false);
+  });
+});
+
+describe("a code fence that is never closed", () => {
+  const file_ = "# MEMORY\n\n## Deploy\n\n```bash\nmake deploy\n\n## Notes\n\nKept.\n";
+
+  test("takes no section behind it when its own is replaced", async () => {
+    writeFileSync(file(), file_);
+    expect((await write({ mode: "replace_section", section: "Deploy", content: "Use CI." })).isError).toBe(false);
+    expect(read()).toBe("# MEMORY\n\n## Deploy\n\nUse CI.\n\n## Notes\n\nKept.\n");
+  });
+
+  test("hides no section behind it", async () => {
+    writeFileSync(file(), file_);
+    expect((await write({ mode: "replace_section", section: "Notes", content: "New." })).isError).toBe(false);
+    expect(read()).toContain("## Notes\n\nNew.");
+  });
+});
+
+// A `\r` left on each line and no heading was one: a section was appended again, and a replace found none.
+describe("a MEMORY.md with Windows line ends", () => {
+  const CRLF = START.replace(/\n/g, "\r\n");
+  const bare = () => read().replace(/\r\n/g, "").includes("\n");
+
+  test("its sections are found, and the lines end as they did after an edit", async () => {
+    writeFileSync(file(), CRLF);
+    expect((await write({ mode: "append", content: "## Projects\r\n\r\n- again" })).isError).toBe(true);
+    const result = await write({ mode: "replace_section", section: "Projects", content: "## Projects\n\n- LedgerLab: commit bbb222." });
+    expect(result.isError).toBe(false);
+    expect(headings(read(), "Projects")).toBe(1);
+    expect(read()).toContain("## Projects\r\n\r\n- LedgerLab: commit bbb222.");
+    expect(bare()).toBe(false);
+    await write({ mode: "append", content: "## Network\n\n- LAN." });
+    expect(read()).toContain("## Network\r\n\r\n- LAN.\r\n");
+    expect(bare()).toBe(false);
   });
 });

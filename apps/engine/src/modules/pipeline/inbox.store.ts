@@ -84,6 +84,26 @@ export class InboxStore {
   }
 
   /**
+   * What a button somebody pressed asks of an agent, written down as a message received now, whatever its row says: a
+   * hand-over stopped at its budget was settled as it stopped. Fresh by the press, not by when it was first said.
+   */
+  pressed(envelope: MessageEnvelope, now: number = Date.now()): void {
+    const id = inboxId(envelope.gatewayId, envelope.chatId, envelope.id);
+    this.write(
+      () =>
+        this.db
+          .prepare(
+            `INSERT INTO inbox (id, gateway_id, chat_id, received_at, sent_at, status, envelope)
+             VALUES (?, ?, ?, ?, ?, 'queued', ?)
+             ON CONFLICT(id) DO UPDATE SET received_at = excluded.received_at, sent_at = excluded.sent_at, status = 'queued',
+               reason = NULL, settled_at = NULL, envelope = excluded.envelope`,
+          )
+          .run(id, envelope.gatewayId, envelope.chatId, now, now, JSON.stringify({ ...envelope, raw: null })),
+      1,
+    );
+  }
+
+  /**
    * A message as it was written down — what it said and when it was sent — whatever became of it since; null when it
    * was never received or has been swept. What an edit of it is measured against.
    */
@@ -118,6 +138,12 @@ export class InboxStore {
     this.write(() => this.db.prepare(`UPDATE inbox SET status = 'queued' WHERE id IN (${marks(ids)}) AND status = 'placed'`).run(...ids), ids.length);
   }
 
+  /** Settled as read by a turn that did not read it after all: waiting again. */
+  reopen(ids: readonly string[]): void {
+    if (ids.length === 0) return;
+    this.write(() => this.db.prepare(`UPDATE inbox SET status = 'queued', settled_at = NULL WHERE id IN (${marks(ids)}) AND status = 'done'`).run(...ids), ids.length);
+  }
+
   /** Handled — or, with a reason, never to be answered. */
   settle(ids: readonly string[], status: "done" | "unanswered", reason?: UnansweredReason, now: number = Date.now()): void {
     if (ids.length === 0) return;
@@ -143,6 +169,16 @@ export class InboxStore {
           return [];
         }
       });
+  }
+
+  /** Whether a message of this chat is still on its way to a turn, or in one that has not ended. */
+  openIn(gatewayId: string, chatId: string): boolean {
+    return this.db.prepare<{ one: number }>("SELECT 1 AS one FROM inbox WHERE status IN ('queued', 'placed') AND gateway_id = ? AND chat_id = ? LIMIT 1").get(gatewayId, chatId) !== null;
+  }
+
+  /** When the newest message of a chat came, or null once it is swept: whether what was last sent had its turn. */
+  newestIn(gatewayId: string, chatId: string): number | null {
+    return this.db.prepare<{ at: number | null }>("SELECT MAX(received_at) AS at FROM inbox WHERE gateway_id = ? AND chat_id = ?").get(gatewayId, chatId)?.at ?? null;
   }
 
   /** Every message received before `receivedBefore` and not yet settled, oldest first — read once, at boot. */

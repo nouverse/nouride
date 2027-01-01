@@ -9,12 +9,13 @@
  * (`readUnder`, `writeUnder`), so what is shown is never more than the agent could read.
  */
 
+import { privateWorkspace } from "@nouride/persona";
 import { realPathStrict } from "@nouride/runtime";
 import type { Principal } from "@/modules/users/auth.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { pageIn, pageKind, type PageKind } from "../artifact-pages.ts";
 import type { ControlDeps } from "./types.ts";
-import { filesRoot, leftOut } from "./system-files.ts";
+import { leftOut } from "./system-files.ts";
 
 export type ArtifactPlace =
   | { ok: true; agent: string; /** The agent's folder, where it really is. */ under: string; /** The file, under it. */ path: string; folder: string; name: string; /** What the page is drawn as. */ kind: PageKind }
@@ -38,8 +39,9 @@ export function artifactPlace(deps: Pick<ControlDeps, "ctx" | "registry">, princ
   if (leftOut(`workspace/private/${agentId}/${path}`)) return { ok: false, status: 403, plain: "That file may hold credentials, so it is not opened here." };
   const admin = atLeast(principal, "admin");
   if (!admin && (!agent.config.enabled || parts[0] !== "artifacts")) return { ok: false, status: 403, plain: "You can open an agent's artifacts, in its artifacts folder. Ask an admin for anything else of its folder." };
-  const workspace = realPathStrict(`${filesRoot(deps.ctx.configSource, deps.ctx.config.daemon.dataDir)}/workspace`);
-  const under = workspace ? realPathStrict(`${workspace}/private/${agentId}`) : null;
+  // Where the settings keep the workspace, which may be another disk: looked for beside the config file, every artifact of
+  // such an install was listed and none opened.
+  const under = realPathStrict(privateWorkspace(deps.ctx.config.daemon.workspaceDir, agentId));
   if (!under) return NOT_THERE;
   const real = realPathStrict(`${under}/${path}`);
   if (!real) return NOT_THERE;

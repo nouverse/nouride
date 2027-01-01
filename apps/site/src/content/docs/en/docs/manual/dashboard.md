@@ -71,7 +71,7 @@ Settings
     Secrets         the credentials, what each is for, the backup password,   (admin)
                     and the sites your agents are signed in to
   Reaching out
-    Integrations    other AI apps reaching memory, one key per app            (admin)
+    Connected apps  other AI apps that use your agents, what each may do      (admin)
     Web Search      where agents search: free sources, Brave, Exa, SearXNG, own (admin)
   People and sign-in
     Access          who may talk to the agents: Pending · Approved · Denied · Blocked · History
@@ -90,13 +90,13 @@ that tab carries too, is what waits there.
 
 **Overview** reads top to bottom. A greeting says in one sentence how many things wait for you and what is moving
 meanwhile, with a button that opens a chat with the orchestrator to hand it a task. Under it is a card for each thing
-that waits, answered on the card: a tool call with **Allow once** and **Deny**, a step of an automation with
-**Continue** and **Stop**, a mission's question with **Answer**. **On the road** draws each mission at work as a road:
-who is on it, how long so far, the step it is at, and how far along its checklist it is, with the checklist's steps
-named under the first one. **Helping out** has a card for each helper, background job, asked agent and service
-running, with whose it is and what it is for. **Automations today** is one line of the day: what ran and how it went
-(a failure with its first line), now, and what runs next, in the timezone your automations use. With nothing waiting
-and nothing moving, the page says so.
+that waits, answered on the card: a tool call with **Allow once** and **Deny** (**Allow** where a yes stays, as it
+does for a folder or a setting), a step of an automation with **Continue** and **Stop**, a mission's question with
+**Answer**. **On the road** draws each mission at work as a road: who is on it, how long so far, the step it is at,
+and how far along its checklist it is, with the checklist's steps named under the first one. **Helping out** has a
+card for each helper, background job, asked agent and service running, with whose it is and what it is for.
+**Automations today** is one line of the day: what ran and how it went (a failure with its first line), now, and what
+runs next, in the timezone your automations use. With nothing waiting and nothing moving, the page says so.
 
 **Settings** is a page of cards in four groups, each card with a line on what its page is for, and a search box that
 finds one by its name or that line. **Restart**, **Documentation** and **Community** (Nouride's Discord server) sit at its foot. In the sidebar, Settings' own
@@ -539,8 +539,8 @@ know:
 - The page's policy does not govern a browser's WebRTC. Measured in Chromium, a page could still make a peer connection
   to a server it names. So the fence is strong against honest mistakes and most hostile pages, and it is not a proof
   that no byte can leave.
-- Stored secrets are hidden where their exact value appears in a page's words. That is not a boundary: a value that is
-  encoded or split passes. Do not put secrets into artifacts.
+- Stored secrets are hidden in a page's words, from 0.8.74 also where they are encoded (base64, hex, URL-escaped). That
+  is not a boundary: a value split in small pieces or written backwards passes. Do not put secrets into artifacts.
 
 Where the artifact's folder has a `sources.json`, the bar shows **Sources**, with the count of data files. It opens a
 panel beside the page (under it on a phone) with two tabs. **Files** lists each data file with its rows, its columns, its
@@ -605,10 +605,10 @@ The check for stored secrets catches a mistake, not somebody hiding one. A secre
 compressed, in another encoding) is not found. Read what goes before you share.
 
 A secret stored after a link was made is looked for in every live link's copy as it is stored, and once more each time
-the daemon starts. In a text file of the copy its value is replaced by `[REDACTED:secret]`, the mark the dashboard shows
-you with the secret's name left out of it, and the link goes on opening. A link whose copy holds the value where it
-cannot be replaced (base64, hex, or a file that is not text) is revoked, as that link could not be made now; the audit
-log names the artifact. The artifact's own files are not changed.
+the daemon starts. In a text file of the copy its value is replaced by `[REDACTED:secret]`, from 0.8.74 also where it is
+encoded. That is the mark the dashboard shows you, with the secret's name left out of it, and the link goes on opening.
+A link whose copy holds the value where it cannot be replaced, in a file that is not text, is revoked, as that link
+could not be made now; the audit log names the artifact. The artifact's own files are not changed.
 
 Where many guests open pages at the same moment, a file or a password may be answered with "try again in a moment": the
 server holds only so much for guests at once.
@@ -648,7 +648,7 @@ operator an hour, and the wording is chosen so it cannot happen again.
 | **Approvals** | Home, Work → *Overview*, and under the conversation in Chats, only when non-empty | An agent has stopped mid-turn wanting to run something |
 | **Pairing requests** | **Settings → Access** → *Pending*, with a count beside Settings in the menu | A person is asking to be let in at all |
 | **Skill drafts** | Skills Workshop → *Pending*, with a count beside Skills in the menu | An agent has *proposed* a skill, or you fetched one from a hub |
-| **Memory proposals** | Home, and Knowledge & Memory → *Proposals*, with a count beside Memory in the menu | The nightly pass wants a change a person should decide on |
+| **Memory proposals** | Home, and Knowledge & Memory → *Proposals*, with a count beside Memory in the menu | The nightly pass wants a change a person should decide on, found two facts that disagree, or an old plan is still there |
 | **Documents to add** | Home, and the collection's card under Knowledge & Memory → *Knowledge*, with a count beside Memory | An agent saved a document for a collection, and it waits for you to add or decline it |
 | **A step waiting for your yes** | Home, Work → *Overview*, and the automation's own page, with **Continue** and **Stop** | A run of an automation has reached a step that asks a person before it goes on |
 
@@ -786,7 +786,7 @@ with **Continue** and **Stop**, and its card opens the automation. Memory propos
 ## Links from a chat
 
 Asked about a mission, an automation or an approval, an agent gives you the link to its page here, and what a mission
-tells its chat is a card with **Open**, which leads to the mission's page (0.8.73). Links are built from
+tells its chat is a card with **Open page**, which leads to the mission's page (0.8.73). Links are built from
 `[dashboard] public_url`, the address the dashboard is reached at from outside. Without it a chat app gets none, since a
 `localhost` address opens nothing on a phone: a mission writes its news out there, with its brief and its report as
 files. An artifact's guest links are built from it too.

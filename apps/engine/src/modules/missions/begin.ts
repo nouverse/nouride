@@ -13,7 +13,7 @@ import type { Missions } from "./missions.ts";
 import { goesOnCard, startedCard } from "./cards.ts";
 import { againNotice, startedNotice } from "./notices.ts";
 import { pageOpens, tellNotice } from "./telling.ts";
-import type { Mission, OpenedAgain } from "./types.ts";
+import { isFinal, type Mission, type OpenedAgain } from "./types.ts";
 
 const log = createLogger("missions");
 
@@ -29,18 +29,19 @@ function goOnAgain(missions: Missions, deps: MissionsDeps, mission: Mission, aga
   missions.queueTurn(mission, againWhy(again, mission), false, [], true);
 }
 
-export async function beginMission(missions: Missions, deps: MissionsDeps, briefs: StartBriefs, started: Mission): Promise<void> {
+/** `cutOff`: a restart met it before its first turn, so it is begun once more, over what that try left. */
+export async function beginMission(missions: Missions, deps: MissionsDeps, briefs: StartBriefs, started: Mission, cutOff = false): Promise<void> {
   if (started.again) return goOnAgain(missions, deps, started, started.again);
   let moved: string | void = undefined;
   await briefs.written(started.id);
   try {
-    moved = await deps.prepare(started);
+    moved = await deps.prepare(started, cutOff);
   } catch (err) {
     log.warn("a mission's folder could not be made: its first command will make it", { mission: started.id, error: String(err) });
   }
   // Read again: stopped or deleted while its worktree was made, the copy it began with was saved over that, and ran on.
   const mission = deps.store.get(started.id);
-  if (!mission || mission.status !== "running") {
+  if (!mission || isFinal(mission.status)) {
     log.info("a mission ended while its folder was made, so it was not begun", { mission: started.id, status: mission?.status ?? "deleted" });
     // Its row names the folder it was given, so nothing else would ever remove the worktree made for it.
     if (moved) void deps.remove?.({ ...(mission ?? started), workdir: moved }).catch((err: unknown) => log.warn("an ended mission's worktree could not be removed", { mission: started.id, error: String(err) }));
@@ -52,6 +53,8 @@ export async function beginMission(missions: Missions, deps: MissionsDeps, brief
     deps.store.save(mission);
     deps.changed?.(mission);
   }
+  // Paused meanwhile: it keeps what was made for it, and is given its turn when it is let go on.
+  if (mission.status !== "running") return;
   log.info("mission started", { mission: mission.id, agent_id: mission.agentId, job: mission.jobId });
   // A job's run starts on its schedule, which its chat already knows: it is told when it is done or needs someone.
   if (!mission.jobId) {

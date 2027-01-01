@@ -14,24 +14,18 @@ import { AgentName, useAgentIds, useAgentOrder, useOrchestrator } from "@/common
 import { inOrderOf } from "@/commons/lib/agent-order";
 import { listed } from "@/commons/lib/listed";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronDown, ChevronRight, CircleCheck, Package, Power, PowerOff, Trash2, TriangleAlert, Wrench } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { CatalogSkill } from "@nouride/wire";
 import { ErrorNote } from "@/commons/components/ui/ui";
-import { Details } from "@/commons/components/ui/Details";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { givenTo, readsSaid, ticked } from "./pool.facts";
 import { SkillFiles } from "./pool.files";
+import { SkillSource } from "./pool.source";
+import type { UnsavedTexts } from "./pool.typed";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { BADGE_WRAPS } from "@/commons/components/ui/Tag";
-import { TextLoading } from "@/commons/components/ui/Skeleton";
-
-/** A skill's text as typed and not saved, by name, and a write to it: null takes the name out. */
-export interface UnsavedTexts {
-  texts: Record<string, string>;
-  keep: (name: string, next: string | null) => void;
-}
 
 export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]; editable: boolean; unsaved: UnsavedTexts }) {
   const queryClient = useQueryClient();
@@ -50,7 +44,14 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
     onSuccess: invalidate,
   });
 
-  const remove = useMutation({ mutationFn: (name: string) => api.deleteSkill(name), onSuccess: invalidate });
+  const remove = useMutation({
+    mutationFn: (name: string) => api.deleteSkill(name),
+    onSuccess: (_, name) => {
+      // What was typed for it, and for its files, goes with it: a new skill of this name starts from its own text.
+      for (const key of Object.keys(unsaved.texts)) if (key === name || key.startsWith(`${name}/`)) unsaved.keep(key, null);
+      return invalidate();
+    },
+  });
 
   const saved = useSaved();
   const global_ = useMutation({
@@ -135,7 +136,7 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
 
   return (
     <>
-      <ErrorNote error={toggle.error ?? remove.error} />
+      <ErrorNote error={toggle.error ?? remove.error ?? global_.error} />
       <ul className="divide-base-content/10 divide-y">
         {skills.map((skill) => (
           <SkillRow
@@ -149,8 +150,7 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
             onToggle={(agent, enabled) => toggle.mutate({ skill: skill.name, agent, enabled })}
             onDelete={() => void confirmDelete(skill)}
             onToggleGlobal={() => void confirmGlobal(skill)}
-            text={unsaved.texts[skill.name] ?? null}
-            onText={(next) => unsaved.keep(skill.name, next)}
+            unsaved={unsaved}
           />
         ))}
       </ul>
@@ -172,12 +172,10 @@ function SkillRow({
   onDelete,
   onToggleGlobal,
   switching,
-  text,
-  onText,
+  unsaved,
 }: {
-  /** Its text as typed and not saved, kept by the page (`UnsavedTexts`); null when nothing is. */
-  text: string | null;
-  onText: (next: string | null) => void;
+  /** Its texts as typed and not saved, kept by the page: they outlive the row and the file being closed. */
+  unsaved: UnsavedTexts;
   /** The agent whose switch for this skill is being saved, which spins. */
   switching?: string;
   skill: CatalogSkill;
@@ -314,8 +312,8 @@ function SkillRow({
 
       {expanded ? (
         <>
-          <SkillSource name={skill.name} editable={editable && skill.scope !== "builtin"} text={text} setText={onText} />
-          <SkillFiles name={skill.name} editable={editable && skill.scope !== "builtin"} />
+          <SkillSource name={skill.name} editable={editable && skill.scope !== "builtin"} typed={unsaved.texts[skill.name] ?? null} setTyped={(next) => unsaved.keep(skill.name, next)} />
+          <SkillFiles name={skill.name} editable={editable && skill.scope !== "builtin"} unsaved={unsaved} />
         </>
       ) : null}
     </li>
@@ -391,102 +389,5 @@ function SkillAgents({
         ) : null}
       </div>
     </>
-  );
-}
-
-/**
- * The `SKILL.md` itself, fetched only when a row is opened.
- *
- * Not preloaded with the catalogue: a body is a few KB and a pool of thirty would make the page's
- * first render carry everything nobody asked to read.
- */
-function SkillSource({ name, editable, text, setText }: { name: string; editable: boolean; text: string | null; setText: (next: string | null) => void }) {
-  const queryClient = useQueryClient();
-  const source = useQuery({
-    queryKey: ["skill-source", name],
-    queryFn: () => api.skillSource(name),
-    retry: false,
-  });
-  /*
-    `text` is null until somebody types, then the local copy, kept by the page.
-
-    Dropped on save so the box shows what the daemon actually wrote — it rewrites the frontmatter,
-    stamping `updated:` and forcing `name:` back to the directory, so what comes back is not byte
-    for byte what was sent and the editor should not pretend otherwise.
-  */
-  const save = useMutation({
-    mutationFn: (next: string) => api.saveSkillSource(name, next),
-    onSuccess: async () => {
-      setText(null);
-      await queryClient.invalidateQueries({ queryKey: ["skill-source", name] });
-      // The catalogue too: `description` is in this file, and it is what the list renders.
-      await queryClient.invalidateQueries({ queryKey: ["skill-catalog"] });
-    },
-  });
-
-  if (source.isPending) return <TextLoading lines={5} className="mt-3 ml-10" />;
-  if (source.error) return <div className="mt-3 ml-10"><ErrorNote error={source.error} /></div>;
-
-  const saved = source.data?.source ?? "";
-  const value = text ?? saved;
-
-  return (
-    <div className="mt-3 ml-10 space-y-2">
-      <Details>
-        <p className="font-mono break-all">{source.data?.path}</p>
-      </Details>
-      <ErrorNote error={save.error} />
-      {editable ? (
-        <>
-          <textarea
-            className="textarea bg-base-200/60 h-96 w-full font-mono text-xs leading-relaxed"
-            value={value}
-            spellCheck={false}
-            onChange={(event) => setText(event.target.value)}
-            aria-label={`${name}: the skill's text`}
-          />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-primary btn-xs"
-              disabled={text === null || save.isPending || !value.trim()}
-              onClick={() => save.mutate(value)}
-            >
-              {save.isPending ? "Saving…" : "Save"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs"
-              disabled={text === null || save.isPending}
-              onClick={() => setText(null)}
-            >
-              Revert
-            </button>
-            <span className="text-xs text-base-content/65">
-              {text === null
-                ? "Every agent picks it up on its next message, no restart."
-                : "Unsaved. `description:` is what a task is matched against, so keep it."}
-            </span>
-          </div>
-        </>
-      ) : (
-        /*
-          Read-only for a built-in, and shown rather than hidden. The file is worth reading — it is
-          often the best example of how a skill is written — and the daemon refuses to write it
-          anyway: it ships inside the executable, so an edit here would look permanent and be undone
-          by the next upgrade. Switching it off per agent is the operation that exists.
-        */
-        <>
-          {/* Wide content scrolls inside its own box; the page body must never scroll sideways. */}
-          <pre className="bg-base-200/60 max-h-96 overflow-auto rounded-xl p-3 text-xs leading-relaxed whitespace-pre-wrap">
-            {saved}
-          </pre>
-          <p className="text-xs text-base-content/65">
-            Built-in skills ship with Nouride and cannot be edited. Switch it off for the agents
-            that should not carry it, or copy it into the pool under another name.
-          </p>
-        </>
-      )}
-    </div>
   );
 }

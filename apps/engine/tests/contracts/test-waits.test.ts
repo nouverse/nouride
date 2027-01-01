@@ -52,7 +52,9 @@ const FIXED_SLEEPS: Record<string, number> = {
   // the fake's first word, which a message sent before it must wait for, and one holds a person's approval open while
   // a message comes, the refusal under test. 222 → 223 for a stand-in person's time to answer (`lent-parity.test.ts`):
   // a coding CLI's call is shown to count from before the answer was waited on, which no condition can show.
-  "apps/engine": 223,
+  // 223 → 224 for a daemon stopping while something else asks it to stop (`fixtures/stopping-daemon.ts`): its drain
+  // is held while a second signal that must not be sent would arrive.
+  "apps/engine": 224,
   // 37 → 38 for a page shown again but not from the back/forward cache (`chat-event-stream.test.ts`): it opens no second
   // stream, shown by nothing new in a render's time. 38 → 39 (`mount-artifact-gone.test.ts`): a page that is not
   // there is shown to stay said, with nothing asked of it, which no condition can show.
@@ -62,7 +64,8 @@ const FIXED_SLEEPS: Record<string, number> = {
   // 12 → 13 (`whatsapp.test.ts`): a WhatsApp logout asked for is shown not to be tried again, which no condition can show.
   // 13 → 14 (`resilience.test.ts`): one connect more asked of a stopped gateway is shown never to come.
   // 14 → 16 (`resilience.test.ts`): a failed connect's own reconnect let run before a stop, and shown never to come after.
-  "packages/gateways": 16,
+  // 16 → 17 (`telegram-edits.test.ts`): an edit Telegram put off is shown not to be tried a third time.
+  "packages/gateways": 17,
   "packages/llm": 2,
   // 0 → 1 (0.8.1, `acp.test.ts`): a refusal written to a peer already gone shown not to reject unhandled.
   "packages/acp": 1,

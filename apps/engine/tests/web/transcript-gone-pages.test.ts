@@ -42,10 +42,10 @@ async function mount() {
     turns,
     audit: { record: () => undefined },
     registry: { get: (id: string) => (agents.has(id) ? { config: { id } } : undefined) },
-    // The agents' folders stand beside the data folder, as an install has them.
-    ctx: { configSource: null, config: { daemon: { dataDir }, people: [] } },
+    // The agents' folders stand on another disk than the config file, as the settings let an install keep them.
+    ctx: { configSource: join(root, "config.toml"), config: { daemon: { dataDir, workspaceDir: join(root, "disk", "workspace") }, people: [] } },
   } as never);
-  const folder = (agent: string) => join(root, "workspace", "private", agent);
+  const folder = (agent: string) => join(root, "disk", "workspace", "private", agent);
   const write = (agent: string, path: string) => {
     mkdirSync(join(folder(agent), path, ".."), { recursive: true });
     writeFileSync(join(folder(agent), path), "<h1>page</h1>");

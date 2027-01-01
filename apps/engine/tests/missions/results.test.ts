@@ -103,9 +103,9 @@ describe("what reaches the chat when a mission hands back its result", () => {
   });
 
   test("the ended notice carries why, never the report", () => {
-    expect(endedNotice({ id: "msn_0123456789", title: "The invoices", status: "stopped", workdir: "/work/private/nova/missions/msn_0123456789", branch: null }, "stopped by Gading")).toBe("✗ The invoices (msn_012345) stopped: stopped by Gading");
+    expect(endedNotice({ id: "msn_0123456789", title: "The invoices", status: "stopped", startedAt: 1, workdir: "/work/private/nova/missions/msn_0123456789", branch: null }, "stopped by Gading")).toBe("✗ The invoices (msn_012345) stopped by Gading.");
     // One with no name of its own is said by its id, as every mission was.
-    expect(endedNotice({ id: "msn_0123456789", title: "", status: "stopped", workdir: "/work/private/nova/missions/msn_0123456789", branch: null }, "stopped by Gading")).toBe("✗ Mission msn_012345 stopped: stopped by Gading");
+    expect(endedNotice({ id: "msn_0123456789", title: "", status: "stopped", startedAt: 1, workdir: "/work/private/nova/missions/msn_0123456789", branch: null }, "stopped by Gading")).toBe("✗ Mission msn_012345 stopped by Gading.");
   });
 });
 
@@ -184,10 +184,15 @@ describe("kept on the record", () => {
 describe("nothing a person wrote is cut", () => {
   test("a draft carries its goal whole", () => {
     const goal = `${"Collect every invoice from the shared inbox. ".repeat(30)}Then file them.`;
-    const notice = draftNotice({ id: "msn_0123456789", title: "The invoices", goal, agentId: "nova", byAgent: null, checks: [], reviewOn: true }, false);
+    const draft = { id: "msn_0123456789", title: "The invoices", goal, agentId: "nova", byAgent: null, byApp: null, checks: [], reviewOn: true };
+    const names: Record<string, string> = { nova: "Nova", wren: "Wren" };
+    const notice = draftNotice(draft, (id) => names[id] ?? id, false);
     expect(notice).toContain(goal);
     // Its name first, then the goal: what it is called, and what it will do.
-    expect(notice).toStartWith("📝 Draft msn_012345 · nova: The invoices\n\nCollect every invoice");
+    expect(notice).toStartWith("📝 Draft msn_012345 · Nova: The invoices\n\nCollect every invoice");
+    // Its agents as a person knows them, and one that is no longer here by its id.
+    const by = (byAgent: string) => draftNotice({ ...draft, byAgent }, (id) => names[id] ?? id, false).split("\n")[0];
+    expect([by("nova"), by("wren"), by("fern")]).toEqual(["Nova", "Nova, drafted by Wren", "Nova, drafted by fern"].map((who) => `📝 Draft msn_012345 · ${who}: The invoices`));
   });
 
   test("what a person told a mission, read already, is on its page whole", async () => {

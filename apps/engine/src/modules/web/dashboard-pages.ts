@@ -29,7 +29,7 @@ export const DASHBOARD_PAGES: readonly (readonly [name: string, path: string])[]
   ["Settings", "/settings"],
   ["Models", "/models"],
   ["Secrets", "/secrets"],
-  ["Integrations", "/integrations"],
+  ["Connected apps", "/connected-apps"],
   ["Web Search", "/web-search"],
   ["Access", "/access"],
   ["Open agents", "/open-agents"],

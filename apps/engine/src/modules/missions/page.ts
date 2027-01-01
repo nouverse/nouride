@@ -14,7 +14,8 @@ export { hoursLimit, turnsSaid };
 import { ownFolderHome, worktreeBranch } from "./worktree.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import { noteWords, withIt } from "./note-files.ts";
-import type { Mission, Told } from "./types.ts";
+import { openQuestion } from "./asking.ts";
+import { AN_AGENTS_WORD, type Mission, type Told } from "./types.ts";
 
 /** A parked approval as the page names it. */
 export interface Parked {
@@ -36,6 +37,8 @@ export interface PageInput {
    * deleted outside it without anyone being asked.
    */
   freeToDelete?: boolean;
+  /** Its turns hold `ask_agent`: there is another agent, and this one may ask it. */
+  asksOthers?: boolean;
   /**
    * Its turns are a coding CLI's, whose session lasts the whole mission (`letGoCli` at its end): it remembers its earlier
    * turns. The page told it every turn starts from the page, not from the last turn — true only of an agent on a model.
@@ -147,13 +150,20 @@ function checklistLine(plan: KeptPlan | undefined): string {
  * on every page, since each turn starts from the page and a word read once mid-turn is otherwise gone by the next.
  */
 function toldLines(told: readonly Told[], now: number): string[] {
+  return [...noteLines(told.filter((one) => !one.byAgent), now, false), ...noteLines(told.filter((one) => one.byAgent), now, true)];
+}
+
+/** The notes of a person's, or the answers agents gave of their own, each under what its words are worth. */
+function noteLines(told: readonly Told[], now: number, agents: boolean): string[] {
   if (told.length === 0) return [];
   const unread = told.filter((one) => one.read === undefined).length;
   const shown = told.slice(-Math.max(TOLD_SHOWN, unread));
   const ago = (at: number) => `${Math.max(0, Math.round((now - at) / 60_000))}m ago`;
   const follow = unread > 0 ? `${unread} of them NEW. Follow what they say` : "each read in the turn named. Keep following it";
   return [
-    `Told by a person while you worked: ${told.length}, ${follow}: their word wins over the details of the goal above. The checks still decide when it is done: if following it would fail them, or it asks for different work altogether, say so with \`mission\` action "ask".`,
+    agents
+      ? `Answered by an agent while you worked: ${told.length}, ${unread > 0 ? `${unread} of them NEW` : "each read in the turn named"}. ${AN_AGENTS_WORD}`
+      : `Told by a person while you worked: ${told.length}, ${follow}: their word wins over the details of the goal above. The checks still decide when it is done: if following it would fail them, or it asks for different work altogether, say so with \`mission\` action "ask".`,
     ...shown.flatMap((one) => [
       `- ${one.read === undefined ? `NEW, ${ago(one.at)}` : `read in turn ${one.read}`}, from ${one.by}: "${one.text}"`,
       ...withIt(one.files).map((line) => `  ${line}`),
@@ -202,7 +212,7 @@ export function missionPage(input: PageInput): string {
   const asked = mission.answers;
   if (asked.length > 0) {
     const latest = asked.at(-1)!;
-    lines.push(`Asked and answered: ${asked.length}. Latest: "${latest.question}" → ${latest.answer ? noteWords(`"${latest.answer}"`, latest.files) : "(no answer yet)"}`);
+    lines.push(`Asked and answered: ${asked.length}. Latest: "${latest.question}" → ${latest.answer ? noteWords(`"${latest.answer}"`, latest.files) : openQuestion(mission) ? "(no answer yet)" : "(never answered, and no longer waited for)"}`);
   }
   lines.push(...toldLines(mission.told, now));
   if (input.handedOut?.length) lines.push(`Missions you handed out: ${input.handedOut.map(handedOutLine).join("; ")}`);
@@ -252,6 +262,10 @@ export function missionPage(input: PageInput): string {
     '- When the goal is met, mark every step of the checklist done, or skipped with why, and leave it there: the person reads it beside the result. Then call `mission` with action "done": the result as `summary`, two or three sentences, which is the chat\'s message; the whole `report`, markdown, as long as it needs, which the person reads whole (never write it to a file of its own); and its `files`: every one is on the mission\'s page, and `send: true` also sends it to the person\'s chat, on what they asked to receive and what the work was for, never on what you made only to check the work (evidence, stills, an answer key) unless they asked for it. The daemon runs the checks, and a failure is your next turn.',
     // A report was a wall of text on the mission's page, which draws a table and a picture the mission hands back.
     "- The report is read on the mission's page. Lead with what came of it; a list of things with their state is a table; and where the work has a shape (what connects to what, the steps it took, a before and after), draw it with the `diagrams` skill where you carry it, hand the picture back among the files, and name it in the report where it belongs, `![what it shows](its file name)`: the page draws it there. One or two pictures, and the report still reads without them.",
+    // A question to the person waits until they read it, at night for hours, and another agent may know the answer.
+    ...(input.asksOthers
+      ? ["- Stuck on something another agent may know? Ask that agent first, with `ask_agent`, and the person only when that does not settle it. What is the person's to decide (a permission, cost, users' data, a release, any choice that is theirs) goes to them directly, and an agent's answer is never their yes."]
+      : []),
     // Never a message to another chat: a mission with a question sent it to another chat of its person's, where nobody was reading
     // and from where no answer could have come back to it. The first line: a question that began with what had been done
     // was a card and a notice of half a sentence, with what was asked nowhere in it.

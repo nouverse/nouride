@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { telegramEdit } from "../src/channels/telegram/envelope.ts";
 import { pollingOptions } from "../src/channels/telegram/gateway.ts";
 import { ME, startedTelegram } from "./telegram-harness.ts";
+import { eventually, sleep } from "./wait.ts";
 
 const restores: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -27,6 +28,39 @@ const edited = (over: Record<string, unknown> = {}) => ({
   from: { id: 9, is_bot: false, first_name: "Ann" },
   text: "weather in Jakarta",
   ...over,
+});
+
+describe("an edit of ours that Telegram puts off", () => {
+  /** Every edit is answered 429, `retry_after` a moment, until `open` says otherwise. */
+  async function limited() {
+    const limit = { open: false };
+    const t = await startedTelegram((call) =>
+      call.method === "editMessageText" && !limit.open ? { refused: { code: 429, description: "Too Many Requests", parameters: { retry_after: 0.3 } } } : { result: true },
+    );
+    restores.push(t.restore);
+    return { t, limit };
+  }
+  const texts = (t: Awaited<ReturnType<typeof startedTelegram>>) => t.called("editMessageText").map((call) => call.payload.text);
+
+  test("a closing one is made once the wait is over, without anything waiting for it", async () => {
+    const { t, limit } = await limited();
+    expect(await t.gateway.editMessage("-1005", "5", "done", { closing: true })).toBe(false);
+    expect(texts(t)).toEqual(["done"]);
+
+    limit.open = true;
+    await eventually(() => texts(t).length === 2, 4_000, "the closing edit to be made again");
+    expect(texts(t)).toEqual(["done", "done"]);
+  });
+
+  test("once only, and never one that is not the closing one", async () => {
+    const { t } = await limited();
+    await t.gateway.editMessage("-1005", "5", "running");
+    await t.gateway.editMessage("-1005", "6", "done", { closing: true });
+    await eventually(() => texts(t).length === 3, 4_000, "the closing edit to be made again");
+    // Past the time a third would have come in.
+    await sleep(600);
+    expect(texts(t)).toEqual(["running", "done", "done"]);
+  });
 });
 
 describe("an edited message", () => {

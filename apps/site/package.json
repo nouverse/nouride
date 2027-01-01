@@ -9,6 +9,7 @@
     "build": "bun run sync && astro build",
     "preview": "astro preview",
     "astro": "astro",
+    "check": "astro sync && astro-check",
     "sync": "bun run ../../scripts/sync-brand.ts && bun run ./scripts/sync-installer.ts",
     "og": "bun run ./scripts/generate-og.ts"
   },

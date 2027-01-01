@@ -17,17 +17,21 @@ import {
   Partials,
   PermissionFlagsBits,
   type ChatInputCommandInteraction,
+  type Message,
   type TextBasedChannel,
 } from "discord.js";
 import {
+  clip,
   contained,
   GatewayAuthError,
   GatewayError,
+  startOf,
   type Attachment,
   type AttachmentStream,
   type GatewayResilienceConfig,
   type Logger,
   type MessageButton,
+  type MessageEnvelope,
   type MessageLink,
   type OutboundMessage,
   type GatewayPresence,
@@ -38,7 +42,8 @@ import { Pacer } from "../../commons/pace.ts";
 import { chunk, sendsText, withLinkLines } from "../../commons/text.ts";
 import { voiceMessageUpload } from "../../commons/voice.ts";
 import { discordAlbumMessage, discordAlbumRun } from "./album.ts";
-import { discordEdit, discordEnvelope, discordSenderId } from "./envelope.ts";
+import { ChannelOrder } from "./order.ts";
+import { discordEdit, discordEnvelope } from "./envelope.ts";
 import { discordRoomTitle, ThreadOpeners, type RoomChannel } from "./rooms.ts";
 import { heartbeatAlive } from "./heartbeat.ts";
 import { buttonRow, carryOut, discordPress, refusedLinks } from "./presses.ts";
@@ -93,6 +98,7 @@ export function discordCacheSettings(cache: DiscordCacheLimits = {}) {
 }
 
 export interface DiscordGatewayOptions extends GatewayIdentity {
+  /** Asked for at each connect: one stored since is taken up by a restart of the connection. */
   token: string;
   resilience?: Partial<GatewayResilienceConfig>;
   cache?: DiscordCacheLimits;
@@ -154,8 +160,6 @@ export class DiscordGateway extends BaseGateway {
   /** A message it sent is rewritten in place (`editMessage`). */
   readonly editsMessages = true;
   readonly maxMessageChars = MAX_MESSAGE_CHARS;
-  /** A Discord account as a person writes it: its id as it is, or its username (`name`, `@name`) as `@name` in lower case. */
-  senderIdOf = discordSenderId;
   /** The bot's presence, following its agent (0.8.0) — kept, so a reconnect shows it again. */
   private presence: GatewayPresence = "online";
 
@@ -178,6 +182,9 @@ export class DiscordGateway extends BaseGateway {
   protected pacer = new Pacer({ perChat: () => ({ count: 5, perMs: 5_000 }) });
   /** A row of buttons under a message, and a press on one an interaction — `Gateway.buttons`. */
   readonly buttons = true;
+
+  /** What is taken in is handed to the engine in each channel's own order. */
+  private readonly order = new ChannelOrder();
 
   constructor(private readonly options: DiscordGatewayOptions) {
     super(options, options.resilience);
@@ -264,11 +271,7 @@ export class DiscordGateway extends BaseGateway {
       Events.MessageCreate,
       contained(this.log, "could not take in a message", async (message) => {
         if (!current()) return;
-        const envelope = await discordEnvelope(message, this.id);
-        if (!envelope) return;
-        // A message in a thread carries what the thread was started from; the engine uses it on the first turn there.
-        const opener = await this.openers.of(message.channelId, message.channel as unknown as RoomChannel, message.id);
-        this.emitMessage(opener ? { ...envelope, threadOpener: opener } : envelope);
+        await this.order.run(message.channelId, this.takenIn(message), (envelope) => envelope && this.emitMessage(envelope));
       }),
     );
     // A person's edit of a message they sent: reported as the edit it is, and the engine decides what it does.
@@ -276,8 +279,9 @@ export class DiscordGateway extends BaseGateway {
       Events.MessageUpdate,
       contained(this.log, "could not take in an edit", async (_before, message) => {
         if (!current()) return;
-        const envelope = await discordEdit(message as Parameters<typeof discordEdit>[0], this.id);
-        if (envelope) this.emitMessage(envelope);
+        // In the same order: an edit must not reach the engine before the message it changes.
+        const made = discordEdit(message as Parameters<typeof discordEdit>[0], this.id);
+        await this.order.run(message.channelId, made, (envelope) => envelope && this.emitMessage(envelope));
       }),
     );
 
@@ -375,6 +379,14 @@ export class DiscordGateway extends BaseGateway {
     });
   }
 
+  /** A message as the engine takes it. One in a thread carries what the thread was started from, for its first turn there. */
+  private async takenIn(message: Message): Promise<MessageEnvelope | null> {
+    const envelope = await discordEnvelope(message, this.id);
+    if (!envelope) return null;
+    const opener = await this.openers.of(message.channelId, message.channel as unknown as RoomChannel, message.id);
+    return opener ? { ...envelope, threadOpener: opener } : envelope;
+  }
+
   protected async disconnect(): Promise<void> {
     const client = this.client;
     this.client = undefined;
@@ -393,7 +405,7 @@ export class DiscordGateway extends BaseGateway {
       const channel = await this.resolveChannel(chatId);
       const message = await channel.messages.fetch(messageId);
       await message.edit({
-        content: text.slice(0, MAX_MESSAGE_CHARS),
+        content: startOf(text, MAX_MESSAGE_CHARS),
         allowedMentions: { parse: [] },
       });
       return true;
@@ -413,7 +425,7 @@ export class DiscordGateway extends BaseGateway {
   override async settleButtons(chatId: string, messageId: string, text: string, keep: readonly MessageButton[] = [], links: readonly MessageLink[] = []): Promise<boolean> {
     try {
       const message = await (await this.resolveChannel(chatId)).messages.fetch(messageId);
-      await message.edit({ content: text.slice(0, MAX_MESSAGE_CHARS), components: buttonRow(keep, false, links), allowedMentions: { parse: [] } });
+      await message.edit({ content: startOf(text, MAX_MESSAGE_CHARS), components: buttonRow(keep, false, links), allowedMentions: { parse: [] } });
       return true;
     } catch (err) {
       if (links.length > 0 && refusedLinks(err)) return await this.settleButtons(chatId, messageId, withLinkLines(text, links), keep);
@@ -450,8 +462,9 @@ export class DiscordGateway extends BaseGateway {
           // would otherwise notify a whole server. Replies still ping the person being answered, which
           // is the one mention that was actually intended by a human.
           allowedMentions: { parse: ["users"], repliedUser: true },
-          // Only the first chunk is a reply; the rest follow it in the channel.
-          ...(index === 0 && msg.replyTo
+          // Only the first chunk is a reply; the rest follow it in the channel. And only to a message of Discord's own:
+          // the answer to a pressed button carries the engine's id for the press, and Discord refused it whole.
+          ...(index === 0 && msg.replyTo && /^\d+$/.test(msg.replyTo)
             ? { reply: { messageReference: msg.replyTo, failIfNotExists: false } }
             : {}),
           // Buttons under the last part: the one a person reads last, and the one a settled question rewrites.
@@ -504,7 +517,7 @@ export class DiscordGateway extends BaseGateway {
         if (voice) {
           if (attachment.caption) {
             const note = await channel.send({
-              content: attachment.caption.slice(0, MAX_MESSAGE_CHARS),
+              content: startOf(attachment.caption, MAX_MESSAGE_CHARS),
               allowedMentions: { parse: ["users"], repliedUser: true },
             });
             ids.push(note.id);
@@ -541,7 +554,7 @@ export class DiscordGateway extends BaseGateway {
         }
 
         const sent = await channel.send({
-          ...(attachment.caption ? { content: attachment.caption.slice(0, MAX_MESSAGE_CHARS) } : {}),
+          ...(attachment.caption ? { content: startOf(attachment.caption, MAX_MESSAGE_CHARS) } : {}),
           files: [{ attachment: Buffer.from(body), name: attachment.filename ?? "file" }],
           allowedMentions: { parse: ["users"], repliedUser: true },
         });
@@ -608,7 +621,7 @@ export class DiscordGateway extends BaseGateway {
       commands.map((c) => ({
         name: c.command,
         // Cut to what Discord takes, so one long description costs its own tail and not the menu.
-        description: c.description.length > MAX_DESCRIPTION_CHARS ? `${c.description.slice(0, MAX_DESCRIPTION_CHARS - 1)}…` : c.description,
+        description: clip(c.description, MAX_DESCRIPTION_CHARS),
         type: 1, // CHAT_INPUT
         /**
          * One optional free-text option on every command, rather than a schema per command.

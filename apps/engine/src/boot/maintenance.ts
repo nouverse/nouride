@@ -100,6 +100,8 @@ export function startRetentionSweep(deps: {
   sessions: SessionsPort;
   /** The accounts' pins: a conversation somebody pinned in an agent's History is kept past its days, all of it. */
   conversationPins: Pick<ConversationPinsPort, "pinned">;
+  /** A conversation's coding-CLI session let go (`ExternalAgents.forgetSession`): kept, the CLI goes on from talk that was removed here. */
+  forgetCliSession?: (agentId: string, gatewayId: string, chatId: string) => void;
   /** What each turn did. Same knob as sessions — it is the same history, seen from the other side. */
   turns: TurnsPort;
   /**
@@ -123,7 +125,7 @@ export function startRetentionSweep(deps: {
   /** Skill drafts. Only *decided* rows are swept — see below. */
   drafts: DraftsPort;
   /** Ended missions — on the sessions knob: each one's page is its conversation's record (`missions.store.ts`). */
-  missions?: { sweep(retentionDays: number, now?: number): number };
+  missions?: { sweep(retentionDays: number, now?: number): number; openConversations(): SessionKey[] };
   /** Settled inbox rows — kept two days, long enough to recognise a redelivery (`pipeline/inbox.store.ts`). */
   inbox?: { sweep(before: number): number };
   /** Memory's change feed — kept ninety days, a window of its own rather than a knob (`memory-state.store.ts`). */
@@ -162,21 +164,22 @@ export function startRetentionSweep(deps: {
   };
 
   /**
-   * The conversations somebody pinned, or null where the pins cannot be read: nothing of any conversation is swept then.
-   * Read as none, one bad moment would delete what a person asked to keep; the next day's sweep takes the rest.
+   * The conversations somebody pinned and those of missions not yet ended, or null where either cannot be read: nothing
+   * of any conversation is swept then. Read as none, one bad moment would delete what a person asked to keep, or what a
+   * paused mission goes on from; the next day's sweep takes the rest.
    */
-  const pinned = (): SessionKey[] | null => {
+  const kept = (): SessionKey[] | null => {
     try {
-      return deps.conversationPins.pinned();
+      return [...deps.conversationPins.pinned(), ...(deps.missions?.openConversations() ?? [])];
     } catch (err) {
-      log.error("the pinned conversations could not be read, so no conversation is swept today", crashDetail(err));
+      log.error("the conversations to keep could not be read, so no conversation is swept today", crashDetail(err));
       return null;
     }
   };
 
   const sweep = () => {
     // Asked once, so that every store passes over the same ones: a transcript kept without its files, or its steps, is not kept.
-    const keep = pinned();
+    const keep = kept();
     const history = (store: string, sweepOne: (keep: readonly SessionKey[]) => number): number => (keep ? swept(store, () => sweepOne(keep)) : 0);
     /**
      * Files on the conversation window, which is the same argument the turn store already makes.
@@ -214,7 +217,8 @@ export function startRetentionSweep(deps: {
     const usageRows = swept("usage", () => usage.sweep(config.retention.auditDays));
     if (usageRows > 0) log.info("old usage rows removed", { rows: usageRows });
 
-    const staleSessions = history("sessions", (keep) => sessions.sweep(config.retention.sessionDays, keep));
+    const forget = (key: SessionKey) => deps.forgetCliSession?.(key.agentId, key.gatewayId, key.chatId);
+    const staleSessions = history("sessions", (keep) => sessions.sweep(config.retention.sessionDays, keep, Date.now(), forget));
     if (staleSessions > 0) log.info("stale sessions removed", { rows: staleSessions });
     // On the sessions knob, not its own: a turn record is that conversation's history seen from the
     // other side, and two knobs for one history is how you end up with steps for a transcript that

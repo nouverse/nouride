@@ -16,7 +16,7 @@
  */
 
 import { handlesIn } from "./transient.ts";
-import { fileExistsSync, join, readTextFileSync, removePath, renamePath, setFileMode, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
+import { fileExistsSync, join, readTextFileSync, removePath, renamePath, setFileMode, WHOLE, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
 import { changedFields, type FieldChange } from "./fields.ts";
 import { SecretError, type SecretPart } from "./store-error.ts";
@@ -413,7 +413,7 @@ export class SecretStore {
     // A move cut short after `secrets.enc` was written and before `secrets.json` went: the encrypted store is the newer,
     // and holds every value the plain one does. Finished now; a plain file it does not match is left, and doctor names it.
     if (this.format === "encrypted" && fileExistsSync(this.plainPath())) {
-      const plain = parseStored(readTextFileSync(this.plainPath()), this.plainPath());
+      const plain = parseStored(readTextFileSync(this.plainPath(), WHOLE), this.plainPath());
       if (Object.entries(plain).every(([name, value]) => this.stored[name]?.value === value)) {
         removePath(this.plainPath());
         this.seen = this.signature();
@@ -422,7 +422,7 @@ export class SecretStore {
       return false;
     }
     if (this.format !== "plain" || !fileExistsSync(this.plainPath())) return false;
-    const plain = parseStored(readTextFileSync(this.plainPath()), this.plainPath());
+    const plain = parseStored(readTextFileSync(this.plainPath(), WHOLE), this.plainPath());
     // What is said about each, kept from this store's copy: fields given while it was plain went nowhere on disk yet.
     const moved: Record<string, StoredSecret> = {};
     for (const [name, value] of Object.entries(plain)) moved[name] = { ...(this.stored[name] ?? { fields: {} }), value };

@@ -40,7 +40,7 @@ const ROAD = mission("msn_road", { agentId: "nix", title: "The release", goal: "
 const QUESTION = "Release without the Grok column, or wait?\n\nA) release\nB) wait";
 const ASKS = mission("msn_ask", { agentId: "nix", title: "The gate", status: "waiting", seen: "needs_you", waitKind: "input", checklist: null, answers: [{ question: QUESTION, at: NOW - 5 * MIN, asked: "wait" }] });
 
-const APPROVAL: ApprovalRequest = { id: "ap1", agentId: "nouva", chatId: "-100200", tool: "exec", params: { command: "bun test" }, preview: { kind: "command", command: "bun test", clipped: false }, reason: "Can I run the web tests?", grantable: false, requestedAt: NOW, timeoutMs: 600_000 };
+const APPROVAL: ApprovalRequest = { id: "ap1", agentId: "nouva", gateway: "telegram:main", chatId: "-100200", tool: "exec", params: { command: "bun test" }, preview: { kind: "command", command: "bun test", clipped: false }, reason: "Can I run the web tests?", grantable: false, requestedAt: NOW, timeoutMs: 600_000 };
 
 const job = (id: string, over: Partial<BackgroundJob> = {}): BackgroundJob => ({
   id, agentId: "nix", gatewayId: "telegram:main", chatId: "-100200", command: "bun test", kind: "command", cwd: "/srv/nouride/workspace", status: "running", pid: 7, exitCode: null,
@@ -189,6 +189,25 @@ describe("with nothing waiting and nothing moving", () => {
     expect(seen.tab).toBeNull();
   });
 
+  test("missions or waiting steps that could not be read are said to be, never taken for nothing waiting; a part that is not on here is nothing", async () => {
+    const DOWN = { status: 500, body: { error: "the database is locked" } };
+    const shown = async (answers: typeof QUIET | Record<string, { status: number; body: unknown }>) => {
+      answer(answers as typeof QUIET);
+      let seen = { alert: false, quiet: false, title: "" };
+      await renderPage("/work", async (host) => {
+        const main = () => host.querySelector("main");
+        await eventually(() => main()?.querySelector('[role="alert"]') != null || part(host, "greeting") !== null || main()?.textContent?.includes("Nothing is waiting for you") === true, 3_000, "the page");
+        seen = { alert: main()?.querySelector('[role="alert"]') != null, quiet: main()?.textContent?.includes("Nothing is waiting for you") === true, title: greeting(host).title };
+      });
+      return seen;
+    };
+    for (const route of ["/missions", "/automations/waiting"]) expect(await shown({ ...QUIET, [route]: DOWN })).toEqual({ alert: true, quiet: false, title: "" });
+    // With something moving or waiting beside it, that is drawn too, and nobody is told that nothing waits.
+    expect(await shown({ ...QUIET, "/missions": DOWN, "/automations": ok({ automations: AUTOMATIONS, timezone: ZONE }) })).toEqual({ alert: true, quiet: false, title: "" });
+    expect(await shown({ ...QUIET, "/missions": DOWN, "/approvals": ok({ pending: [APPROVAL] }) })).toEqual({ alert: true, quiet: false, title: "One thing is waiting for you" });
+    expect(await shown({ ...QUIET, "/missions": { status: 501, body: { error: "missions are not on" } } })).toEqual({ alert: false, quiet: true, title: "" });
+  });
+
   test("an automation still to come is something moving: the overview is drawn, and says when it runs", async () => {
     answer({ ...QUIET, "/automations": ok({ automations: AUTOMATIONS, timezone: ZONE }) });
     let seen = { title: "", line: "", cat: "" };
@@ -272,6 +291,9 @@ describe("the missions, by state", () => {
     const asItStood = finishedLine({ ...mission("msn_stood", { status: "done", seen: "done", checks: ["test -f out.txt"], endedAt: today(5), reason: "accepted by gading as it stood, without its checks passing" }) }, "Nix");
     expect(asItStood).toEndWith("· accepted by gading as it stood, without its checks passing");
     expect(asItStood).not.toContain("checks passed");
+    // One that ran and was stopped, and one dropped before any of it had run.
+    const over = [1, null].map((startedAt) => finishedLine(mission("msn_over", { status: "stopped", seen: "ended", startedAt, endedAt: today(5) }), "Nix"));
+    expect(over.map((line) => line.split(" at ")[0])).toEqual(["Nix · stopped", "Nix · dropped"]);
     // The newest drafts first, two of them, and the rest a press away.
     expect(seen.backlog).toEqual([
       { id: "d3", opens: "/dashboard/missions/d3", line: "Nix · drafted 1 day ago · waits for you to start it", held: false, buttons: 0 },

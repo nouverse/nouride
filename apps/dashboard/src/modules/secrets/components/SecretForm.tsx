@@ -23,12 +23,15 @@ const VALID_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/i;
 
 export function SecretForm({
   name,
+  saved,
   pending,
   onCancel,
   onSubmit,
 }: {
   /** Empty to add; a name to replace that one, which then cannot be edited. */
   name: string;
+  /** The names with a value in the store. A new secret under one of them would take its place, and that value is shown nowhere. */
+  saved: readonly string[];
   pending: boolean;
   onCancel: () => void;
   onSubmit: (name: string, value: string, fields?: FieldChange) => void;
@@ -41,9 +44,10 @@ export function SecretForm({
 
   const trimmed = draft.trim();
   const nameProblem =
-    replacing || trimmed === "" ? null : VALID_NAME.test(trimmed)
-      ? null
-      : "Letters, digits, dashes and underscores; 63 characters at most.";
+    replacing || trimmed === "" ? null
+      : !VALID_NAME.test(trimmed) ? "Letters, digits, dashes and underscores; 63 characters at most."
+        : saved.includes(trimmed) ? `${trimmed} is saved already. To give it a new value, press Replace on its row.`
+          : null;
   const ready = trimmed !== "" && value !== "" && !nameProblem && !pending;
 
   return (

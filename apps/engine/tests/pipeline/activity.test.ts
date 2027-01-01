@@ -31,6 +31,10 @@ describe("describeToolCall", () => {
     expect(describeToolCall("schedule", { name: "Morning check", text: "Good morning.", steps: [] })).not.toContain("cleared");
     // A plan sent with no steps is a plan cleared, and still says so.
     expect(describeToolCall("notes", { steps: [] })).toBe("plan cleared");
+    expect(describeToolCall("notes", { action: "write", steps: [] })).toBe("plan cleared");
+    // A read that filled `steps` in writes nothing.
+    expect(describeToolCall("notes", { action: "view", steps: [] })).not.toMatch(/plan|cleared/);
+    expect([["done"], ["done", "pending"]].map((states) => describeToolCall("notes", { steps: states.map((state) => ({ text: "Look", state })) }))).toEqual(["plan 1 of 1 step done", "plan 1 of 2 steps done"]);
   });
 
   test("an unfamiliar tool still shows something", () => {
@@ -92,6 +96,10 @@ describe("describeToolResult", () => {
 
   test("a search that found something says how many", () => {
     expect(describeToolResult({ isError: false, metadata: { count: 3 } })).toBe("3 found");
+  });
+
+  test("a call that was only given its folder has not run", () => {
+    expect(describeToolResult({ isError: false, metadata: { folderGiven: true } })).toBe("not run yet, folder given");
   });
 
   test("a tool with no count keeps ok rather than inventing one", () => {

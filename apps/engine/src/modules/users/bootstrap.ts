@@ -18,7 +18,7 @@
 
 import { createLogger } from "@nouride/shared";
 import { randomToken } from "@nouride/runtime";
-import type { UsersPort } from "@/modules/users/users.store.ts";
+import { isUsername, normalizeUsername, type UsersPort } from "@/modules/users/users.store.ts";
 
 const log = createLogger("users.bootstrap");
 
@@ -39,6 +39,12 @@ export interface BootstrapResult {
  */
 function generatePassword(): string {
   return randomToken().slice(0, 20);
+}
+
+/** The name a first account made with a generated password goes by: the operator's, where an account may have it. */
+function generatedName(env: Record<string, string | undefined>): string {
+  const name = (env.INITIAL_ADMIN_USERNAME ?? "").trim();
+  return isUsername(normalizeUsername(name)) ? name : "admin";
 }
 
 export async function ensureInitialAdmin(
@@ -87,9 +93,8 @@ export async function ensureInitialAdmin(
   }
 
   const password = preGenerated ?? generatePassword();
-  const username = configuredName || "admin";
   const user = await users.create({
-    username,
+    username: generatedName(env),
     password,
     role: "admin",
     createdBy: "bootstrap",
@@ -156,11 +161,10 @@ export function seedSharedInitialAdmin(input: {
   if (initialAdminIsFromEnv(env)) return { mode: "environment" };
   if (!input.firstRun) return null;
 
-  const configuredName = (env.INITIAL_ADMIN_USERNAME ?? "").trim();
   const hadUsername = env.INITIAL_ADMIN_USERNAME;
   const hadPassword = env.INITIAL_ADMIN_PASSWORD;
   const hadMustChange = env.INITIAL_ADMIN_MUST_CHANGE;
-  const username = configuredName || "admin";
+  const username = generatedName(env);
   const password = generatePassword();
   env.INITIAL_ADMIN_USERNAME = username;
   env.INITIAL_ADMIN_PASSWORD = password;

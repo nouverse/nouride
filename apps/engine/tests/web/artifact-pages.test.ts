@@ -172,7 +172,7 @@ function app(role: Role = "operator") {
     secrets: { knownValues: () => ({}) },
     audit: { record: () => {} },
     users: { sessionByHash: (hash: string) => (hash === sha256Text("s-1") ? { user, device: false } : null) },
-    ctx: { configSource: join(root, "config.toml"), config: { people: [], daemon: { dataDir: join(root, "data") }, dashboard: { publicUrl: "https://agents.example.com" } } },
+    ctx: { configSource: join(root, "config.toml"), config: { people: [], daemon: { dataDir: join(root, "data"), workspaceDir: join(root, "workspace") }, dashboard: { publicUrl: "https://agents.example.com" } } },
   };
   registerArtifactRoutes(control as never, deps as never);
   registerArtifactAgentRoutes(control as never, deps as never);

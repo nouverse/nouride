@@ -17,7 +17,7 @@ import { createGateways } from "@nouride/gateways";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import { SecretStore } from "@nouride/secrets";
 import type { ExportPlan, ImportChecked, TransferState } from "@nouride/wire";
-import { applyStagedImport } from "@/boot/staged-import.ts";
+import { applyStagedImport, lastImportFailure } from "@/boot/staged-import.ts";
 import { commandKeyLayout } from "@/boot/secret-store.ts";
 import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { VERSION } from "@/commons/version.ts";
@@ -26,7 +26,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { loadGlobalConfig } from "@/modules/config/global/index.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { CronScheduler, type CronExecutors } from "@/modules/cron/scheduler.ts";
-import { connectionsFor, heldBack, importedOf } from "@/modules/transfer/held.ts";
+import { connectionsFor, heldBack, importedOf, workFrom } from "@/modules/transfer/held.ts";
 import { Transfer } from "@/modules/transfer/service.ts";
 import { registerTransferRoutes } from "@/modules/web/control/routes/transfer.ts";
 import { eventually } from "../wait.ts";
@@ -91,10 +91,10 @@ async function daemon(name: string, how: { restarts?: boolean; role?: string } =
 }
 
 /** An export made on the old machine through its routes, and its bytes as a browser would download them. */
-async function exported(folders = false): Promise<{ old: Awaited<ReturnType<typeof daemon>>; file: Uint8Array }> {
+async function exported(folders = false, token = "stand-in-token-one"): Promise<{ old: Awaited<ReturnType<typeof daemon>>; file: Uint8Array }> {
   const old = await daemon("old");
   put(join(old.home, "memory/old/note.md"), "The durian is in the blue box.\n");
-  await old.secrets.set("telegram_old", "stand-in-token-one");
+  await old.secrets.set("telegram_old", token);
   new CronStore({ db: old.db, config: DEFAULT_CONFIG.cron, timezone: "UTC", now: () => NOW }).create({ agentId: "old", name: "Morning note", trigger: { kind: "every", everyMs: 3_600_000 }, target: { gatewayId: "telegram:old", chatId: "8142" }, createdBy: "test", payload: { kind: "systemEvent", text: "good morning" } });
   expect((await old.call("POST", "/transfer/export", { passphrase: PASSPHRASE, folders })).status).toBe(202);
   let state: TransferState | null = null;
@@ -265,6 +265,35 @@ describe("an import from the page", () => {
     expect(importedOf(new DaemonStateStore(db))).toMatchObject({ agents: ["old"], secrets: 1, held: { connections: ["telegram:old"], automations: 1 }, live: false });
   });
 
+  test("a store of secrets longer than any other file read at once goes in whole", async () => {
+    const token = "k".repeat(17 * 1024 * 1024);
+    const { file } = await exported(false, token);
+    const fresh = await daemon("new");
+    await upload(fresh, file, 4 * 1024 * 1024);
+    expect((await fresh.call("POST", "/transfer/import/check", { passphrase: PASSPHRASE })).status).toBe(200);
+    expect((await fresh.call("POST", "/transfer/import/apply", { confirm: "replace" })).status).toBe(200);
+    open.splice(open.indexOf(fresh.db), 1)[0]!.close();
+    process.env.NOURIDE_CONFIG = fresh.configPath;
+    expect(await applyStagedImport(() => NOW)).toBe("applied");
+    const store = await SecretStore.open(fresh.data, {}, { layout: commandKeyLayout({ dataDir: fresh.data, configPath: fresh.configPath }) });
+    expect(store.resolve("telegram_old") === token).toBe(true);
+  });
+
+  test("one stopped in the middle, as by a power cut, is said at the next start, with the folder that holds what was here", async () => {
+    const { file } = await exported();
+    const fresh = await daemon("new");
+    await upload(fresh, file);
+    expect((await fresh.call("POST", "/transfer/import/check", { passphrase: PASSPHRASE })).status).toBe(200);
+    expect((await fresh.call("POST", "/transfer/import/apply", { confirm: "replace" })).status).toBe(200);
+    open.splice(open.indexOf(fresh.db), 1)[0]!.close();
+    process.env.NOURIDE_CONFIG = fresh.configPath;
+    // The hour is asked for last as the import itself begins: what lies on the disk then is what a power cut leaves.
+    const left: unknown[] = [];
+    expect(await applyStagedImport(() => (left.push(lastImportFailure(fresh.data)), NOW))).toBe("applied");
+    expect(left.at(-1)).toMatchObject({ at: NOW, restored: false, error: expect.stringContaining(join(fresh.home, "before-import-")) });
+    expect(lastImportFailure(fresh.data)).toBeNull();
+  });
+
   test("one that cannot go in leaves the install as it was, with why for the page", async () => {
     const { file } = await exported();
     const fresh = await daemon("new");
@@ -373,7 +402,13 @@ describe("before Go live", () => {
     expect((await fresh.call<{ restarting: boolean }>("POST", "/transfer/live")).body).toMatchObject({ restarting: false });
     expect(fresh.restarted).toHaveLength(1);
     // The note of the import stays until it is put away, which it can be once live.
+    const at = importedOf(fresh.state)!.at;
     expect((await fresh.call<TransferState>("DELETE", "/transfer/imported")).body).toMatchObject({ imported: null, held: false });
+    // Gone from the page, and no more: what the old machine had under way is still not taken up here, a turn that waits
+    // days for a plan's limit among it.
+    expect([importedOf(fresh.state), heldBack(fresh.state), workFrom(fresh.state)]).toEqual([null, false, at]);
+    expect((await fresh.call("DELETE", "/transfer/imported")).status).toBe(409);
+    expect((await fresh.call("POST", "/transfer/live")).status).toBe(409);
   });
 
   test("an install that was never imported has nothing to go live, and its note cannot be put away before it is", async () => {

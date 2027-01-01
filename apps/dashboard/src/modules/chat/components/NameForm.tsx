@@ -46,6 +46,7 @@ export function NameForm({
         autoFocus
         className="input input-sm h-11 min-w-0 flex-1 rounded-[12px] sm:h-10"
         value={typed}
+        readOnly={saving}
         maxLength={NAME_MAX}
         aria-label={label}
         placeholder={placeholder}

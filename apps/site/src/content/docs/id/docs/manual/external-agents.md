@@ -801,16 +801,62 @@ Path yang keluar dari folder itu ditolak saat dimuat.
 
 ## Nouride di editor kamu
 
-Arah sebaliknya: agent kamu di Zed, atau editor apa pun yang bicara ACP. Editor menjalankan `nouride acp --agent <id>`
-di mesin tempat daemon jalan; tanpa `--agent`, orchestrator yang menjawab:
+Arah sebaliknya: agent kamu jadi agent di Zed, di OpenBot, atau di aplikasi lain yang bicara ACP. Aplikasinya
+menjalankan `nouride acp` dan menampilkan pikiran agent, tiap panggilan tool, dan jawabannya selagi terjadi. Agent-nya
+tetap bekerja di tempat biasa, dengan tool, approval, dan memorinya sendiri.
+
+**Di mesin tempat Nouride jalan**, cukup ini di `settings.json` milik Zed:
 
 ```json
-{ "agent_servers": { "Nouride": { "command": "nouride", "args": ["acp", "--agent", "nouva"] } } }
+{
+  "agent_servers": {
+    "Nouride": { "type": "custom", "command": "nouride", "args": ["acp", "--agent", "nouva"] }
+  }
+}
 ```
 
-User yang menjalankan editor harus bisa membaca control token install ini: di install Linux, masuk ke grup `nouride`,
-atau kasih editor `NOURIDE_URL` dan `NOURIDE_TOKEN` di environment-nya.
+Tanpa `--agent`, orchestrator yang menjawab. Orang yang menjalankan editornya harus bisa membaca control token install
+ini: di install Linux, masuk ke grup `nouride`. Di chat ini ia admin.
 
-Agent-nya tetap kerja di daemon seperti biasa, dengan tool, approval, dan memorinya sendiri; editor menampilkan
-pikirannya, tiap panggilan tool, dan jawabannya selagi terjadi, dan menanyakan ke kamu apa yang ditanyakan approval
-agent itu. Buka editor di folder yang bisa dijangkau agent, yaitu salah satu `[workspace] roots`-nya.
+Buka editornya di folder mana saja. Agent bekerja di folder miliknya dan diberi tahu folder mana yang sedang kamu buka.
+Kalau ia butuh folder itu dan belum boleh memakainya, ia memintanya, dan kamu mengizinkannya di dashboard.
+
+**Di komputer lain** (0.8.74) aplikasinya butuh dua hal:
+
+- program `nouride`, diekstrak dari [unduhan](/id/docs/deployment/binaries/#unduh-binary-langsung) untuk komputer itu.
+  Gak ada yang perlu disiapkan, dan gak ada Nouride yang jalan di sana;
+- sebuah key. Di **Settings → Connected apps** hubungkan **Another app**, lalu salin alamat dan key-nya:
+  [Aplikasi terhubung](/id/docs/manual/connected-apps/).
+
+```json
+{
+  "agent_servers": {
+    "Nouride": {
+      "type": "custom",
+      "command": "/path/to/nouride",
+      "args": ["acp", "--agent", "nouva", "--url", "https://nouride.example.com"],
+      "env": { "NOURIDE_TOKEN": "nmcp_..." }
+    }
+  }
+}
+```
+
+Chat di sana cuma bisa melakukan yang diizinkan untuk koneksi itu. Agent gak pernah melihat komputer kamu: file ikut
+terkirim kalau kamu lampirkan ke pesan atau kamu sebut di sana dengan `@`, dan file dari agent datang sebagai link yang
+bisa dibuka selama satu jam.
+
+**Di OpenBot** isinya sama, di **Settings → Local server settings → Providers → Custom agents → Add agent**: perintahnya,
+argumennya, dan `NOURIDE_TOKEN` sebagai variable. Taruh alamatnya di argumen: OpenBot mengosongkan isi setiap variable
+di mana pun agent menuliskannya, dan bersama alamat itu setiap link ke file.
+
+- **Panggilan yang butuh izin kamu** ditanyakan di aplikasinya: sekali, selalu kalau memang bisa disimpan, atau tidak.
+  Dengan key, aplikasinya cuma bertanya kalau ia punya **Answer approvals**, dan gak pernah untuk "selalu". Kalau ia gak
+  bertanya, jawabannya bilang bahwa Nouride menunggu izin kamu, dan kamu memberikannya di chat atau di **Work**. Begitu
+  juga dengan yang cuma boleh dijawab admin dan yang [ditanyakan di semua tingkat](/id/docs/manual/approvals/#daftar-tetap),
+  di mana pun aplikasinya jalan.
+- **Izin milik OpenBot sendiri menentukan duluan.** Di "Full access" ia menjawab ya sendiri untuk setiap pertanyaan yang
+  sampai kepadanya. Atur ke "Ask first" supaya kamu ditanya.
+- **Satu entri untuk satu agent.** Tambah entri lagi untuk agent lain. Thread tetap dengan agent yang memulainya.
+- **OpenBot juga bertanya sendiri ke agent-nya.** Setelah sebuah pesan, ia bisa bertanya sampai tiga kali lagi, misalnya
+  apakah pekerjaannya sudah selesai dan apa yang masih perlu ditindaklanjuti. Masing-masing jadi percakapan sendiri di
+  **History** dan memakai model agent itu.

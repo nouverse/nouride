@@ -48,6 +48,7 @@ function ctx(
       registry: {
         enabled: () =>
           [...new Set(["nouva", ...pending.map((r) => r.agentId)])].map((id) => ({ config: { id } })),
+        get: (id: string) => ({ config: { id, displayName: id === "nexa" ? "Nexa _Two_" : "" } }),
       },
       approvals: {
         available: true,
@@ -76,6 +77,21 @@ describe("one request waiting", () => {
       expect(result.reply).toContain("Approved");
       expect(resolved).toEqual(["apr_1"]);
     }
+  });
+});
+
+describe("an `/approve always` that no standing yes can be given for", () => {
+  const typed = async (over: Partial<ApprovalRequest>) => {
+    const { hookCtx } = ctx([request({ grantable: false, ...over })]);
+    return (await answerApproval({ ...hookCtx, deps: { ...hookCtx.deps, isAdmin: () => true } }, "allow-always")).reply;
+  };
+
+  test("says that it was once, for a command that is asked about each time", async () => {
+    expect(await typed({ hardlineClass: "force-push" })).toStartWith("Approved `apr_1`, but only this once.");
+  });
+
+  test("is a yes like any other where what it gives stays: a folder, a copy, a setting", async () => {
+    for (const over of [{ tool: "write", hardlineClass: "folder" }, { tool: "agent_copy", hardlineClass: "agent-copy" }, { tool: "nouride", hardlineClass: "setting" }] as const) expect(await typed(over)).toBe("Approved `apr_1`.");
   });
 });
 
@@ -147,8 +163,9 @@ describe("when it cannot be sure, it asks", () => {
     );
     const result = await answerApproval(hookCtx, "allow-once");
 
-    expect(result.reply).toContain("nix: exec");
-    expect(result.reply).toContain("nexa: exec");
+    expect(result.reply).toContain("`apr_1` nix: exec");
+    // By the name people know it by, where it has one.
+    expect(result.reply).toContain("`apr_2` Nexa \\_Two\\_: exec");
   });
 });
 

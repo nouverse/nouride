@@ -8,10 +8,10 @@
  * are refused after all take their copies with them.
  */
 
-import { basename, extname } from "@nouride/runtime";
+import { basename } from "@nouride/runtime";
 import { createLogger, newId, type Attachment, type ImageRefPart } from "@nouride/shared";
 import type { MissionsDeps } from "./deps.ts";
-import { INPUTS_MAX, keptName, PICTURE_BYTES, pictureType, type GivenFile } from "./inputs.ts";
+import { INPUTS_MAX, keptName, namesApart, PICTURE_BYTES, pictureType, type GivenFile } from "./inputs.ts";
 import type { Missions } from "./missions.ts";
 import { isFinal, type Mission, type NoteFile } from "./types.ts";
 
@@ -32,24 +32,12 @@ export interface CameWith {
   files?: readonly NoteFile[];
   /** Its pictures, as a turn at work is handed one. A turn that starts reads them from the note (`notePictures`). */
   pictures?: readonly ImageRefPart[];
+  /** Written by an agent in a turn that had read outside content: the words may be what that said, so the mission counts as having read it. */
+  outside?: true;
 }
 
 /** What a note was given and could not take: `about` for a page's own words, `name` where it is one file's. */
 export type NotKept = { refused: string; why: "files"; about: "off" | "many" | "unnamed" | "held" | "unkept"; name?: string };
-
-/** Each name as it is kept in one note's folder: two alike ("image.png", pasted twice) are told apart by a number. */
-function namesApart(names: readonly string[]): string[] {
-  const taken = new Set<string>();
-  return names.map((name) => {
-    const ending = extname(name);
-    const stem = name.slice(0, name.length - ending.length);
-    let free = name;
-    // Compared as a Mac's disk does, which holds `A.png` and `a.png` as one file.
-    for (let n = 2; taken.has(free.toLowerCase()); n += 1) free = `${stem}-${n}${ending}`;
-    taken.add(free.toLowerCase());
-    return free;
-  });
-}
 
 /** The names a note's files are kept under, or why one of them is not taken. */
 function namesFor(deps: MissionsDeps, mission: Mission, given: readonly GivenToNote[]): string[] | NotKept {

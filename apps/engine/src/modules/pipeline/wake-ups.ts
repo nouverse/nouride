@@ -10,6 +10,7 @@
 
 import { createLogger, newId, type ApprovalDecision, type ApprovalRequest, type ChatType, type GatewayName, type MessageEnvelope } from "@nouride/shared";
 import { maskSecrets } from "@nouride/secrets";
+import { isDirectChat } from "@/modules/gateways/app.ts";
 import type { JobCompletion, JobRecord } from "@/modules/jobs/jobs.store.ts";
 import type { GoesOn } from "./cut-short.ts";
 import type { ResumableTurn } from "./provider-resume.ts";
@@ -21,6 +22,7 @@ import { restartResumeEnvelope, workOf, type Cut, type ResumeWhy } from "./resta
 import { ASK_UPDATE, askUpdateMessage, type AskUpdate } from "./ask-update.ts";
 import { signInEnvelope } from "./sign-in-wake.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
+import { WaitingWakes } from "./waiting-wakes.ts";
 
 const log = createLogger("pipeline");
 
@@ -32,7 +34,7 @@ type Made = (chat: CliChat, gateway: GatewayName, chatType: ChatType) => Message
 
 export class WakeUps {
   /** Wake-ups waiting for a turn to finish before they are pushed — the pipeline's `idle()` and `drain()` wait for them. */
-  readonly pending = new Set<Promise<void>>();
+  readonly pending = new WaitingWakes();
   private readonly jobs: JobWakes;
   /** What a turn taken up is told, made again from how the approvals it was cut off waiting on stand by then. */
   private readonly told = new WeakMap<MessageEnvelope, () => string>();
@@ -94,9 +96,7 @@ export class WakeUps {
       const envelope = made(chat, gateway.platform, this.o.chatTypes.of(chat.gatewayId, chat.chatId) ?? "dm");
       if (envelope) this.o.queue.push(envelope);
     };
-    const wake = this.o.turnContext.waitUntilFree(chat.agentId, chat.chatId, chat.gatewayId).then(push);
-    this.pending.add(wake);
-    void wake.then(() => this.pending.delete(wake));
+    this.pending.add(chat, this.o.turnContext.waitUntilFree(chat.agentId, chat.chatId, chat.gatewayId).then(push));
   }
 
   /**
@@ -124,9 +124,7 @@ export class WakeUps {
         raw: { via: ASK_UPDATE, asked: update.from, update: update.update },
       });
     };
-    const wake = this.o.turnContext.waitUntilFree(update.to, update.chatId, update.gatewayId).then(push);
-    this.pending.add(wake);
-    void wake.then(() => this.pending.delete(wake));
+    this.pending.add(update, this.o.turnContext.waitUntilFree(update.to, update.chatId, update.gatewayId).then(push));
   }
 
   /**
@@ -147,9 +145,7 @@ export class WakeUps {
     const gateway = this.o.deps.gateways.get(change.gatewayId);
     if (!gateway) return;
     const push = () => void this.o.queue.push(groupPeopleEnvelope(change, agentId, gateway.platform));
-    const wake = this.o.turnContext.waitUntilFree(agentId, change.chatId, change.gatewayId).then(push);
-    this.pending.add(wake);
-    void wake.then(() => this.pending.delete(wake));
+    this.pending.add(change, this.o.turnContext.waitUntilFree(agentId, change.chatId, change.gatewayId).then(push));
   }
 
   /**
@@ -183,6 +179,8 @@ export class WakeUps {
    * honest move is to hand the agent back the facts and let it decide.
    */
   resumeAfterApproval(request: ApprovalRequest, decision: ApprovalDecision, by: string): boolean {
+    // A call an app made by itself: no agent asked, so none is put back to work. The same call made again takes the answer.
+    if (isDirectChat(request.chatId)) return false;
     const gateway = this.o.deps.gateways.get(request.gateway);
     if (!gateway) {
       log.warn("cannot resume after a late approval: the gateway is gone", { approval: request.id, gateway_id: request.gateway });
@@ -204,9 +202,12 @@ export class WakeUps {
    */
   resumeTurn(turn: ResumableTurn, why: ResumeWhy = "restart", waiting: readonly ApprovalRequest[] = [], cut?: Cut): boolean {
     const { goingOn } = this.o.turnContext;
+    // Asked for twice, as a Continue pressed twice asks, it is taken up once. The queue refused the second as a repeat,
+    // and taken off for that, the first was read as stopped when its turn came: nothing carried on.
+    if (goingOn.queued(turn.id)) return true;
     const gateway = this.o.deps.gateways.get(turn.gatewayId);
     const { prompt, senderId } = workOf(turn, (id) => this.o.deps.turns?.get(id));
-    goingOn.add(turn);
+    goingOn.add(turn, true);
     const made = (platform: GatewayName, open: readonly ApprovalRequest[]) =>
       restartResumeEnvelope({ ...turn, prompt, senderId }, platform, this.o.chatTypes.of(turn.gatewayId, turn.chatId) ?? "dm", why, open, cut);
     const envelope = gateway && made(gateway.platform, waiting);

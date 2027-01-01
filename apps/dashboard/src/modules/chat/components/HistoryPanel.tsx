@@ -1,10 +1,10 @@
 /**
- * One agent's History, from its chat's header: only that agent's conversations — the dashboard's, and its private chats
- * on Telegram, Discord or WhatsApp, each saying where it is from — newest first, under the day they belong to, and
- * searchable by their names and by what was first asked in them. A drawer from the left of the conversation (`Drawer`), the work notes'
- * twin on the other side, at every width.
+ * One agent's History, from its chat's header: only that agent's conversations — the dashboard's, its private chats on
+ * Telegram, Discord or WhatsApp, and those a connected app began, each saying where it is from — newest first, under the
+ * day they belong to, and searchable by their names and by what was first asked in them. A drawer from the left of the
+ * conversation (`Drawer`), the work notes' twin on the other side, at every width.
  *
- * A private chat on a chat app opens read-only here: it is answered on its app.
+ * A private chat on a chat app opens read-only here, and so does a connected app's: each is answered there.
  *
  * Each row has a menu at its end (`HistoryRowMenu`), but for an account that only looks. Pin puts the row first, under Pinned, and
  * no longer under its day: the reader's own pins, whatever page of the list each is on. Rename puts a field in the row's place
@@ -33,7 +33,7 @@ import { useDebounced } from "@/commons/hooks/use-debounced";
 import { useWhose } from "@/commons/hooks/use-whose";
 import { api } from "@/commons/lib/api";
 import { forgetBox } from "@/commons/lib/chat-box";
-import { platformName } from "@/commons/lib/platform";
+import { onDashboard, platformName } from "@/commons/lib/platform";
 import { canWrite, useMe, useWho } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
 import { AUTOMATIC_NAME, useRename } from "../hooks/use-rename";
@@ -44,11 +44,11 @@ import { HistoryRowMenu } from "./HistoryRowMenu";
 import { NameForm } from "./NameForm";
 
 const PAGE = 50;
-const LOCAL = "web:";
 
 /** Where a conversation is from, on its row's second line. */
 function from(session: SessionSummary): string {
-  return session.gatewayId.startsWith(LOCAL) ? "On the dashboard" : `A private chat on ${platformName(session.gatewayId)}`;
+  if (session.app) return "Started by a connected app";
+  return onDashboard(session.gatewayId) ? "On the dashboard" : `A private chat on ${platformName(session.gatewayId)}`;
 }
 
 export function HistoryPanel({
@@ -117,11 +117,13 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
   /** The row whose name is being changed, and the one whose menu takes the focus back once its form has gone. */
   const [renaming, setRenaming] = useState<string | null>(null);
   const focusBack = useRef<string | null>(null);
-  const doneRenaming = () => {
-    focusBack.current = renaming;
+  /** Its own row's field only: a rename that answers late leaves the one opened since, with what is typed in it. */
+  const doneRenaming = (id: string) => {
+    if (renaming !== id) return;
+    focusBack.current = id;
     setRenaming(null);
   };
-  const rename = useRename(doneRenaming);
+  const rename = useRename((_title, id) => doneRenaming(id));
   const pin = usePinConversation();
   const writes = canWrite(useMe().data ?? null);
 
@@ -129,7 +131,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
     <>
       <div className="flex shrink-0 flex-col gap-2.5 px-4 pb-2">
         <div className="flex items-center gap-2">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search by name or what was asked" label={`Search ${agentName}'s conversations`} className="w-full min-w-0 flex-1" />
+          <SearchInput value={search} onChange={setSearch} placeholder="Search chats" label={`Search ${agentName}'s conversations`} className="w-full min-w-0 flex-1" />
           {canPick ? <PeopleFilter value={whose} onChange={setWhose} /> : null}
         </div>
       </div>
@@ -147,12 +149,12 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
             <section key={group.key} aria-label={group.label}>
               <ListHeading className="sticky top-0 z-10 bg-base-100 pt-2">{group.label}</ListHeading>
               {group.sessions.map((session) => {
-                const local = session.gatewayId.startsWith(LOCAL);
+                const local = onDashboard(session.gatewayId);
                 const name = session.title?.trim() || "A conversation";
                 if (session.id === renaming) {
                   return (
                     <div key={session.id} className="flex min-h-16 items-center rounded-2xl bg-base-content/[0.04] px-2" data-renaming="">
-                      <NameForm label="The conversation's name" name={session.title?.trim() ?? ""} placeholder={AUTOMATIC_NAME} saving={rename.isPending} onSave={(title) => rename.mutate({ id: session.id, title })} onClose={doneRenaming} className="flex-1" />
+                      <NameForm label="The conversation's name" name={session.title?.trim() ?? ""} placeholder={AUTOMATIC_NAME} saving={rename.isPending && rename.variables.id === session.id} onSave={(title) => rename.mutate({ id: session.id, title })} onClose={() => doneRenaming(session.id)} className="flex-1" />
                     </div>
                   );
                 }
@@ -162,7 +164,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
                     // The one open now goes nowhere when picked: the list is put away, as a move to another puts it away.
                     link={{ to: "/chat/$sessionId", params: { sessionId: session.id }, ...(session.id === current ? { onClick: onClose } : {}) }}
                     name={name}
-                    tag={local ? undefined : <PlatformTag platform={session.gatewayId} size="row" />}
+                    tag={local ? undefined : <PlatformTag platform={session.gatewayId} size="row">{session.app}</PlatformTag>}
                     time={shortWhen(session.updatedAt)}
                     line={
                       session.running ? (

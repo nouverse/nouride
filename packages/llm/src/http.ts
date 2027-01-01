@@ -7,7 +7,7 @@
  * *request* and hands back an untouched `Response`.
  */
 
-import { contained, createLogger, LLMError, parseSse, redactLogText, SseStalledError, type LLMFailure, type RetryInfo, type SseEvent, type StopReason, type TokenUsage } from "@nouride/shared";
+import { contained, createLogger, LLMError, LONGEST_MESSAGE, parseSse, readStart, redactLogText, SseStalledError, toJson, wholeText, type LLMFailure, type RetryInfo, type SseEvent, type StopReason, type TokenUsage } from "@nouride/shared";
 import { classifyFailure } from "./classify.ts";
 
 const log = createLogger("llm.http");
@@ -31,6 +31,16 @@ export interface HttpDeps {
   streamIdleTimeoutMs?: number;
   /** Told before each wait to ask again (`ChatParams.onRetry`). Its failure is the caller's, never the request's. */
   onRetry?: (info: RetryInfo) => void;
+}
+
+/** What one request is, beside how requests are made. */
+interface Asked {
+  /**
+   * The answer is asked for in one piece (`stream: false`), and nothing comes until all of it is written. So the
+   * deadline is for the whole of it, and longer (`WHOLE_ANSWER_MS`); and one that runs out is not asked again, which
+   * would pay for the same answer twice and take as long once more.
+   */
+  whole?: boolean;
 }
 
 /**
@@ -73,6 +83,8 @@ const MAX_TIMEOUTS = 2;
  */
 const DEFAULT_TIMEOUT_MS = 120_000;
 const DEFAULT_STREAM_IDLE_MS = 90_000;
+/** An answer in one piece, from asking for it to its last word. Two minutes, asked for twice, was too short for a long one. */
+const WHOLE_ANSWER_MS = 600_000;
 
 /**
  * A provider that did not answer — not reached, silent past the deadline, its stream cut off — classified as the
@@ -81,10 +93,6 @@ const DEFAULT_STREAM_IDLE_MS = 90_000;
  */
 function noAnswer(operatorHint: string): LLMFailure {
   return { class: "transient", action: "retry", alertOperator: false, operatorHint };
-}
-
-function requestTimeoutMs(deps: HttpDeps = {}): number {
-  return deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 }
 
 export function streamIdleTimeoutMs(deps: HttpDeps = {}): number {
@@ -210,8 +218,10 @@ export async function postJson(
   body: unknown,
   signal?: AbortSignal,
   deps: HttpDeps = {},
+  { whole = false }: Asked = {},
 ): Promise<Response> {
   const doFetch = deps.fetchImpl ?? fetch;
+  const timeoutMs = deps.timeoutMs ?? (whole ? WHOLE_ANSWER_MS : DEFAULT_TIMEOUT_MS);
   const sleep = deps.sleep ?? abortableSleep;
   const maxAttempts = deps.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const baseDelay = deps.baseDelayMs ?? DEFAULT_BASE_DELAY_MS;
@@ -243,22 +253,28 @@ export async function postJson(
     // A fresh deadline per attempt, combined with any caller signal so a cancelled turn still
     // aborts immediately. A timer cleared once the headers are in, not `AbortSignal.timeout`: fetch
     // keeps its signal on the body, so a fixed deadline cut a healthy reply still streaming when it
-    // fired. Past the headers the stream answers to the idle watchdog (`streamEvents`) and the caller.
+    // fired. Past the headers the stream answers to the idle watchdog (`streamEvents`) and the caller. An answer in one
+    // piece is read here, under the same deadline: a server may send its headers and only then begin to write.
     const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(), requestTimeoutMs(deps));
+    const timer = setTimeout(() => deadline.abort(), timeoutMs);
     const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
 
     let res: Response;
     let detail = "";
+    let begun = false;
     try {
       res = await doFetch(url, {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
-        body: JSON.stringify(body),
+        body: toJson(body),
         signal: combined,
+        // Bun's own limit is five minutes without a byte, which an answer in one piece may well take.
+        ...(whole ? { timeout: false } : {}),
       });
+      begun = true;
       // A refusal's body is read under the same deadline: a status followed by silence must not hold the turn.
       if (!res.ok) detail = await safeText(res);
+      else if (whole) res = new Response(await wholeText(res, LONGEST_MESSAGE), res);
     } catch (err) {
       // A caller-initiated abort is a decision, not a failure to retry around.
       if (signal?.aborted) throw new LLMError("request aborted", undefined, { cause: err });
@@ -267,15 +283,17 @@ export async function postJson(
         // Retryable: a provider that did not answer in time may answer the next one, and this is
         // the case that used to hang forever.
         lastError = new LLMError(
-          `no response within ${requestTimeoutMs(deps)}ms`,
+          `no response within ${timeoutMs}ms`,
           504,
           { cause: err, failure: noAnswer("the provider did not answer in time.") },
         );
         failure = "timeout";
         status = undefined;
-        if (++timeouts >= MAX_TIMEOUTS) break;
+        if (++timeouts >= (whole ? 1 : MAX_TIMEOUTS)) break;
         continue;
       }
+      // One that breaks off once it has begun is the caller's to answer for, as a stream is.
+      if (begun) throw err;
 
       // A URL `fetch` cannot even parse is configuration, not a network blip: no retry fixes a base URL.
       if ((err as { code?: string } | undefined)?.code === "ERR_INVALID_URL") {
@@ -356,13 +374,13 @@ function sentence(words: unknown): string | undefined {
 }
 
 /**
- * Error bodies are truncated: providers sometimes echo the whole request back, and a
+ * Error bodies are read to their first few lines: providers sometimes echo the whole request back, and a
  * log line holding a full conversation is both useless and a way to leak content
  * that was never meant to be logged.
  */
 async function safeText(res: Response): Promise<string> {
   try {
-    return (await res.text()).slice(0, 500);
+    return (await readStart(res, 2_000)).text.slice(0, 500);
   } catch {
     return "<unreadable body>";
   }
@@ -458,6 +476,26 @@ export function reportedFailure(error: unknown, fallback: string): LLMError {
     failure: { class: classification.class, action: classification.action, alertOperator: classification.alertOperator, operatorHint: classification.operatorHint, ...(words ? { said: words } : {}) },
     userMessage: classification.userMessage,
   });
+}
+
+/**
+ * A reply its provider declined: a success on the wire whose finish says `refusal` (Anthropic) or `content_filter`
+ * (OpenAI), with nothing in it or the first part of an answer. Read as any other finish it was an answer of no words,
+ * or half of one as the whole: a person was told that nothing came of it, and a helper's work was handed back as done.
+ * What did arrive is left unread, as the providers ask, and what it cost goes with the error (`LLMError.usage`).
+ */
+export function declined(usage: TokenUsage): LLMError {
+  const { userMessage, ...failure } = classifyFailure({ message: "content_policy" });
+  return new LLMError("the provider declined to answer: its reply ended on its content policy", undefined, { failure, userMessage, usage });
+}
+
+/**
+ * A reply that ended with nothing in it because the conversation filled the model's window: what a provider that counts
+ * first refuses as too long, and answered the same way, by asking again with less of it (`shrink`).
+ */
+export function windowFilled(usage: TokenUsage): LLMError {
+  const { userMessage, ...failure } = classifyFailure({ message: "context_window" });
+  return new LLMError("the conversation filled the model's context window before the reply began", undefined, { failure, userMessage, usage });
 }
 
 /** A stream that ended without saying it was done. */

@@ -6,7 +6,7 @@
  * there, so a slip of the path cannot replace the live store with last week's.
  */
 
-import { fileExistsSync, openWithPassphrase, readBytesSync, readStdin, writeBytesSync } from "@nouride/runtime";
+import { fileExistsSync, openWithPassphrase, readFileBytes, readStdin, writeBytesSync } from "@nouride/runtime";
 import { flagValue, hasFlag, BOLD, DIM, GREEN, RESET, fail, say, usageError } from "@nouride/cli-kit";
 
 export async function unsealSecrets(args: string[]): Promise<void> {
@@ -22,7 +22,7 @@ export async function unsealSecrets(args: string[]): Promise<void> {
 
   let store: Uint8Array;
   try {
-    store = openWithPassphrase(passphrase, readBytesSync(file));
+    store = openWithPassphrase(passphrase, await readFileBytes(file));
   } catch (err) {
     return fail(`${file} did not open: ${err instanceof Error ? err.message : String(err)}.`, "It opens with the passphrase `nouride secret seal` was given before that snapshot was taken.");
   }

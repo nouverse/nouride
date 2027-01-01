@@ -18,9 +18,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
-import { backupDatabase, dbBackupDir, listBackups, restoreDatabase, verify } from "@/db/backup.ts";
+import { backupBeforeMigration, backupDatabase, dbBackupDir, listBackups, restoreDatabase, verify } from "@/db/backup.ts";
 
 let dir: string;
 let dbPath: string;
@@ -224,6 +225,49 @@ describe("putting one back", () => {
     expect(countNotes(dbPath)).toBe(10);
   });
 
+  test("a copy that stops half-way leaves the database where it was, and no half of one", () => {
+    seed(db, 6_000, 10);
+    const snapshot = backupDatabase({ db, dataDir: dir, keep: 7 }).path!;
+    seed(db, 10, 9_000);
+    db.close();
+    // In a process that may write no file over 64 KB, which is what the copy then meets on a full disk.
+    const script = join(dir, "restore.ts");
+    const source = join(import.meta.dir, "../../src/db/backup.ts");
+    writeFileSync(script, `import { restoreDatabase } from ${JSON.stringify(source)};\nconsole.log("outcome", restoreDatabase({ from: ${JSON.stringify(snapshot)}, dbPath: ${JSON.stringify(dbPath)} }).ok);\n`);
+    const ran = spawnSync("bash", ["-c", 'trap "" XFSZ; ulimit -f 64; exec "$0" "$1"', process.execPath, script], { encoding: "utf8" });
+
+    expect(ran.stdout).toContain("outcome false");
+    expect(countNotes(dbPath)).toBe(6_020);
+    expect(readdirSync(dir).filter((name) => /\.(restoring|replaced-)/.test(name))).toEqual([]);
+  }, 30_000);
+
+  test("a step that fails after the database was moved aside puts it back", () => {
+    const snapshot = backupDatabase({ db, dataDir: dir, keep: 7 }).path!;
+    seed(db, 10, 200);
+    db.close();
+    // A log left by a daemon that was killed, and nowhere for it to be moved to.
+    writeFileSync(`${dbPath}-wal`, "");
+    mkdirSync(`${dbPath}.replaced-2023-11-14-22-13-20-wal`);
+
+    expect(restoreDatabase({ from: snapshot, dbPath, now: () => 1_700_000_000_000 }).ok).toBe(false);
+    expect(countNotes(dbPath)).toBe(20);
+    expect(existsSync(`${dbPath}.restoring`)).toBe(false);
+  });
+
+  test("a snapshot in a folder that cannot be written is restored from", () => {
+    const snapshot = backupDatabase({ db, dataDir: dir, keep: 7 }).path!;
+    seed(db, 10, 200);
+    db.close();
+    chmodSync(snapshot, 0o400);
+    chmodSync(dbBackupDir(dir), 0o500);
+    try {
+      expect(restoreDatabase({ from: snapshot, dbPath })).toMatchObject({ ok: true });
+      expect(countNotes(dbPath)).toBe(10);
+    } finally {
+      chmodSync(dbBackupDir(dir), 0o700);
+    }
+  });
+
   test("a snapshot that is not there is refused by name", () => {
     const outcome = restoreDatabase({ from: join(dir, "nope.db"), dbPath });
     expect(outcome.ok).toBe(false);
@@ -249,5 +293,60 @@ describe("a disk that could not hold it (E14)", () => {
     const { pages, free, pageSize } = db.pageStats();
     expect(backupDatabase({ db, dataDir: dir, keep: 7, freeBytes: () => 2 * (pages - free) * pageSize }).path).not.toBeNull();
     expect(backupDatabase({ db, dataDir: dir, keep: 7, freeBytes: () => null, now: () => Date.now() + 2000 }).path).not.toBeNull();
+  });
+});
+
+describe("a half-written snapshot a killed process left", () => {
+  const DAY = 86_400_000;
+  const partials = (folder: string) => readdirSync(folder).filter((name) => name.includes(".partial")).sort();
+  const aged = (path: string, days: number) => utimesSync(path, (Date.now() - days * DAY) / 1000, (Date.now() - days * DAY) / 1000);
+
+  /** A snapshot killed as it writes: the kernel ends a process that writes a file over its limit. */
+  function killedMidway(): void {
+    seed(db, 6_000, 10);
+    const script = join(dir, "backup.ts");
+    const source = join(import.meta.dir, "../../src/db/backup.ts");
+    const runtime = join(import.meta.dir, "../../../../packages/runtime/src/index.ts");
+    writeFileSync(script, `import { openDatabase } from ${JSON.stringify(runtime)};\nimport { backupDatabase } from ${JSON.stringify(source)};\nbackupDatabase({ db: openDatabase(${JSON.stringify(dbPath)}), dataDir: ${JSON.stringify(dir)}, keep: 4 });\n`);
+    db.close();
+    spawnSync("bash", ["-c", 'ulimit -c 0; ulimit -f 64; exec "$0" "$1"', process.execPath, script]);
+    db = openDatabase(dbPath);
+  }
+
+  test("is removed by a later snapshot once it is a day old, and nothing else is", () => {
+    killedMidway();
+    const folder = dbBackupDir(dir);
+    const [left] = partials(folder);
+    expect(left).toMatch(/\.db\.partial$/);
+    // One being written now, and a file of somebody's own.
+    const atWork = "nouride-2020-01-01-00-00-00-before-049.db.partial";
+    for (const name of [atWork, "notes.partial"]) writeFileSync(join(folder, name), "x");
+    for (const name of [left!, "notes.partial"]) aged(join(folder, name), 2);
+
+    // A later second than the killed one's, as the next week's is: the same name would be written over.
+    expect(backupDatabase({ db, dataDir: dir, keep: 4, now: () => Date.now() + 60_000 }).path).toBeTruthy();
+    expect(partials(folder)).toEqual([atWork, "notes.partial"].sort());
+  }, 30_000);
+
+  test("is removed under the data directory too when snapshots go to another drive, and on the drive", () => {
+    const drive = join(dir, "drive");
+    const folders = [dbBackupDir(dir), join(drive, "db")];
+    for (const folder of folders) {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "nouride-2020-01-01-00-00-00.db.partial"), "x");
+      aged(join(folder, "nouride-2020-01-01-00-00-00.db.partial"), 2);
+    }
+    backupDatabase({ db, dataDir: dir, backupDir: drive, keep: 4 });
+    expect(folders.flatMap(partials)).toEqual([]);
+  });
+
+  test("is removed by the snapshot before a migration", () => {
+    const folder = dbBackupDir(dir);
+    mkdirSync(folder, { recursive: true });
+    const left = join(folder, "nouride-2020-01-01-00-00-00.db.partial");
+    writeFileSync(left, "x");
+    aged(left, 2);
+    backupBeforeMigration({ db, dataDir: dir, version: 50 });
+    expect(partials(folder)).toEqual([]);
   });
 });

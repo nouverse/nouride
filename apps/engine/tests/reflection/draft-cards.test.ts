@@ -35,7 +35,7 @@ function bench(options: HarnessOptions & { buttons?: boolean; known?: (press: Pi
   const gateway = new FakeGateway("telegram:nouva");
   gateway.buttons = options.buttons ?? true;
   const notifier = new Notifier({ gateways: new Map([[gateway.id, gateway]]) });
-  const cards: DraftCards = new DraftCards({ notifier, drafts: () => h.engine, mayAnswer: (press) => (options.known ?? (() => true))(press) });
+  const cards: DraftCards = new DraftCards({ notifier, drafts: () => h.engine, mayAnswer: (press) => (options.known ?? (() => true))(press), nameOf: (id) => (id === "nouva" ? "Nouva" : id) });
   const h = learning({ ...options, notifier, cards });
   routePresses([gateway], [cards]);
   const press = (messageId: string, verb: "yes" | "no" | "show", draft: Pick<SkillDraft, "id">, who = ANN) =>
@@ -192,7 +192,7 @@ describe("a press", () => {
     expect(labels(b.gateway.sent[0])).toEqual(["Approve", "Deny", "Show"]);
     expect(b.engine.pending()).toHaveLength(1);
     // Decided elsewhere after that: the notice, kept through the failed press, is still rewritten.
-    expect(b.engine.deny(draft.id, "cli")).toBe(true);
+    expect(b.engine.deny(draft.id, "cli")).toEqual({ ok: true });
     await eventually(() => b.gateway.settled.length === 1);
     expect(b.gateway.settled[0]!.messageId).toBe(notice);
   });
@@ -246,7 +246,7 @@ describe("Show", () => {
     expect(answer).toEqual({ notice: "Shown below." });
     const shown = b.gateway.sent.at(-1)!;
     expect(shown.replyTo).toBe(notice);
-    expect(shown.text).toStartWith("**restart-stuck-ingress**\nUse when the ingress answers 502 after a node reboot.\nNeeds: kubectl\nDrafted by nouva: ");
+    expect(shown.text).toStartWith("**restart-stuck-ingress**\nUse when the ingress answers 502 after a node reboot.\nNeeds: kubectl\nDrafted by Nouva: ");
     expect(shown.text).toContain("## Procedure");
     expect(shown.text).not.toContain("/drafts");
     expect(labels(shown)).toEqual(["Approve", "Deny"]);
@@ -311,7 +311,7 @@ describe("a draft decided somewhere else", () => {
   test("denied from a terminal: the notice says it was discarded", async () => {
     const b = bench();
     const { draft, notice } = await drafted(b);
-    expect(b.engine.deny(draft.id, "cli")).toBe(true);
+    expect(b.engine.deny(draft.id, "cli")).toEqual({ ok: true });
     await eventually(() => b.gateway.settled.length === 1);
     expect(b.gateway.settled[0]).toEqual({ messageId: notice, text: "🗑️ **restart-stuck-ingress**: discarded. The draft and its transcript are gone." });
   });
@@ -319,7 +319,7 @@ describe("a draft decided somewhere else", () => {
 
 describe("/drafts", () => {
   const hook = draftHooks[0]!;
-  const ctx = (b: ReturnType<typeof bench>, args: string[], buttons: boolean): HookContext => ({ senderId: "100", args, buttons, deps: { drafts: b.engine } }) as unknown as HookContext;
+  const ctx = (b: ReturnType<typeof bench>, args: string[], buttons: boolean): HookContext => ({ senderId: "100", args, buttons, deps: { drafts: b.engine, registry: { get: () => ({ config: { displayName: "Nouva" } }) } } }) as unknown as HookContext;
 
   /** Two drafts waiting, of two skills. */
   async function two(b: ReturnType<typeof bench>) {

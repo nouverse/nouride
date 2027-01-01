@@ -8,6 +8,7 @@
  */
 
 import { ConnectWait, SLOW_CONNECT_MS } from "./connect-wait.ts";
+import { deliverInParts, PartialDeliveryError, remainingAfter } from "./parts.ts";
 import {
   backoffDelay,
   contained,
@@ -30,6 +31,13 @@ import {
 
 /** Outbound messages held while disconnected. Beyond this, the oldest is dropped. */
 const OUTBOUND_BUFFER_LIMIT = 100;
+
+/**
+ * How often one held reply is handed to a platform that does not refuse it before it is given up. A request fails once
+ * on a connection that is fine (a socket the other end had closed, right after a reconnect), and dropping on that lost
+ * the reply; with no end, one that can never go would hold every reply behind it. Four spans about seven seconds.
+ */
+const HELD_SEND_TRIES = 4;
 
 /** Consecutive failed pings before we stop believing a "connected" socket. */
 const HEALTH_FAILURE_THRESHOLD = 3;
@@ -87,23 +95,7 @@ const SLOW_RETRY_MS = 10 * 60_000;
 const TEARDOWN_TIMEOUT_MS = 30_000;
 
 
-/**
- * A message that landed in part: its first chunks or attachments went out, then one failed. Thrown by a
- * gateway's `deliver` so `send` buffers only what is left — re-sending the whole message would show the
- * person the part they already have a second time.
- */
-export class PartialDeliveryError extends Error {
-  override name = "PartialDeliveryError";
-  constructor(
-    /** The ids of what did go out — the message was delivered, if not all of it. */
-    readonly sentIds: string[],
-    /** What is still to send: the remaining text and attachments, quoting nothing. */
-    readonly remaining: OutboundMessage,
-    readonly reason: unknown,
-  ) {
-    super(`delivered in part: ${String(reason)}`);
-  }
-}
+export { deliverInParts, PartialDeliveryError, remainingAfter };
 
 /**
  * A message the platform refused for good: a chat the bot cannot write to — its own id, a person who blocked it, a room
@@ -123,67 +115,17 @@ export class UndeliverableError extends Error {
   }
 }
 
-/** What a failed part leaves to send: the rest of the text, or — once the text went — the rest of the files. */
-export function remainingAfter(
-  msg: OutboundMessage,
-  at: { textParts: readonly string[]; textIndex: number } | { attachmentIndex: number },
-): OutboundMessage {
-  const { replyTo: _replyTo, ...rest } = msg;
-  return "textIndex" in at
-    ? { ...rest, text: at.textParts.slice(at.textIndex).join("\n\n") }
-    : { ...rest, text: "", attachments: (msg.attachments ?? []).slice(at.attachmentIndex) };
+/** A file still on its way when its time ran out: it may arrive, so it is let go like a refusal, and said as what it is. */
+export class UnderWayError extends UndeliverableError {
+  override name = "UnderWayError";
 }
 
-/**
- * Send a message the way every adapter does — its text in parts, then its files, each part pushing the id
- * it got onto `ids` — and when a part fails after an earlier one landed, throw a `PartialDeliveryError`
- * naming what is left. The adapters keep everything that is platform-specific; this keeps the one rule
- * they share.
- */
-export async function deliverInParts(
-  msg: OutboundMessage,
-  textParts: readonly string[],
-  send: {
-    text: (part: string, index: number, ids: string[]) => Promise<void>;
-    attachment: (attachment: Attachment, ids: string[]) => Promise<void>;
-    /**
-     * Several files as one message, for a platform that has that. Used only for a message that says its files are
-     * one set (`OutboundMessage.together`). `take` says how many of the files still to send, from the first of
-     * them, can go as one: fewer than two is none, and that file goes by itself.
-     */
-    album?: { take: (left: readonly Attachment[]) => number; send: (files: readonly Attachment[], ids: string[]) => Promise<void> };
-  },
-  /** Waited for before each part — every one is a message of its own to the platform (`Pacer`). */
-  pace: () => Promise<void> = async () => {},
-): Promise<string[]> {
-  const ids: string[] = [];
-  let at: Parameters<typeof remainingAfter>[1] = { textParts, textIndex: 0 };
-  try {
-    for (const [index, part] of textParts.entries()) {
-      at = { textParts, textIndex: index };
-      await pace();
-      await send.text(part, index, ids);
-    }
-    const files = msg.attachments ?? [];
-    const album = msg.together ? send.album : undefined;
-    for (let index = 0; index < files.length; ) {
-      // What is left, should this part fail, starts at the first file of it: an album lands whole or not at all.
-      at = { attachmentIndex: index };
-      await pace();
-      const together = album ? album.take(files.slice(index)) : 0;
-      if (album && together >= 2) {
-        await album.send(files.slice(index, index + together), ids);
-        index += together;
-      } else {
-        await send.attachment(files[index]!, ids);
-        index += 1;
-      }
-    }
-  } catch (err) {
-    if (ids.length === 0) throw err;
-    throw new PartialDeliveryError([...ids], remainingAfter(msg, at), err);
-  }
-  return ids;
+/** The files behind one still on its way (`UnderWayError`), which nobody tried yet; null when there are none. */
+function behindUnderWay(msg: OutboundMessage, err: unknown): OutboundMessage | null {
+  const partial = err instanceof PartialDeliveryError ? err : null;
+  if (!((partial?.reason ?? err) instanceof UnderWayError)) return null;
+  const rest = remainingAfter(partial?.remaining ?? msg, { attachmentIndex: 1 });
+  return rest.attachments?.length ? rest : null;
 }
 
 export interface GatewayIdentity {
@@ -204,6 +146,17 @@ export abstract class BaseGateway implements Gateway {
   private eventHandlers: ((event: GatewayEvent) => void)[] = [];
   private pressHandler?: (press: ButtonPress) => Promise<PressAnswer>;
   private outboundBuffer: OutboundMessage[] = [];
+  /** A flush is running. One at a time: a second one sent newer replies ahead of the older ones still on their way. */
+  private flushing = false;
+  /**
+   * Which connect this is: one that a stop or a newer one has replaced ends with no effect, and a send on its way over it
+   * is kept. With it, how often what was held has been let go of.
+   */
+  private attempt = 0;
+  private heldDrops = 0;
+  /** The held reply that failed on a connection that stands, how often so far, and the wait before its next try. */
+  private retry: { msg: OutboundMessage; tries: number } | undefined;
+  private retryTimer?: ReturnType<typeof setTimeout>;
   private reconnectAttempts = 0;
   private healthFailures = 0;
   /** Connects in a row the platform refused the credentials for (`AUTH_FAILURES_TO_DIE`). */
@@ -301,7 +254,7 @@ export abstract class BaseGateway implements Gateway {
    * that mean something — the same pattern `setTyping` and `fetchAttachment` follow. `false` reads the
    * same to the engine either way: the message stands as it was.
    */
-  async editMessage(_chatId: string, _messageId: string, _text: string): Promise<boolean> {
+  async editMessage(_chatId: string, _messageId: string, _text: string, _options?: { closing?: boolean }): Promise<boolean> {
     return false;
   }
 
@@ -335,10 +288,12 @@ export abstract class BaseGateway implements Gateway {
 
   async stop(): Promise<void> {
     this.stopping = true;
+    this.attempt += 1;
     clearInterval(this.healthTimer);
     clearTimeout(this.reconnectTimer);
     clearTimeout(this.stableTimer);
     this.stableTimer = undefined;
+    this.forgetRetry();
     this.wait.end();
     try {
       if (!(await this.teardown())) this.log.warn("disconnect did not finish during stop", { after_ms: this.teardownMs() });
@@ -358,11 +313,13 @@ export abstract class BaseGateway implements Gateway {
   protected dropHeld(): number {
     const count = this.outboundBuffer.length;
     this.outboundBuffer = [];
+    this.heldDrops += 1;
+    this.forgetRetry();
     return count;
   }
 
   async send(msg: OutboundMessage): Promise<string[]> {
-    if (this._status !== "connected") {
+    if (this._status !== "connected" || this.behindRetry(msg.chatId)) {
       this.buffer(msg);
       // Buffered, so there are no ids yet and there may never be. The caller reads that as nothing to
       // remember, which is correct: a message that has not been sent cannot be replied to.
@@ -375,13 +332,17 @@ export abstract class BaseGateway implements Gateway {
       const refused = this.refusalOf(err);
       if (refused !== null) {
         this.log.warn("the platform refused the message, so it is not retried", { chat_id: msg.chatId, error: refused });
-        if (err instanceof PartialDeliveryError) return err.sentIds;
+        if (err instanceof PartialDeliveryError) {
+          msg.onPartial?.(err.remaining, refused, err.reason instanceof UnderWayError);
+          return err.sentIds;
+        }
         throw err instanceof UndeliverableError ? err : new UndeliverableError(this.id, refused, err);
       }
       // Delivered in part: only the rest is buffered, and the caller learns the message did land.
       if (err instanceof PartialDeliveryError) {
         this.log.warn("send failed part-way, buffering the rest", { chat_id: msg.chatId, sent: err.sentIds.length, error: String(err.reason) });
         this.buffer(err.remaining);
+        msg.onPartial?.(err.remaining);
         void this.probeAfterSendFailure();
         return err.sentIds;
       }
@@ -558,6 +519,7 @@ export abstract class BaseGateway implements Gateway {
   private async attemptConnect(): Promise<void> {
     // A connect whose timer outlived a stop: a stopped gateway stays stopped.
     if (this.stopping) return;
+    const attempt = ++this.attempt;
     this.setStatus("connecting");
     // A connect nothing has answered says so by itself: "connecting" for an hour is not the whole of what is known.
     this.wait.begin(this.resilience.slowConnectMs ?? SLOW_CONNECT_MS, () => this._status === "connecting");
@@ -585,12 +547,16 @@ export abstract class BaseGateway implements Gateway {
       // leaves the gateway permanently down for a reason nobody would look for here.
       this.log.warn("teardown before connect failed", { error: String(err) });
     }
+    if (attempt !== this.attempt) return;
 
     try {
       await this.connect();
+      if (attempt !== this.attempt) return await this.closeLate();
       this.authFailures = 0;
       if (this.opensOnConnect) await this.opened();
     } catch (err) {
+      // A login replaced long ago that times out now says nothing about the connection that replaced it.
+      if (attempt !== this.attempt) return this.log.debug("a replaced connect failed", { error: String(err) });
       this.authFailures = err instanceof GatewayAuthError ? this.authFailures + 1 : 0;
       if (this.authFailures >= AUTH_FAILURES_TO_DIE) {
         // Refused again: a token that is wrong or revoked answers the same way however often it is asked.
@@ -605,6 +571,19 @@ export abstract class BaseGateway implements Gateway {
       });
       this.setStatus("reconnecting", String(err));
       this.scheduleReconnect();
+    }
+  }
+
+  /**
+   * After a connect that ended once a stop had already closed the connection: what it opened since is closed too. Not
+   * where a newer connect is under way, whose connection `disconnect()` would take for this one's.
+   */
+  private async closeLate(): Promise<void> {
+    if (!this.stopping) return;
+    try {
+      await this.teardown();
+    } catch (err) {
+      this.log.warn("disconnect failed after a late connect", { error: String(err) });
     }
   }
 
@@ -703,14 +682,43 @@ export abstract class BaseGateway implements Gateway {
   }
 
   private buffer(msg: OutboundMessage): void {
-    if (this.outboundBuffer.length >= OUTBOUND_BUFFER_LIMIT) {
-      // Dropping the oldest, not the newest: in a chat, a reply that arrives late
-      // is worth less than the one that arrives now, and an unbounded buffer would
-      // flush an hour of stale replies on reconnect.
-      const dropped = this.outboundBuffer.shift();
-      this.log.warn("outbound buffer full, dropped oldest", { chat_id: dropped?.chatId });
-    }
+    if (msg.fleeting) return;
     this.outboundBuffer.push(msg);
+    this.trimBuffer();
+  }
+
+  private trimBuffer(): void {
+    if (this.outboundBuffer.length <= OUTBOUND_BUFFER_LIMIT) return;
+    // Dropping the oldest, not the newest: in a chat, a reply that arrives late
+    // is worth less than the one that arrives now, and an unbounded buffer would
+    // flush an hour of stale replies on reconnect.
+    const dropped = this.outboundBuffer.shift();
+    if (dropped === this.retry?.msg) this.forgetRetry();
+    this.log.warn("outbound buffer full, dropped oldest", { chat_id: dropped?.chatId });
+  }
+
+  /** Whether something older for this chat is being tried again, and a new message would reach it first. */
+  private behindRetry(chatId: string): boolean {
+    if (!this.retry) return false;
+    return this.retry.msg.chatId === chatId || this.outboundBuffer.some((held) => held.chatId === chatId);
+  }
+
+  private forgetRetry(): void {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.retry = undefined;
+  }
+
+  /** The next try of the reply at the head, after a wait that grows with each. Nothing held goes before it ends. */
+  private retryLater(tries: number): void {
+    this.retryTimer = setTimeout(
+      contained(this.log, "could not try a held reply again", () => {
+        this.retryTimer = undefined;
+        return this.flushBuffer();
+      }),
+      backoffDelay(tries - 1, this.resilience),
+    );
+    this.retryTimer.unref?.();
   }
 
   /**
@@ -750,37 +758,63 @@ export abstract class BaseGateway implements Gateway {
     return true;
   }
 
-  /** What the buffer holds, sent — when connected, a probe says the connection is fine, or the adapter says it can send again. */
-  protected async flushBuffer(): Promise<void> {
-    if (this.outboundBuffer.length === 0) return;
+  /** Whether what is held can be handed to the platform now. */
+  private canSendHeld(): boolean {
     /**
      * Not while the platform cannot take a message: the buffer waits, and the adapter flushes it when it can. Live, a
      * WhatsApp number dropped off with the internet and the bridge stayed reachable, so every probe said "fine", every
      * flush spent twenty seconds per message waiting for a link and then dropped it — the replies people were owed,
      * thrown away for a fault that was not theirs (2026-10-21).
      */
-    if (!this.deliverable()) return;
-    const pending = this.outboundBuffer;
-    this.outboundBuffer = [];
-    this.log.info("flushing buffered outbound", { count: pending.length });
+    return !this.stopping && this._status === "connected" && this.deliverable();
+  }
 
-    for (const [index, msg] of pending.entries()) {
+  /** What the buffer holds, sent — when connected, a probe says the connection is fine, or the adapter says it can send again. */
+  protected async flushBuffer(): Promise<void> {
+    if (this.flushing || this.retryTimer || this.outboundBuffer.length === 0) return;
+    this.flushing = true;
+    try {
+      await this.drainHeld();
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  /** From the head, one at a time: what is not sent yet stays in the buffer, for a stop to count and the next flush to find. */
+  private async drainHeld(): Promise<void> {
+    if (!this.canSendHeld()) return;
+    this.log.info("flushing buffered outbound", { count: this.outboundBuffer.length });
+    while (this.outboundBuffer.length > 0 && this.canSendHeld()) {
+      const attempt = this.attempt;
+      const drops = this.heldDrops;
+      const msg = this.outboundBuffer.shift()!;
+      const tried = this.retry?.msg === msg ? this.retry.tries : 0;
       try {
         await this.deliver(msg);
+        this.retry = undefined;
         msg.onDelivered?.();
       } catch (err) {
         const refused = this.refusalOf(err);
-        // The platform went away mid-flush: this and the rest wait for it, in their order, ahead of anything newer.
-        if (refused === null && !this.deliverable()) {
-          const rest = [err instanceof PartialDeliveryError ? err.remaining : msg, ...pending.slice(index + 1)];
-          this.log.warn("buffered send failed: the platform cannot take messages now, so they are kept", { count: rest.length, error: String(err) });
-          const newer = this.outboundBuffer;
-          this.outboundBuffer = [];
-          for (const kept of [...rest, ...newer]) this.buffer(kept);
-          return;
+        // Let go of while it was on its way: neither kept nor counted as failed.
+        if (refused === null && drops !== this.heldDrops) continue;
+        const gone = attempt !== this.attempt || !this.canSendHeld();
+        const tries = gone ? tried : tried + 1;
+        // Kept at the head, ahead of anything newer: its connection is gone, or it has tries left on one that stands.
+        if (refused === null && (gone || tries < HELD_SEND_TRIES)) {
+          const rest = err instanceof PartialDeliveryError ? err.remaining : msg;
+          this.outboundBuffer.unshift(rest);
+          this.retry = tries > 0 ? { msg: rest, tries } : undefined;
+          this.trimBuffer();
+          this.log.warn("buffered send failed, so it is kept", { count: this.outboundBuffer.length, tries, error: String(err) });
+          if (gone || !this.retry) continue;
+          return this.retryLater(tries);
         }
-        // Refused, or failing on a platform that takes others: dropped, so one bad message cannot hold the rest forever.
+        // Refused, or failing every time on a platform that takes others: dropped, so one bad message cannot hold the rest forever.
+        this.retry = undefined;
         this.log.error("buffered send failed, dropping", { chat_id: msg.chatId, error: refused ?? String(err) });
+        // Of several files, only the one whose time ran out is let go: the rest went with it, and nobody was told.
+        const untried = behindUnderWay(msg, err);
+        if (untried) this.outboundBuffer.unshift(untried);
       }
     }
   }

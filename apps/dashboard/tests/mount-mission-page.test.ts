@@ -69,6 +69,22 @@ test("a short goal is its own name, said once", async () => {
   expect(html).not.toContain("Show the whole goal");
 });
 
+test("one drafted for a connected app names it under the title, beside the agent that wrote it", async () => {
+  const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
+  const line = async (over: Record<string, unknown>) => {
+    answer({ "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, ...over } } } });
+    let text = "";
+    await renderPage("/missions/msn_1", async (host) => {
+      await eventually(() => host.querySelector("h1") !== null, 2_000, "the page");
+      text = [...host.querySelectorAll("span.font-mono")].map((one) => one.textContent ?? "").find((one) => one.startsWith("msn_1")) ?? "";
+    });
+    return text;
+  };
+  expect(await line({ byAgent: "nouva", byApp: "Claude Code" })).toMatch(/^msn_1 · by \S+ · from Claude Code · /);
+  expect(await line({ byAgent: null, byApp: "Claude Code" })).toStartWith("msn_1 · from Claude Code · ");
+  expect(await line({ byAgent: null, byApp: null })).not.toContain("from");
+});
+
 test("one waiting on its question is accepted as it is: asked first — cancelled, nothing is sent; confirmed, the accept — nothing typed", async () => {
   // On the live box a person typed `/mission accept … --outside` into the answer box, where it reached the agent as words.
   const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
@@ -433,6 +449,8 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
     await eventually(() => record.posts.length > 0, 2_000, "the change");
     await eventually(() => document.body.textContent?.includes("its brief could not be written") === true, 2_000, "the toast");
     toast = document.body.textContent ?? "";
+    // Saved, the form is closed and the box offers it again.
+    await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the button, back");
     record.restore();
     sent = record.posts;
   });
@@ -454,6 +472,32 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
   // The page's words (0.8.23): neither the chat's list, a path in it, nor the server's error.
   expect(toast).toContain("Saved, but its brief could not be written, so it has none for now.");
   expect(toast).not.toContain("/srv/work/rfc");
+});
+
+test("a draft's limit that is no number is said, and nothing of the form is sent until it is one", async () => {
+  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null }) });
+  const said: [typed: string, told: boolean, shut: boolean][] = [];
+  let sent: { path: string; body: unknown }[] = [];
+  await renderPage("/missions/msn_1", async (host) => {
+    await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
+    press(host, "Change the draft");
+    await eventually(() => buttons(host).includes("Save the draft"), 2_000, "the form");
+    const field = (label: string) => [...host.querySelectorAll("label")].find((one) => one.querySelector("span")?.textContent === label)!.querySelector("input") as HTMLInputElement;
+    const save = () => [...host.querySelectorAll("button")].find((one) => one.textContent?.trim() === "Save the draft")!;
+    type(field("Name"), "Renamed");
+    for (const typed of ["1,5", "50M", "", "1.5"]) {
+      type(field("Tokens"), typed);
+      await eventually(() => field("Tokens").value === typed, 2_000, `"${typed}" typed`);
+      said.push([typed, host.textContent?.includes("A limit is a number") === true, save().disabled]);
+    }
+    const record = recordPosts({ "/missions/msn_1/edit": { status: 200, body: { mission: {}, changed: ["name", "limits"], plain: "Saved. The chat it began in is told what changed." } } });
+    press(host, "Save the draft");
+    await eventually(() => record.posts.length > 0, 2_000, "the change");
+    record.restore();
+    sent = record.posts;
+  });
+  expect(said).toEqual([["1,5", true, true], ["50M", true, true], ["", true, true], ["1.5", false, false]]);
+  expect(sent).toEqual([{ path: "/missions/msn_1/edit", body: { title: "Renamed", limits: { tokens: 1_500_000 } } }]);
 });
 
 test("a draft that would wait its turn says so before it is started, and behind what; one that would not says nothing of it", async () => {

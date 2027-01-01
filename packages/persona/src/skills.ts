@@ -11,8 +11,11 @@
  * what is on disk and asks `states` about each name.
  */
 
-import { join, listDir, readTextFileIfExists, statFile } from "@nouride/runtime";
-import type { Skill } from "@nouride/shared";
+import { join, listDir, statFile } from "@nouride/runtime";
+import { createLogger, type Skill } from "@nouride/shared";
+import { readPackFile, whyUnread } from "./pack-file.ts";
+
+const log = createLogger("persona.skills");
 
 export interface Frontmatter {
   fields: Record<string, string>;
@@ -31,25 +34,80 @@ export interface SkillState extends Skill {
  *
  * Not YAML — a dependency for two fields is not worth its supply chain (TD-014).
  * Quotes are stripped and everything else is taken literally, so a value containing a
- * colon survives.
+ * colon survives. A value written over several lines is read as one. A key under another
+ * (`metadata:`) is read too, where the skill does not say it itself.
  */
 export function parseFrontmatter(source: string): Frontmatter {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source);
   if (!match) return { fields: {}, body: source };
 
   const fields: Record<string, string> = {};
-  for (const line of (match[1] ?? "").split(/\r?\n/)) {
+  const lines = (match[1] ?? "").split(/\r?\n/);
+  // The last line that stands under a key of no value of its own.
+  let underAnother = -1;
+  for (let at = 0; at < lines.length; at += 1) {
+    const line = lines[at]!;
     const colon = line.indexOf(":");
     if (colon <= 0) continue;
     const key = line.slice(0, colon).trim();
-    const value = line
-      .slice(colon + 1)
-      .trim()
-      .replace(/^["'](.*)["']$/, "$1");
-    if (key) fields[key] = value;
+    const said = line.slice(colon + 1).trim();
+    const under = indentedUnder(lines, at).length;
+    const first = said.startsWith("#") && (under > 0 || NAME_LISTS.has(key)) ? "" : said;
+    const nested = at <= underAnother;
+    if (!nested && first === "") underAnother = at + under;
+    const block = /^[>|][-+0-9]*$/.test(first);
+    const more = block ? indentedUnder(lines, at) : continuation(lines, at, key, first);
+    at += more.length;
+    if (nested && (SAID_ITSELF.has(key) || Object.hasOwn(fields, key))) continue;
+    const value = [block ? "" : first, ...more.map((next) => next.trim())].filter(Boolean);
+    if (NAME_LISTS.has(key)) fields[key] = namesIn(value).map((item) => unquoted(item.trim())).filter(Boolean).join(", ") || (first.startsWith("[") ? NOBODY : "");
+    else if (key) fields[key] = block ? value.join(" ") : unquoted(value.join(" "));
   }
 
   return { fields, body: source.slice(match[0].length) };
+}
+
+/** The keys read as a list of names, which may be written one `- name` to a line, or in brackets: `[nova, claude]`. */
+const NAME_LISTS = new Set(["agents", "requires", "needs_tools"]);
+
+/** Such a list written empty: a skill for `agents: []` is for no agent, and one that does not say is for all. */
+const NOBODY = "[]";
+
+/** What a skill says of itself or not at all. Under `metadata:`, where skills from elsewhere keep theirs, each means something else. */
+const SAID_ITSELF = new Set(["name", "description", "author"]);
+
+/** The names of such a list, each as written, a remark behind them left out. */
+function namesIn(value: readonly string[]): string[] {
+  const lines = value.map((line) => line.replace(/(?:^|\s)#.*$/, "").trim()).filter(Boolean);
+  if (lines[0]?.startsWith("- ")) return lines.map((item) => item.slice(2));
+  return [/^\[(.*)\]$/.exec(lines.join(" "))?.[1]?.split(",") ?? lines.join(" ")].flat();
+}
+
+const unquoted = (value: string) => value.replace(/^["'](.*)["']$/, "$1");
+
+const depth = (line: string) => line.length - line.trimStart().length;
+
+/** The lines after `at` that are indented further than it, and the empty ones among them. */
+function indentedUnder(lines: readonly string[], at: number): string[] {
+  const own = depth(lines[at]!);
+  const end = lines.findIndex((line, i) => i > at && line.trim() !== "" && depth(line) <= own);
+  return lines.slice(at + 1, end < 0 ? lines.length : end);
+}
+
+/** The lines a plain or quoted value goes on in. A map under a key is not one: its lines are read each as its own. */
+function continuation(lines: readonly string[], at: number, key: string, first: string): string[] {
+  if (first === "" && NAME_LISTS.has(key)) {
+    // YAML lets a list sit at its key's own depth, and a remark or an empty line stand among its items.
+    const end = lines.findIndex((line, i) => i > at && !/^\s*(?:- |#|$)/.test(line));
+    const items = lines.slice(at + 1, end < 0 ? lines.length : end);
+    // Empty lines alone are no items: the names may stand below them, on a line of their own.
+    if (items.some((line) => line.trimStart().startsWith("- "))) return items;
+  }
+  const under = indentedUnder(lines, at);
+  if (/^["']/.test(first) && !first.slice(1).endsWith(first[0]!)) return under;
+  const next = under.findIndex((line) => /^\s*(- |[\w-]+:(\s|$))/.test(line));
+  // A remark on a line of its own is no part of the value.
+  return (next < 0 ? under : under.slice(0, next)).map((line) => (line.trimStart().startsWith("#") ? "" : line));
 }
 
 /**
@@ -137,7 +195,8 @@ export async function agentSkillPool(options: {
  *
  * A directory without a `SKILL.md` is not a skill and not a failure either — `references/` and
  * `templates/` sit beside skills in the same tree, and a skill that bundles files is the normal
- * case rather than the exception.
+ * case rather than the exception. One that cannot be read is said and left out: the pool is every agent's, and none
+ * of them loaded while one file in it was somebody else's.
  */
 export async function readSkills(
   skillsDir: string,
@@ -147,7 +206,10 @@ export async function readSkills(
   const skills: Skill[] = [];
   for (const name of names) {
     const path = join(skillsDir, name, "SKILL.md");
-    const source = await readTextFileIfExists(path);
+    const source = await readPackFile(path).catch((err: unknown) => {
+      log.warn("a skill could not be read, so nobody has it until it can be", { skill: name, error: whyUnread(err) });
+      return null;
+    });
     if (source === null) continue;
 
     const { fields } = parseFrontmatter(source);
@@ -164,7 +226,7 @@ export async function readSkills(
       // Absent means a person wrote this one — see `Skill.author`. Read here rather than re-parsed
       // by every caller that needs to know who may change it.
       ...(fields.author?.trim() ? { author: fields.author.trim() } : {}),
-      ...(agents.length > 0 ? { agents } : {}),
+      ...(agents.length > 0 || fields.agents === NOBODY ? { agents } : {}),
     });
   }
 
@@ -179,7 +241,7 @@ export async function readSkills(
  * a version constraint would imply this checks versions, and it checks `PATH`.
  */
 function parseRequires(value: string | undefined): string[] {
-  if (!value) return [];
+  if (!value || value === NOBODY) return [];
   return [...new Set(value.split(/[,\s]+/).map((name) => name.trim()).filter(Boolean))];
 }
 

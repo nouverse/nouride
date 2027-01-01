@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
 import { childSessionId, sessionIdFor, type GlobalConfig, type SessionKey } from "@nouride/shared";
@@ -84,11 +84,13 @@ async function house() {
   });
 
   const nothing = { sweep: () => 0 };
+  const forgotten: string[] = [];
   const sweep = () => {
     const timer = startRetentionSweep({
       config: { ...DEFAULT_CONFIG, daemon: { ...DEFAULT_CONFIG.daemon, dataDir: dir, workspaceDir: dir } } as GlobalConfig,
       sessions, turns, chatEvents, attachmentIndex, conversationPins: pins,
       attachments: files(),
+      forgetCliSession: (agentId, gatewayId, chatId) => forgotten.push(`${agentId} ${gatewayId} ${chatId}`),
       agentFolders: () => ["nouva", "nero"].map((agentId) => ({ agentId, own: own(agentId) })),
       ...({ usage: nothing, roomMessages: nothing, spill: nothing, uploads: nothing, audit: nothing, approvals: nothing, logs: nothing, drafts: nothing, jobs: { sweepLogs: () => 0 }, cron: { sweepRuns: () => 0 } } as never as Pick<Parameters<typeof startRetentionSweep>[0], "usage" | "roomMessages" | "spill" | "uploads" | "audit" | "approvals" | "logs" | "drafts" | "jobs" | "cron">),
     });
@@ -100,7 +102,7 @@ async function house() {
       where,
       "delete",
     );
-  return { rina, mira, pins, talked, left, sweep, deleteByHand, pinRows: () => db.prepare<{ n: number }>("SELECT COUNT(*) AS n FROM conversation_pins").get()!.n };
+  return { rina, mira, forgotten, pins, talked, left, sweep, deleteByHand, pinRows: () => db.prepare<{ n: number }>("SELECT COUNT(*) AS n FROM conversation_pins").get()!.n };
 }
 
 const WHOLE = { said: 1, turns: 2, steps: 2, notices: 1, listed: 1, file: 1, copy: 1 };
@@ -125,6 +127,18 @@ describe("the daily sweep and a pinned conversation", () => {
     expect([plain, withNero, thread].map(h.left)).toEqual([GONE, GONE, GONE]);
     expect([pinned, recent].map(h.left)).toEqual([WHOLE, WHOLE]);
     expect(h.pins.of(h.rina, "nouva")).toEqual([pinned.id]);
+  });
+
+  test("a removed conversation's coding-CLI session is let go with it, and a kept one's is not", async () => {
+    const h = await house();
+    const pinned = await h.talked({ ...NOUVA, chatId: "814" }, 40);
+    await h.talked({ ...NOUVA, chatId: "233" }, 40);
+    await h.talked({ ...NOUVA, chatId: "300" }, 10);
+    h.pins.add(h.rina, "nouva", pinned.id);
+    h.sweep();
+    expect(h.forgotten).toEqual(["nouva telegram:nouva 233"]);
+    // Boot hands the sweep the CLIs' own `forgetSession`, the one `/new` goes to.
+    expect(readFileSync(join(import.meta.dir, "../../src/boot/timers.ts"), "utf8")).toContain("input.externalAgents?.forgetSession(agentId, gatewayId, chatId)");
   });
 
   test("one another account alone pinned is kept too; unpinned by the last of them, it goes by its own age", async () => {

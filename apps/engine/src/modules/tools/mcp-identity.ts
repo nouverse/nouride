@@ -8,7 +8,7 @@
  * no header (`omit`) or is refused the call (`fail`): never an empty header, and never the agent's own id in its place.
  */
 
-import type { McpIdentityHeader, Person, ToolContext } from "@nouride/shared";
+import { type McpIdentityHeader, type Person, platformIdentity, type ToolContext } from "@nouride/shared";
 import { canonicalPersonId, idsOf } from "@/modules/people/match.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 
@@ -35,9 +35,8 @@ export function identityHeaders(
 function filled(format: string, ctx: Pick<ToolContext, "gatewayId" | "senderId" | "senderAlso">, people: readonly Person[]): string | null {
   const sender = ctx.senderId.trim();
   if (!sender || sender === SYSTEM_SENDER) return null;
-  const platform = ctx.gatewayId.split(":")[0] ?? ctx.gatewayId;
   // The one it arrived under first, then the others the platform named, each once.
-  const accounts = [...new Set([sender, ...(ctx.senderAlso ?? []).map((id) => id.trim())].filter(Boolean))].map((id) => `${platform}:${id}`);
+  const accounts = [...new Set([sender, ...(ctx.senderAlso ?? []).map((id) => id.trim())].filter(Boolean))].map((id) => platformIdentity(ctx.gatewayId, id) ?? id);
   let unknown = false;
   const value = format.replace(/\{(account|accounts|person_key)\}/g, (_match, field: string) => {
     if (field === "account") return accounts[0]!;

@@ -10,11 +10,14 @@
  * Reading the text and parsing it explicitly has no cache to defeat, and is simpler.
  */
 
-import { readTextFile, statFile } from "./fs.ts";
+import { readTextFileIfExists, statFile } from "./fs.ts";
+
+/** Longer than any settings anybody writes. */
+const LONGEST = 16 * 1024 * 1024;
 
 export async function loadToml<T>(path: string): Promise<T> {
-  if (!statFile(path)) throw new Error(`toml file not found: ${path}`);
-  const source = await readTextFile(path);
+  const source = await readTextFileIfExists(path, LONGEST);
+  if (source === null) throw new Error(`toml file not found: ${path}`);
   return Bun.TOML.parse(source) as T;
 }
 

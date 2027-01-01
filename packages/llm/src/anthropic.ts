@@ -23,9 +23,12 @@ import {
   type ToolCall,
   type ToolDefinition,
   eventJson,
+  LONGEST_MESSAGE,
+  wholeText,
 } from "@nouride/shared";
 import { collectStream, isEventStream } from "./collect.ts";
 import { EffortGuard } from "./effort.ts";
+import { cutShort, mapStopReason, noAnswerIn, reportedStop } from "./anthropic-stop.ts";
 import { cutOff, parsedBody, postJson, profileHeaders, reportedFailure, requireBody, sentWith, streamEvents, streamIdleTimeoutMs, unreadable, withCallStats, type HttpDeps } from "./http.ts";
 import { toolArguments } from "./tool-arguments.ts";
 import { systemBlocks } from "./system.ts";
@@ -194,7 +197,7 @@ export class AnthropicProvider implements LLMProvider {
   async chat(params: ChatParams): Promise<ChatResponse> {
     const startedAt = Date.now();
     const res = await this.post(params, false);
-    const raw = await res.text();
+    const raw = await wholeText(res, LONGEST_MESSAGE);
     // Streamed although `stream: false` was sent — a proxy that always streams — read as the stream it is, as the
     // OpenAI client does (`collect.ts`).
     if (isEventStream(res, raw)) return await collectStream(this.read(new Response(raw), params, { from: res, startedAt }), params.model);
@@ -213,17 +216,21 @@ export class AnthropicProvider implements LLMProvider {
       )
       .map((block) => ({ id: block.id, name: block.name, arguments: block.input ?? {} }));
 
+    const usage = withCallStats(
+      fillMissingUsage(toUsage(body.usage), params, text, toolCalls.map((call) => ({ name: call.name, arguments: JSON.stringify(call.arguments) }))),
+      res,
+      startedAt,
+      reportedStop(body.stop_reason),
+    );
+    const unanswered = noAnswerIn(body.stop_reason, usage, text !== "" || toolCalls.length > 0);
+    if (unanswered) throw unanswered;
+
     return {
       text,
       toolCalls,
       stopReason: mapStopReason(body.stop_reason, toolCalls.length > 0),
-      ...(body.stop_reason === "max_tokens" ? { cutAtLimit: true as const } : {}),
-      usage: withCallStats(
-        fillMissingUsage(toUsage(body.usage), params, text, toolCalls.map((call) => ({ name: call.name, arguments: JSON.stringify(call.arguments) }))),
-        res,
-        startedAt,
-        reportedStop(body.stop_reason),
-      ),
+      ...(cutShort(body.stop_reason) ? { cutAtLimit: true as const } : {}),
+      usage,
       model: body.model ?? params.model,
     };
   }
@@ -243,7 +250,8 @@ export class AnthropicProvider implements LLMProvider {
     let stopReason: StopReason = "stop";
     /** The stop reason as the record keeps it — absent until one arrives (`TokenUsage.stopReason`). */
     let reported: StopReason | undefined;
-    let cutAtLimit = false;
+    /** The stop reason in the API's own word. */
+    let said: string | undefined;
     let input: InputCounts | undefined;
     let output: number | undefined;
     let accumulatedText = "";
@@ -287,10 +295,9 @@ export class AnthropicProvider implements LLMProvider {
         case "message_delta":
           if (payload.delta?.stop_reason) {
             finished = true;
-            stopReason = mapStopReason(payload.delta.stop_reason, partial.size > 0);
-            reported = reportedStop(payload.delta.stop_reason);
-            // See `ChatResponse.cutAtLimit`: the stop reason says `tool_calls` when a call was being written.
-            cutAtLimit = payload.delta.stop_reason === "max_tokens";
+            said = payload.delta.stop_reason;
+            stopReason = mapStopReason(said, partial.size > 0);
+            reported = reportedStop(said);
           }
           input = laterCounts(input, inputSide(payload.usage));
           if (typeof payload.usage?.output_tokens === "number") output = Math.max(output ?? 0, payload.usage.output_tokens);
@@ -308,6 +315,14 @@ export class AnthropicProvider implements LLMProvider {
     // A body that just stops is an answer cut off, not a finished one — see the OpenAI client.
     if (!finished) throw cutOff();
 
+    const produced = [...partial.values()].map((call) => ({ name: call.name, arguments: call.json }));
+    const usage = withCallStats(fillMissingUsage(toUsage({ ...input, ...(output === undefined ? {} : { output_tokens: output }) }), params, accumulatedText, produced), call.from, call.startedAt, reported);
+    const unanswered = noAnswerIn(said, usage, accumulatedText !== "" || partial.size > 0);
+    if (unanswered) {
+      yield { type: "usage", usage };
+      throw unanswered;
+    }
+
     for (const [, call] of [...partial.entries()].sort((a, b) => a[0] - b[0])) {
       yield {
         type: "tool_call",
@@ -319,9 +334,9 @@ export class AnthropicProvider implements LLMProvider {
       };
     }
 
-    const produced = [...partial.values()].map((call) => ({ name: call.name, arguments: call.json }));
-    yield { type: "usage", usage: withCallStats(fillMissingUsage(toUsage({ ...input, ...(output === undefined ? {} : { output_tokens: output }) }), params, accumulatedText, produced), call.from, call.startedAt, reported) };
-    yield { type: "done", stopReason, ...(cutAtLimit ? { cutAtLimit: true as const } : {}) };
+    yield { type: "usage", usage };
+    // See `ChatResponse.cutAtLimit`: the stop reason says `tool_calls` when a call was being written.
+    yield { type: "done", stopReason, ...(cutShort(said) ? { cutAtLimit: true as const } : {}) };
   }
 
   /** Through the two guards: a model that refuses `temperature` or `effort` is asked again without it (`temperature.ts`, `effort.ts`). */
@@ -368,6 +383,7 @@ export class AnthropicProvider implements LLMProvider {
       },
       params.signal,
       params.onRetry ? { ...this.options.http, onRetry: params.onRetry } : this.options.http,
+      { whole: !stream },
     );
     return sentWith(res, params.effort);
   }
@@ -547,6 +563,13 @@ function withSystemMessages(system: string | SystemBlock[] | undefined, messages
 }
 
 /**
+ * A call's id in the letters this API takes, on the call and on its result alike. A conversation begun on another
+ * provider keeps that one's ids (`functions.read:0`), and one of them has every request with it in refused. What stands
+ * for a letter names it, so two ids that differ still do.
+ */
+const wireId = (id: string): string => id.replace(/[^a-zA-Z0-9_-]/gu, (letter) => `_${letter.codePointAt(0)!.toString(16)}_`);
+
+/**
  * Convert our flat message list into Anthropic's block form.
  *
  * The subtle part: a tool result is a block in a **user** message, and several results
@@ -563,7 +586,7 @@ export function toWireMessages(messages: ChatMessage[]): WireMessage[] {
     if (message.role === "tool") {
       const block: ContentBlock = {
         type: "tool_result",
-        tool_use_id: message.toolCallId ?? "",
+        tool_use_id: wireId(message.toolCallId ?? ""),
         // Tool results are text by construction; a tool has no way to return a picture.
         content: messageText(message.content),
       };
@@ -579,7 +602,7 @@ export function toWireMessages(messages: ChatMessage[]): WireMessage[] {
     const content: ContentBlock[] = [];
     content.push(...toContentBlocks(message.content));
     for (const call of message.toolCalls ?? []) {
-      content.push({ type: "tool_use", id: call.id, name: call.name, input: call.arguments });
+      content.push({ type: "tool_use", id: wireId(call.id), name: call.name, input: call.arguments });
     }
     // A message with no content at all is rejected; drop it rather than send a stub.
     if (content.length === 0) continue;
@@ -626,28 +649,4 @@ function toWireTool(tool: ToolDefinition) {
     description: tool.description,
     input_schema: tool.parameters,
   };
-}
-
-function mapStopReason(reason: string | undefined, hasToolCalls: boolean): StopReason {
-  if (hasToolCalls || reason === "tool_use") return "tool_calls";
-  if (reason === "max_tokens") return "max_tokens";
-  return "stop";
-}
-
-/**
- * The stop reason as the record keeps it (`TokenUsage.stopReason`): the API's own word, normalised — `max_tokens`
- * whatever the reply carried. `refusal`, `pause_turn`, or nothing at all, is no reason rather than a guessed one.
- */
-function reportedStop(reason: string | undefined): StopReason | undefined {
-  switch (reason) {
-    case "end_turn":
-    case "stop_sequence":
-      return "stop";
-    case "max_tokens":
-      return "max_tokens";
-    case "tool_use":
-      return "tool_calls";
-    default:
-      return undefined;
-  }
 }

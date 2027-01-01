@@ -5,6 +5,7 @@
  */
 
 import { shownNote } from "./active-artifact.ts";
+import { statFile } from "@nouride/runtime";
 import { isOpenAgent, newId, turnTierModel, type ChatMessage, type LLMProvider } from "@nouride/shared";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { TurnRequest, Unattended } from "@/modules/llm/executor/types.ts";
@@ -16,7 +17,7 @@ import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { isSystemEvent, peerSender } from "./deps.ts";
 import { editedQuestionNote, isEdit } from "./edit-rules.ts";
-import { arrivingQuestion, composeContent, composeQuestion, handleTools, outsideOf, pageNotes, secretsNote, threadOpenerNote, turnReminders } from "./messages.ts";
+import { arrivingQuestion, composeContent, composeQuestion, folderNote, handleTools, outsideOf, pageNotes, secretsNote, threadOpenerNote, turnReminders } from "./messages.ts";
 import { missionQuestions } from "./mission-questions.ts";
 import { openMission } from "./open-mission.ts";
 import { OWN_WORDS } from "./own-words-wake.ts";
@@ -114,8 +115,10 @@ export async function compose(
     ...(await attachments.quotedFiles(envelope)),
     ...rooms.filesBefore(envelope, history, session.startedAt),
   ]);
-  const attachmentNotice = carried.length > 0
-    ? `${intake.notice}\n[${carried.length} image(s) from earlier in this conversation are in` +
+  // Said of those a request takes: one heavier is a line in its place, which says how to look at it (`llm/images.ts`).
+  const seen = carried.filter((part) => (statFile(part.localPath)?.size ?? 0) <= ctx.deps.config.media.maxImageBytes).length;
+  const attachmentNotice = seen > 0
+    ? `${intake.notice}\n[${seen} image(s) from earlier in this conversation are in` +
       ` your context as pictures: the message you are replying to, or what was posted here` +
       ` while nobody was talking to you. Read what you need from them.]`.trim()
     : intake.notice;
@@ -228,6 +231,9 @@ export function turnRequest(
   const chosen = chatEffort(modelOverrides, session.id);
   // The mission whose page they write from: what "it" is then, in the place of what else is open or pointed at.
   const mission = isOpenAgent(agent) ? null : openMission(ctx.deps, { agentId: agent.config.id, tools: toolset.definitions, history: turn.history }, envelope.open);
+  // A forwarded message, a webhook's payload, an app's words, or what a mission read in an earlier turn: read as outside
+  // content from the first step. What is sent while the turn works adds its own (`takeSteers`).
+  const outside = [...(outsideOf({ ...envelope, outsideContent: [...(envelope.outsideContent ?? []), ...(mission?.outside ?? []), ...(shape?.outsideContent ?? [])] }).outsideContent ?? [])];
   return {
     signal: turn.controller.signal,
     agent,
@@ -257,6 +263,8 @@ export function turnRequest(
       // The dashboard page the person had open as they wrote, where the message says one, and the dashboard's pages
       // where this conversation does not hold them yet (`pageNotes`).
       ...pageNotes(envelope.page, turn.history),
+      // Or the folder their editor has open, where they wrote in one.
+      ...[folderNote(envelope.openFolder)].filter((note): note is string => note !== null),
       // What "this one" is: that mission (`open-mission.ts`), else what the panel beside the chat has open, else the
       // artifact this conversation points at, where it points at one still there (`active-artifact.ts`).
       ...(mission?.said ?? [shownNote(ctx.deps, { agentId: agent.config.id, sessionId: session.id }, envelope)].filter((note): note is string => note !== null)),
@@ -344,13 +352,11 @@ export function turnRequest(
     ...(recall ? { recall } : {}),
     ...(override ? { model: override } : {}),
     ...(journal ? { journal } : {}),
-    // A forwarded message, a webhook's payload — or what a mission read in an earlier turn: read as outside content
-    // from the first step.
-    ...outsideOf({ ...envelope, outsideContent: [...(envelope.outsideContent ?? []), ...(mission?.outside ?? []), ...(shape?.outsideContent ?? [])] }),
+    outsideContent: outside,
     // A shutdown ends a turn between steps rather than in the middle of one; a person's new message is read there.
     // A shutdown, or the agent put to sleep (0.8.0): either stops the turn at its next step, never mid-call. Its own
     // clock did stop it mid-call, and the turn ends there too, closed from what it had done (`turn-endings.ts`).
-    pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id) || turn.controller.signal.reason === SILENT, restarting: () => ctx.paused, steer: () => ctx.takeSteers(turnKey),
+    pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id) || turn.controller.signal.reason === SILENT, restarting: () => ctx.paused, steer: () => ctx.takeSteers(turnKey, outside), unsteer: (messages) => ctx.unsteer(turnKey, messages),
     steerListen: (poke) => {
       const active = ctx.activeTurns.get(turnKey);
       if (!active) return () => {};

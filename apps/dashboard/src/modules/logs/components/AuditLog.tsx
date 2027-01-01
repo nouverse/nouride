@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
-import { EmptyState } from "@/commons/components/ui/ui";
+import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { Panel } from "./Panel";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { FOLD } from "@/commons/components/ui/fold-table";
@@ -25,6 +25,8 @@ export function AuditLog() {
     >
       {audit.isPending ? (
         <ListLoading count={5} />
+      ) : !audit.data ? (
+        <ErrorNote error={audit.error} />
       ) : entries.length === 0 ? (
         <EmptyState pose="inspecting" title="Nothing recorded yet" />
       ) : (

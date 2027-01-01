@@ -38,7 +38,7 @@ import {
   type SqliteDb,
 } from "@nouride/runtime";
 import { createLogger, formatBytes } from "@nouride/shared";
-import { backupBeforeMigration } from "@/db/backup.ts";
+import { backupBeforeMigration, upgradeFinished } from "@/db/backup.ts";
 import { FLOOR_SCHEMA, MIGRATIONS, type Migration } from "@/db/migrations.ts";
 import { crossTheFloor, UPGRADE_FLOOR } from "@/commons/upgrade-floor.ts";
 
@@ -119,6 +119,7 @@ export async function openAndMigrate(dbPath: string, manifest: readonly Migratio
       if (snapshot.error) log.warn("no snapshot before migrating (`nouride db list` has the daily ones)", { error: snapshot.error });
     },
   }, manifest);
+  upgradeFinished(dataDir);
   if (applied > 0) compactIfMostlyFree(db);
   // Re-applied: the first write after migration is what creates `-wal` and `-shm` in some cases,
   // and they would otherwise keep the umask's mode.
@@ -157,11 +158,13 @@ export async function migrate(db: SqliteDb, hooks: MigrateHooks = {}, manifest: 
     db.transaction(() => {
       db.exec(migration.sql);
       db.setUserVersion(migration.version);
+      // With the version, not after the loop: stopped between two migrations, the next start found the old
+      // fingerprint on a newer schema and refused it as edited.
+      db.setApplicationId(schemaFingerprint(manifest, migration.version));
     });
   }
 
   log.info("schema migrated", { version: db.userVersion(), applied: pending.length });
-  recordFingerprint(db, manifest);
   return pending.length;
 }
 
@@ -360,13 +363,4 @@ function newerThanThisBuild(applied: number, manifest: readonly Migration[]): st
     `  → start the newer build again: where an update's guard put it aside, nouride update --retry puts it back whole; else install that version again, or\n` +
     `  → restore the snapshot taken before the upgrade: nouride db list, then nouride db restore <file>`
   );
-}
-
-/** Stamp the fingerprint for what is now applied. Best-effort: a read-only file must still boot. */
-function recordFingerprint(db: SqliteDb, manifest: readonly Migration[]): void {
-  try {
-    db.setApplicationId(schemaFingerprint(manifest, db.userVersion()));
-  } catch (err) {
-    log.warn("could not record the schema fingerprint", { error: String(err) });
-  }
 }

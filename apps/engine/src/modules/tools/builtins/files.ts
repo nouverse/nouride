@@ -12,12 +12,13 @@ import { binaryReadMessage, documentKindFor, documentReadMessage, looksBinary } 
 import { lookAt, viewableImage, type ReadImages } from "./read-image.ts";
 import { BEFORE_WINDOW_BYTES, CREDENTIAL_FILE_BYTES, readWindow, windowOfText } from "./read-window.ts";
 import { ToolError, toUserMessage, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
+import { exactText, notUtf8 } from "@/commons/exact-text.ts";
 import { withFileLock } from "@/commons/file-lock.ts";
 import { writeAgentFile } from "@/modules/tools/agent-files.ts";
 import { notByHand } from "@/modules/tools/not-by-hand.ts";
-import { diagnoseEditMiss } from "@/modules/tools/builtins/edit-diagnostics.ts";
-import { editsAsked, type ParsedEdit } from "@/modules/tools/builtins/edit-list.ts";
+import { applyEdits, editsAsked } from "@/modules/tools/builtins/edit-list.ts";
 import { credentialKind, maskCredentials, ownSecretRefusal } from "@/modules/tools/credential-files.ts";
+import { hiddenWordsWritten } from "@/modules/tools/hidden-words.ts";
 
 // The write lock lives in its own module so `memory.ts` and the dashboard's file editor hold the same
 // instance. See `file-lock.ts` for what went wrong while each caller made its own.
@@ -163,12 +164,12 @@ export function expandAgentHome(ctx: Pick<ToolContext, "privateDir">, path: stri
  * A file of the agent's read whole through what was opened (`openBeneath`), for an edit or an append: what it was
  * before is what the edit is made against, so it is never read through a link swapped in after the check.
  */
-function readWithin(ctx: ToolContext, path: string, shown: string): { text: string } | { error: string } {
+function readWithin(ctx: ToolContext, path: string, shown: string): { bytes: Uint8Array } | { error: string } {
   const opened = openBeneath(rootsFor(ctx, "write"), path);
   if (opened === "missing") return { error: `No such file: ${shown}` };
   if (opened === "moved") return { error: movedWhileRead(shown) };
   try {
-    return { text: new TextDecoder().decode(readBeneath(opened)) };
+    return { bytes: readBeneath(opened) };
   } finally {
     closeBeneath(opened);
   }
@@ -276,7 +277,9 @@ async function readOpened(opened: Beneath, path: string, rawPath: string, args: 
     if (images && picture) return await lookAt(images, ctx, { path, shown: rawPath, size: stat.size, mimeType: picture, bytes: () => readBeneath(opened) });
 
     const offset = typeof args.offset === "number" ? Math.max(1, Math.trunc(args.offset)) : 1;
-    const limit = typeof args.limit === "number" ? Math.max(1, Math.trunc(args.limit)) : undefined;
+    // A model that fills in every field sends 0 for one it does not mean, and 0 lines is no read anybody asks for: taken
+    // as one line, the file's first came back as the whole of it, and `write` then replaced a file seen in full.
+    const limit = typeof args.limit === "number" && args.limit > 0 ? Math.max(1, Math.trunc(args.limit)) : undefined;
     const windowed = offset > 1 || limit !== undefined;
 
     /**
@@ -341,8 +344,12 @@ async function readOpened(opened: Beneath, path: string, rawPath: string, args: 
     const total = window.total === null ? {} : { totalLines: window.total };
     if (window.unreached) return fail(`\`${rawPath}\` has fewer than ${offset} lines in its first ${BEFORE_WINDOW_BYTES / 1024 / 1024}MB, and nothing past them is read to look for line ${offset}. Search it with \`grep\` instead.`);
     if (window.cut) {
-      const cut = `[cut at the ${MAX_READ_BYTES / 1024}KB read limit after ${window.lines} lines; continue with offset ${offset + window.lines - 1}]`;
-      return ok(`${window.text}\n${cut}`, { lines: window.lines, ...total, truncated: true });
+      // The line it is cut in is read again from its start. One that is longer than a read by itself would be cut at the
+      // same place each time, so the reader is sent past it.
+      const onward = window.lines > 1
+        ? `after ${window.lines} lines; continue with offset ${offset + window.lines - 1}`
+        : `inside line ${offset}, which alone is longer than that; \`grep\` shows the part of it around a match, and the lines after it start at offset ${offset + 1}`;
+      return ok(`${window.text}\n[cut at the ${MAX_READ_BYTES / 1024}KB read limit ${onward}]`, { lines: window.lines, ...total, truncated: true });
     }
     return ok(`${window.text}${masked?.note ?? ""}`, { lines: window.lines, ...total });
 }
@@ -519,12 +526,16 @@ export const writeTool: Tool = {
        * Appending replaces nothing, so it needs no read first — and marks nothing read: the agent has not seen the rest.
        */
       if (args.append === true) {
-        const read = existed ? readWithin(ctx, path, String(args.path)) : { text: "" };
+        const read = existed ? readWithin(ctx, path, String(args.path)) : { bytes: new Uint8Array() };
         if ("error" in read) return fail(read.error);
-        const before = read.text;
-        await writeAgentFile(ctx, path, before + content);
+        // Added behind the old bytes as they are: decoded and written back, a file that is not UTF-8 was destroyed.
+        const added = new TextEncoder().encode(content);
+        const whole = new Uint8Array(read.bytes.length + added.length);
+        whole.set(read.bytes);
+        whole.set(added, read.bytes.length);
+        await writeAgentFile(ctx, path, whole);
         return ok(
-          `${existed ? "Appended to" : "Created"} ${basename(path)} (+${content.length} chars, ${before.length + content.length} in all).`,
+          `${existed ? "Appended to" : "Created"} ${basename(path)} (+${content.length} chars, ${new TextDecoder().decode(whole).length} in all).`,
           { path, existed, appended: true },
         );
       }
@@ -538,6 +549,11 @@ export const writeTool: Tool = {
             `Otherwise you would replace contents you have not seen. Use edit for a targeted change.`,
         );
       }
+      const hidden = hiddenWordsWritten(path, content, () => {
+        const read = existed ? readWithin(ctx, path, String(args.path)) : null;
+        return read && "bytes" in read ? new TextDecoder().decode(read.bytes) : null;
+      });
+      if (hidden) return fail(hidden);
 
       await writeAgentFile(ctx, path, content);
       // A file this agent just wrote is one it has seen the contents of, so a follow-up write in the
@@ -613,7 +629,8 @@ export const editTool: Tool = {
     return await withFileLock(path, async () => {
       const read = readWithin(ctx, path, String(args.path));
       if ("error" in read) return fail(read.error);
-      const original = read.text;
+      const original = exactText(read.bytes);
+      if (original === null) return fail(notUtf8(String(args.path)));
       const applied = applyEdits(original, asked.list, asked.several);
       if ("error" in applied) return fail(applied.error);
       if (applied.text === original) return fail("Those edits leave the file unchanged.");
@@ -625,51 +642,3 @@ export const editTool: Tool = {
     });
   },
 };
-
-/**
- * Every change applied to a copy of the text, in order, or the refusal of the first that cannot be.
- *
- * The refusal says *why*, because the bare sentence sent the model back to guess. The matcher is exact and
- * deliberately so: an exact match that refuses is the property that makes a failed edit harmless, and it is the
- * reason this repo has never corrupted a file the way a fuzzy apply does. `diagnoseEditMiss` finds where the text
- * nearly matched and names the difference, which turns a dead end into one retry.
- *
- * Of several, a refusal is numbered ("old_string was not found" is unhelpful when six were sent) and counted
- * against the text *as edited so far*: the state a later change has to match when an earlier one consumed the text
- * it was looking for.
- */
-function applyEdits(original: string, list: readonly ParsedEdit[], several: boolean): { text: string; replaced: number } | { error: string } {
-  let text = original;
-  let replaced = 0;
-  for (const [index, edit] of list.entries()) {
-    const which = several ? `Edit ${index + 1} of ${list.length}: ` : "";
-    const occurrences = countOccurrences(text, edit.oldString);
-    if (occurrences === 0) {
-      const found = several ? "was not found. Nothing was written." : "was not found in the file.";
-      return { error: `${which}\`old_string\` ${found}${diagnoseEditMiss(text, edit.oldString)}` };
-    }
-    // Refusing an ambiguous edit rather than picking the first match: a silent wrong replacement in the
-    // wrong place is far harder to notice than an error here.
-    if (occurrences > 1 && !edit.replaceAll) {
-      return {
-        error: several
-          ? `${which}\`old_string\` appears ${occurrences} times. Add surrounding context or set replace_all. Nothing was written.`
-          : `\`old_string\` appears ${occurrences} times. Include more surrounding context to make it unique, or set replace_all.`,
-      };
-    }
-    text = edit.replaceAll ? text.replaceAll(edit.oldString, edit.newString) : text.replace(edit.oldString, edit.newString);
-    replaced += edit.replaceAll ? occurrences : 1;
-  }
-  return { text, replaced };
-}
-
-function countOccurrences(haystack: string, needle: string): number {
-  if (!needle) return 0;
-  let count = 0;
-  let index = haystack.indexOf(needle);
-  while (index !== -1) {
-    count += 1;
-    index = haystack.indexOf(needle, index + needle.length);
-  }
-  return count;
-}

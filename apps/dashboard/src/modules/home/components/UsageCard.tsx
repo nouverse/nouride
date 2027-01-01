@@ -1,5 +1,5 @@
 /**
- * Today's AI use and what it cost, folded to one line at the foot of Home (it was Overview's first card).
+ * The last 24 hours of AI use and what it cost, folded to one line at the foot of Home (it was Overview's first card).
  */
 
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +13,7 @@ import { UsageRoutes } from "./UsageRoutes";
 /** 1,234,567 → "1.2M", 45,210 → "45.2K". */
 const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
-/** Today's spend and token telemetry. */
+/** Spend and token telemetry, counted back 24 hours from now: not "today", which a spend cap counts from midnight. */
 export function UsageCard() {
   const usage = useQuery({ queryKey: ["usage"], queryFn: () => api.usage(1), retry: false });
   const total = usage.data?.total;
@@ -25,11 +25,11 @@ export function UsageCard() {
       ? Math.round((total.cachedInputTokens / total.inputTokens) * 100)
       : 0;
 
-  // Collapsed by default, at the top: today's token volume is the line worth a glance; the breakdown is not.
+  // Collapsed by default, at the top: the last day's token volume is the line worth a glance; the breakdown is not.
   return (
     <CollapsibleCard
       title="AI usage and spend"
-      description="What your agents' AI use cost today, counted in tokens: the pieces of text a model reads and writes." // plain-words-ok: tokens, the unit a model's use is counted and billed in
+      description="What your agents' AI use cost in the last 24 hours, counted in tokens: the pieces of text a model reads and writes." // plain-words-ok: tokens, the unit a model's use is counted and billed in
       {...(total && total.requests > 0
         ? {
             // Tokens rather than dollars at a glance: the price depends on the model, the volume does not.
@@ -44,7 +44,7 @@ export function UsageCard() {
         : {})}
     >
       {!total || total.requests === 0 ? (
-        <EmptyState icon={Coins} title="No model calls today" description="It shows here as soon as an agent answers." />
+        <EmptyState icon={Coins} title="No model calls in the last 24 hours" description="It shows here as soon as an agent answers." />
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-baseline gap-3">

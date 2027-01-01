@@ -22,6 +22,7 @@ import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import { statFile } from "@nouride/runtime";
 import {
   historyOf,
+  roomHistory,
   messagesToTranscript,
   resolveCursor,
   toTurnPayload,
@@ -38,7 +39,7 @@ import { MAX_FILES_PER_REQUEST, refuseUpload } from "../uploads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { CHAT_OFF, NOT_RUNNING } from "../plain.ts";
 import { withFiles } from "../said-files.ts";
-import { askedBy, groupLog } from "../senders.ts";
+import { appIn, askedBy, groupLog } from "../senders.ts";
 import { withGonePages } from "../gone-pages.ts";
 
 /**
@@ -50,7 +51,7 @@ const NOTHING: Transcript = { events: [], room: null, session: null, earlier: []
 export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void {
   const readerIn = (c: { get(key: "principal"): Principal }): Reader => readerOf(c.get("principal"), deps.ctx.config.people);
   /** A room of the dashboard's this reader may open: one they made or spoke in, or any for an admin. */
-  const roomFor = (reader: Reader, chatId: string) => Boolean(deps.local && deps.rooms?.hasMembers(deps.local.id, chatId) && mayOpen(deps, reader, { gatewayId: deps.local.id, chatId }));
+  const roomFor = (reader: Reader, chatId: string) => Boolean(deps.local && deps.rooms?.has(deps.local.id, chatId) && mayOpen(deps, reader, { gatewayId: deps.local.id, chatId }));
   /**
    * Take files from a browser and put them somewhere a turn can reach.
    *
@@ -392,7 +393,7 @@ function transcript(
   const opening = input.session || input.room ? null : stores.turns.latestForSession(sessionId);
   const session: Session | null =
     input.session ??
-    (opening?.status === "running" && !deps.rooms?.hasMembers(opening.gatewayId, opening.chatId)
+    (opening?.status === "running" && !deps.rooms?.has(opening.gatewayId, opening.chatId)
       ? { id: sessionId, agentId: opening.agentId, chatId: opening.chatId, gatewayId: opening.gatewayId, sessionType: "main", status: "active", contextTokenCount: 0, createdAt: opening.startedAt, startedAt: opening.startedAt, updatedAt: opening.startedAt }
       : null);
     /**
@@ -403,12 +404,12 @@ function transcript(
      * with the other half of the exchange missing. `forChat` is the same rows keyed on the room, which
      * is what the `idx_turn_records_chat` index is for.
      *
-     * Decided by whether the chat has a membership list rather than by a parameter, for the same
+     * Decided by whether the chat is a room made here rather than by a parameter, for the same
      * reason the send route decides it that way: the two must not be able to disagree about what kind
      * of conversation this is.
      */
     const isRoom = Boolean(
-      input.room ?? (session && deps.rooms?.hasMembers(session.gatewayId, session.chatId)),
+      input.room ?? (session && deps.rooms?.has(session.gatewayId, session.chatId)),
     );
     const roomChat = input.room?.chatId ?? (isRoom ? session?.chatId : undefined);
     /**
@@ -418,13 +419,7 @@ function transcript(
      * here too, got drawn as a *finished* exchange — `… 0 steps` and an empty answer — and the live
      * feed was suppressed because the turn was "already in the transcript". The page then sat there
      * forever while the daemon happily finished the work. One turn has one owner: history, or now.
-     */
-    const turns = historyOf(
-      isRoom && roomChat && deps.local
-        ? stores.turns.forChat(deps.local.id, roomChat)
-        : stores.turns.forSession(sessionId),
-    );
-    /**
+     *
      * The room's own messages: what people said, whether or not anybody answered.
      *
      * This is what makes a room a conversation rather than a list of answered questions. An untagged
@@ -437,10 +432,11 @@ function transcript(
      * from here now and a turn carries only the reply, joined back by `messageId`. A group on a chat app reads its own
      * log the same way, with each person under the name the dashboard knows them by (`senders.ts`).
      */
-    const messages =
-      isRoom && roomChat && deps.local && deps.roomMessages
-        ? deps.roomMessages.forChat(deps.local.id, roomChat)
-        : groupLog(deps, session);
+    const local = deps.local;
+    const { turns, messages } =
+      isRoom && roomChat && local
+        ? roomHistory((limit) => stores.turns.forChat(local.id, roomChat, limit), deps.roomMessages?.forChat(local.id, roomChat) ?? [])
+        : { turns: historyOf(stores.turns.forSession(sessionId)), messages: groupLog(deps, session) };
 
     /**
      * The earlier part, older than the oldest turn the log keeps — and **never for a room**.
@@ -517,6 +513,7 @@ function transcript(
              */
             writable: !deps.local || session.gatewayId === deps.local.id,
             ...(isNamed(deps, session) ? { title: shownName(stores, session) } : {}),
+            ...appIn(deps, session),
           }
         : null,
       earlier,

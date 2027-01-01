@@ -9,8 +9,8 @@
 import { describe, expect, test } from "bun:test";
 import { AcpClient } from "../src/client.ts";
 import { AcpError, AcpPeer } from "../src/peer.ts";
-import { ACP_PROTOCOL_VERSION, AUTH_REQUIRED, METHOD_NOT_FOUND, parseMessage, type PermissionOutcome, type RequestPermissionParams, type SessionUpdate } from "../src/protocol.ts";
-import { AcpServer, authRequired, type AcpAgentHandlers } from "../src/server.ts";
+import { ACP_PROTOCOL_VERSION, AUTH_REQUIRED, METHOD_NOT_FOUND, notification, parseMessage, refusal, reply, request, type PermissionOutcome, type RequestPermissionParams, type SessionUpdate } from "../src/protocol.ts";
+import { AcpServer, authRequired, type AcpAgentHandlers, type Speaker } from "../src/server.ts";
 import { eventually, sleep } from "./wait.ts";
 
 const later = (fn: () => void) => void setTimeout(fn, 0);
@@ -56,6 +56,24 @@ describe("the handshake", () => {
     expect(await said({ closeSession })).toEqual({ close: {} });
     expect(await said({ forkSession })).toEqual({ fork: {} });
     expect(await said({ closeSession, forkSession })).toEqual({ close: {}, fork: {} });
+  });
+
+  test("the agent is told which program speaks to it, by what that says of itself; of one that says nothing, nothing", async () => {
+    const met: Speaker[] = [];
+    const introduce = async (clientInfo: unknown) => {
+      let editor!: AcpPeer;
+      const server = new AcpServer({
+        transport: { send: (line) => later(() => editor.receive(line)) },
+        agentInfo: { name: "test-agent", version: "1.0.0" },
+        handlers: { introduced: (client) => met.push(client), newSession: async () => ({ sessionId: "s1" }), prompt: async () => "end_turn", cancel: () => {} },
+      });
+      editor = new AcpPeer({ send: (line) => later(() => server.receive(line)) }, { request: async () => ({}) });
+      return await editor.call("initialize", { protocolVersion: ACP_PROTOCOL_VERSION, ...(clientInfo === undefined ? {} : { clientInfo }) });
+    };
+    await introduce({ name: "zed", title: "Zed", version: "0.201.0" });
+    await introduce({ name: "bare", title: 7 });
+    for (const none of [undefined, null, {}, { name: "" }, { name: 4 }, "zed"]) expect(await introduce(none)).toMatchObject({ protocolVersion: ACP_PROTOCOL_VERSION });
+    expect(met).toEqual([{ name: "zed", title: "Zed", version: "0.201.0" }, { name: "bare" }]);
   });
 
   test("an agent that answers another version is refused, naming both", async () => {
@@ -401,5 +419,13 @@ describe("the wire", () => {
     expect(parseMessage('{"jsonrpc":"2.0","method":"session/update","params":{"x":1}}')).toEqual({ kind: "notification", method: "session/update", params: { x: 1 } });
     expect(parseMessage('{"jsonrpc":"2.0","id":4,"error":{"code":-32000,"message":"auth"}}')).toEqual({ kind: "response", id: 4, error: { code: -32000, message: "auth" } });
     for (const line of ["not json", "[1,2]", "null", '{"jsonrpc":"2.0","id":5}', '{"jsonrpc":"2.0","id":{},"method":"x"}']) expect(parseMessage(line)).toBeNull();
+  });
+
+  test("a text cut through an emoji goes out with whole characters alone, whichever way it goes", () => {
+    const text = "cut \ud83e";
+    for (const line of [request(1, "session/prompt", { text }), notification("session/update", { text }), reply(1, { text }), refusal(1, { code: -32000, message: text })]) {
+      expect(line).toContain('"cut \\ufffd"');
+      expect(line).not.toContain("d83e");
+    }
   });
 });

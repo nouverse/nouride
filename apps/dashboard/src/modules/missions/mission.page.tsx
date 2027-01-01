@@ -1,8 +1,8 @@
 /**
- * One mission: whose it is and what can be said to it, then three tabs right under it. Progress is how far it is against
- * its limits, what it does this moment or why it does nothing, what it handed back, its checklist and its turns;
- * Follow-up what its agent asks, what it is told and all that was said; Details what it was set up with. A draft has no
- * tabs (`DraftParts`).
+ * One mission: whose it is and what can be said to it, then three tabs right under it, with the way to its limits at the
+ * end of their row while it is under way. Progress is how far it is against its limits, what it does this moment or why
+ * it does nothing, what it handed back, its checklist and its turns; Follow-up what its agent asks, what it is told and
+ * all that was said; Details what it was set up with. A draft has no tabs (`DraftParts`).
  *
  * Two sources. The record (`useMission`). And its conversation, read exactly as the chat reads one
  * (`useConversation`): the same live loop and event stream, so the "now" line and the turns are what the chat would
@@ -58,6 +58,8 @@ import { haltedAt } from "./lib/stands";
 
 /** The page's own width, in rems, from which its goal and its model stand in its header: `@2xl`, as its classes ask. */
 const ROOMY = 42;
+/** The one under which its tabs, with a count, and the button beside them do not stand in one row as wide as they are. */
+const TIGHT = 22;
 
 const noSession = () => {};
 
@@ -117,8 +119,10 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
   const page = useRef<HTMLDivElement>(null);
   const byWindow = useWide();
   const roomy = useOwnWidth(page, (width, rem) => width >= ROOMY * rem) ?? byWindow;
+  const tight = useOwnWidth(page, (width, rem) => width < TIGHT * rem) ?? false;
 
   const [telling, setTelling] = useState(false);
+  const [limiting, setLimiting] = useState(false);
   /** What a press aims at in Follow-up, given the focus once that tab is on the screen. */
   const [aim, setAim] = useState<"question" | "yes" | "tell" | null>(null);
   useLayoutEffect(() => {
@@ -183,20 +187,22 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
           <MissionTabs
             shown={shown}
             waiting={waits.n}
+            tight={tight}
             onChoose={(next) => {
               tabs.hold();
               choose(next);
             }}
-          />
+          >
+            {writable && !over && <ChangeLimits mission={mission} open={limiting} onOpen={setLimiting} />}
+          </MissionTabs>
           <div className="mt-2">
             <div {...partProps(PARTS, "progress", shown)} className="animate-fade space-y-[18px]">
               {shown === "progress" && (
                 <>
                   <WaitStrip mission={mission} waits={waits} agent={agent} onLook={() => lead(waits.question ? "question" : "yes")} />
                   <Meters meters={meters(mission, plan, detail.steps)} />
-                  {writable && !over && <ChangeLimits mission={mission} />}
                   {mission.seen === "working" && <NowLine mission={mission} live={live?.status === "running" ? live : undefined} jobs={conversation.jobs} {...(detail.reviewing ? { reviewing: detail.reviewing } : {})} />}
-                  {mission.seen === "needs_you" && waits.n === 0 && !readsOnly(mission) && <OtherWait mission={mission} plan={plan} />}
+                  {mission.seen === "needs_you" && waits.n === 0 && !readsOnly(mission) && <OtherWait mission={mission} plan={plan} onLimits={writable ? () => setLimiting(true) : undefined} />}
                   {mission.seen === "ended" && mission.reason && (
                     <StandsBox tone="ended" label="Why it ended">
                       {capitalised(mission.reason)}

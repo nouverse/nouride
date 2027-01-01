@@ -4,11 +4,20 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { plausibleSecret, SECRET_PATTERNS, sample } from "../src/patterns.ts";
+import { SECRET_PATTERNS } from "../src/patterns.ts";
+import { plausibleSecret } from "../src/plausible.ts";
 import { redact } from "../src/redact.ts";
+import { sample } from "../src/rule.ts";
 import { findSecrets } from "../src/scan.ts";
 
 describe("the registry", () => {
+  test("a token that Markdown slants or thickens is one, and the middle of a longer word is none", () => {
+    const token = sample("ghp_", 36);
+    const found = (text: string) => findSecrets(text, "ingress").map(({ value }) => value);
+    for (const form of ["_@_", "__@__", "**_@_**", "Use _@_, then."]) expect([form, found(form.replace("@", token))]).toEqual([form, [token]]);
+    for (const form of ["my_@", "@_old", "x-@"]) expect([form, found(form.replace("@", token))]).toEqual([form, []]);
+  });
+
   test("ids are unique and kebab-case, and every rule is global with an example", () => {
     const ids = SECRET_PATTERNS.map((rule) => rule.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -115,9 +124,96 @@ describe("findSecrets", () => {
     expect(findSecrets(`revert ${sha}`, "eager").map((match) => match.pattern.id)).toEqual(["long-hex"]);
   });
 
+  test("a private key cut inside a line leaves nothing of that line, and a word after a key is no line of it", () => {
+    const lines = `-----BEGIN PRIVATE KEY-----\n${sample("MIIEvQ", 58)}\n${sample("", 64)}`;
+    const cut = sample("Q7", 13);
+    for (let kept = 2; kept <= cut.length; kept += 1) {
+      for (const end of ["", "…", " …", "..."]) expect(redact(`${lines}\n${cut.slice(0, kept)}${end}`).text).toBe(`[redacted:private-key]${end}`);
+      expect(redact(`{"key":"${lines.replaceAll("\n", "\\n")}\\n${cut.slice(0, kept)}…`).text).toBe('{"key":"[redacted:private-key]…');
+    }
+    for (const after of ["\nThanks", "\nthanks", "\nOK", "\nQ7 is the next one", "\n\nQ7"]) expect(redact(`${lines}${after}`).text).toBe(`[redacted:private-key]${after}`);
+  });
+
   test("a private key is one secret, not a key and a run of hex inside it", () => {
     const key = `-----BEGIN OPENSSH PRIVATE KEY-----\n${sample("", 64, "0123456789abcdef")}\n-----END OPENSSH PRIVATE KEY-----`;
     expect(findSecrets(key, "eager").map((match) => match.pattern.id)).toEqual(["private-key"]);
+  });
+});
+
+describe("a text made to be slow to look through", () => {
+  /** The quickest of five goes, for a machine that is busy with something else; what is far too slow is not tried again. */
+  const took = (look: () => unknown): number => {
+    const once = () => {
+      const began = performance.now();
+      look();
+      return performance.now() - began;
+    };
+    let best = once();
+    for (let more = 4; more > 0 && best >= 200 && best <= 2_000; more -= 1) best = Math.min(best, once());
+    return best;
+  };
+
+  /** What a rule looks for, whole, cut short, and up to the credential, in a row or with a long run of something after it. */
+  const madeOf = (rule: (typeof SECRET_PATTERNS)[number], size: number): string[] => {
+    const pieces = rule.examples.flatMap(({ text, value }) => [text, text.slice(0, -1), text.slice(0, text.indexOf(value)), text.slice(0, 24), value.slice(0, 8)]).filter(Boolean);
+    const fill = (unit: string) => unit.repeat(Math.ceil(size / unit.length));
+    return pieces.flatMap((piece) => [fill(piece), fill(`${piece} `), ...["a", "a-", "a.", " ", "\n"].map((run) => piece + fill(run))]);
+  };
+
+  // From short to long, and no further than the first that is slow: what grows with the square or the cube of a text's
+  // length is seen at a length where it still ends.
+  const SIZES = [2_000, 8_000, 32_000, 128_000, 400_000];
+
+  test("is not: no rule goes over what it has read again and again", () => {
+    const slow: string[] = [];
+    for (const rule of SECRET_PATTERNS) {
+      const text = SIZES.flatMap((size) => madeOf(rule, size)).find((made) => took(() => made.match(rule.pattern)) > 200);
+      if (text) slow.push(`${rule.id}: ${text.length} characters of ${JSON.stringify(text.slice(0, 40))}`);
+    }
+    expect(slow).toEqual([]);
+    // Each look has its own limit above; all of them together, on a busy machine, take longer than a test is given.
+  }, 60_000);
+
+  test("is not, whatever it repeats", () => {
+    const units = ["a", "A", "1", "-", " ", "\n", ".", ":", "=", "/", "'", '"', "%", "a.", "a-", "A-", "a ", "a=", "a:", "a1", "%41", "://", "X-Key-", "X-Key: ", "token=", "Bearer ", "http://a:", "eyJ", "|", "| ", "|\n", "--|\n", "| password | x |\n", "|:--|\n| token |\n", "token is ", "token ", "curl ", "mysql ", "docker login ", "name: token\n", "login: a/", "*", "\\"];
+    const slow = SIZES.flatMap((size) => units.map((unit) => unit.repeat(size / unit.length))).find((text) => took(() => findSecrets(text, "eager")) > 1_000);
+    expect(slow?.slice(0, 40)).toBeUndefined();
+  }, 60_000);
+
+  test("is not with a quote opened and never closed, over and over", () => {
+    const units = ['password="', "password='aaaaaaaa", 'PASSWORD="a ', 'PASSWORD="', `TOKEN="${"a ".repeat(200)}`, "A_TOKEN", 'SECRET="aaaaaa,'];
+    for (const unit of units) {
+      const text = unit.repeat(Math.ceil(200_000 / unit.length));
+      expect({ unit: unit.slice(0, 20), slow: took(() => findSecrets(text, "eager")) > 200 }).toEqual({ unit: unit.slice(0, 20), slow: false });
+    }
+  });
+
+  test("is not as a long row of commands: each is looked at up to the next", () => {
+    const rule = SECRET_PATTERNS.find(({ id }) => id === "password-of-a-command")!;
+    for (const program of ["curl ", "mysql ", "redis-cli ", "docker login "]) {
+      const row = program.repeat(Math.ceil(400_000 / program.length));
+      const look = () => took(() => row.match(rule.pattern));
+      expect({ program, slow: Math.min(look(), look()) > 40 }).toEqual({ program, slow: false });
+    }
+  });
+
+  test("is not as a table with a title as long as a page, which is read once and not for every row", () => {
+    const text = `| ${"token.".repeat(10_000)} |\n|--|\n${"|x\n".repeat(20_000)}`;
+    expect(took(() => findSecrets(text, "eager"))).toBeLessThan(500);
+  });
+
+  test("is not as the heads of private keys with nothing in them", () => {
+    const rule = SECRET_PATTERNS.find(({ id }) => id === "private-key")!;
+    const text = "-----BEGIN PRIVATE KEY-----\nVersion: ".repeat(7_000);
+    const look = () => took(() => text.match(rule.pattern));
+    expect(Math.min(look(), look())).toBeLessThan(200);
+  });
+
+  test("is not with a credential in every word", () => {
+    const text = Array.from({ length: 40_000 }, (_, n) => `password=Hunter${n}!x`).join(" ");
+    let found = 0;
+    expect(took(() => (found = findSecrets(text, "ingress").length))).toBeLessThan(1_500);
+    expect(found).toBe(40_000);
   });
 });
 
@@ -142,6 +238,18 @@ describe("redact", () => {
       'DB_PASSWORD="[redacted:assigned-secret]"\ngit clone https://gading:[redacted:url-credentials]@git.example.com/repo.git\nAuthorization: Bearer [redacted:bearer-token]',
     );
     expect(out.hits).toEqual(["assigned-secret", "url-credentials", "bearer-token"]);
+  });
+
+  test("a quoted value goes whole, up to its closing quote", () => {
+    const text = `DB_PASSWORD="Tr0ub4dor,Horse9!"\npassword: 'Kp9;vQ2m#Lx7'\nDB_PASSWORD="my Secret pass 99!"\n{"token":"abc,123;DEF)","user":"budi"}`;
+    const masked = `DB_PASSWORD="[redacted:assigned-secret]"\npassword: '[redacted:assigned-secret]'\nDB_PASSWORD="[redacted:assigned-secret]"\n{"token":"[redacted:assigned-secret]","user":"budi"}`;
+    for (const mode of ["ingress", "eager"] as const) expect(redact(text, mode).text).toBe(masked);
+  });
+
+  test("a value that is not quoted ends where it did, and a quote that is never closed opens nothing", () => {
+    expect(redact("password=Abcd1234,EfGh5678").text).toBe("password=[redacted:assigned-secret],EfGh5678");
+    expect(redact("getToken(token=Zq9xW2vB7nM4)", "ingress").text).toBe("getToken(token=[redacted:assigned-secret])");
+    expect(redact('password="abcDEF123,xyz', "ingress").text).toBe('password="abcDEF123,xyz');
   });
 
   test("takes what a message keeps: a weak password assigned, a loose sk- name, long hex", () => {

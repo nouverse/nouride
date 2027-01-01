@@ -4,7 +4,7 @@
  * narrows it by how a thing starts, the search, its empty and loading states, and the old addresses landing on it.
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AutomationSummary } from "@nouride/wire";
 import { answer, dropdown, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
@@ -235,5 +235,30 @@ describe("with nothing to list, and before it knows", () => {
       await eventually(() => host.textContent?.includes("nouride is starting") === true, 6_000, "the error");
     });
     expect(starting).not.toContain("not turned on");
+  });
+});
+
+describe("when it runs next, on a browser in another zone", () => {
+  let was: string | undefined;
+  beforeAll(() => {
+    was = process.env.TZ;
+    process.env.TZ = "Asia/Jakarta";
+  });
+  afterAll(() => {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  });
+
+  test("a row's next time is on the same clock as its start", async () => {
+    const at = Date.UTC(2031, 0, 10, 9, 0);
+    const one = { ...LIST.automations[0]!, id: "cron_once", start: "scheduled" as const, enabled: true, trigger: { kind: "at" as const, at }, nextRunAt: at };
+    answer({ "/automations": ok({ automations: [one], timezone: "UTC" }) });
+    let said = "";
+    await renderPage("/automations", async (host) => {
+      await listed(host);
+      said = card(host, "cron_once").textContent?.replace(/\s+/g, " ") ?? "";
+    });
+    expect(said).toContain("once, on 2031-01-10 at 09:00");
+    expect(said).toMatch(/Next: (10 Jan|Jan 10),? 2031,? (09[:.]00)/);
   });
 });

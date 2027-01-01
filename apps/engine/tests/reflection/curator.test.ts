@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import type { LLMProvider, SkillLearningSection } from "@nouride/shared";
-import { skillsDirFor, writeNewSkill, type AgentRegistry } from "@nouride/persona";
+import { skillsDirFor, updateExistingSkill, writeNewSkill, type AgentRegistry } from "@nouride/persona";
 import { migrate } from "@/db/index.ts";
 import type { AuditEntry, AuditPort } from "@/commons/audit.store.ts";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
@@ -37,7 +37,7 @@ const procedure = (n: number) => Array.from({ length: n }, (_, i) => `${i + 1}. 
  * `rewritten`, or as a list one rewrite after another, its last from then on. `watchedSince`: when the skills' reads
  * began to be kept — long ago unless a test says otherwise.
  */
-async function library(options: { merge?: unknown; rewritten?: string | string[]; read?: Record<string, number>; watchedSince?: number; agent?: Record<string, unknown>; install?: { provider: string; model: string } } = {}) {
+async function library(options: { merge?: unknown; cutFirst?: true; rewritten?: string | string[]; read?: Record<string, number>; watchedSince?: number; agent?: Record<string, unknown>; install?: { provider: string; model: string } } = {}) {
   const db: SqliteDb = openDatabase(join(tempDir(), "nouride.db"));
   migrate(db);
   const agentsDir = tempDir();
@@ -47,9 +47,11 @@ async function library(options: { merge?: unknown; rewritten?: string | string[]
   const asked = { merge: 0, rewrite: 0, throughCli: 0, instructions: [] as string[] };
   const rewrites = Array.isArray(options.rewritten) ? options.rewritten : [options.rewritten ?? "## Procedure\n1. Check the service.\n2. Restart it when it is stuck."];
   const provider = {
-    async chat(request: { messages: { content: string }[] }) {
+    async chat(request: { messages: { content: string }[]; maxTokens?: number }) {
       const instruction = request.messages[0]?.content ?? "";
       const merge = instruction.includes("You review a library of skills");
+      // `cutFirst`: the merge question's answer is cut at the room it was first given.
+      if (merge && options.cutFirst && (request.maxTokens ?? 0) < 1_000) return { text: '{"merge": [{"into": "deploy', cutAtLimit: true, toolCalls: [], stopReason: "max_tokens" as const, usage: { inputTokens: 1, outputTokens: 1 } };
       asked.instructions.push(instruction);
       if (merge) asked.merge += 1;
       else asked.rewrite += 1;
@@ -142,6 +144,19 @@ describe("what the review proposes", () => {
     expect((await h.engine.library.run() as { tighten: string[] }).tighten).toEqual(["pc-streaming"]);
   });
 
+  test("a tightening keeps the tools the skill needs when the rewrite names none", async () => {
+    const h = await library();
+    await writeNewSkill(h.agentsDir, { name: "home-pc-ops", description: "Use when the PC is stuck.", body: procedure(300), author: "nouva", needsTools: "exec, send", created: "2026-10-20" });
+    await h.engine.library.run();
+    expect(h.drafts.pending()[0]!.needsTools).toBe("exec, send");
+  });
+
+  test("a merge question whose answer was cut at its limit is asked again with more room, not read as nothing to merge", async () => {
+    const h = await library({ cutFirst: true, merge: [{ into: "deployment", skills: ["deployment-docker"], why: "one subject" }] });
+    for (const name of ["deployment", "deployment-docker"]) await h.skill(name, procedure(5));
+    expect(await h.engine.library.run()).toMatchObject({ merge: [{ into: "deployment", retire: ["deployment-docker"] }] });
+  });
+
   test("skills covering one subject are merged into one, the others named to archive on approval", async () => {
     const h = await library({ merge: [{ into: "deployment", skills: ["deployment-docker", "deployment-k8s"], why: "one subject" }] });
     for (const name of ["deployment", "deployment-docker", "deployment-k8s"]) await h.skill(name, procedure(3));
@@ -225,6 +240,15 @@ describe("approving what it proposed", () => {
     expect(existsSync(h.path("deployment-docker"))).toBe(false);
     expect(existsSync(join(skillsDirFor(h.agentsDir), ".archive", "deployment-docker"))).toBe(true);
     expect(h.audited.find((entry) => entry.action === "skill_draft_updated")?.details).toMatchObject({ skill: "deployment", archived: ["deployment-docker"] });
+  });
+
+  test("not once a skill it would archive was written again: its new lines are in no draft", async () => {
+    const h = await library({ merge: [{ into: "deployment", skills: ["deployment-docker"], why: "one subject" }] });
+    for (const name of ["deployment", "deployment-docker"]) await h.skill(name, procedure(3));
+    await h.engine.library.run();
+    await updateExistingSkill(h.agentsDir, { name: "deployment-docker", description: "Use when deploying with Docker.", body: `${procedure(3)}\n4. Never push on Friday.`, author: "nouva", updated: "2026-10-23" });
+    expect(await h.engine.approve(h.drafts.pending()[0]!.id, "gading")).toMatchObject({ ok: false, error: expect.stringContaining('"deployment-docker" was changed') });
+    expect(readFileSync(h.path("deployment-docker"), "utf8")).toContain("Never push on Friday.");
   });
 });
 

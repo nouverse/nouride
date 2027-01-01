@@ -33,13 +33,13 @@ const CHOICES = ["Keep the old router", "Buy the new one", "Ask me again next we
 const ask = (id: string, question = QUESTION, choices = CHOICES) => ({ toolCalls: [{ id, name: "ask_choice", args: { question, choices } }] });
 
 /** A one-to-one chat on a fake Telegram with Nouva, who may ask with choices; the presses routed as the boot routes them. */
-async function chat(turns: Parameters<typeof scriptedOpenAI>[0], buttons = true, progressStyle: "live" | "summary" = "live") {
+async function chat(turns: Parameters<typeof scriptedOpenAI>[0], buttons = true, progressStyle: "live" | "summary" = "live", onlyFor?: string) {
   const gateway = new FakeGateway("telegram:main");
   gateway.buttons = buttons;
   gateway.progressStyle = progressStyle;
   const bench = await pipelineBench({
     turns,
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["ask_choice"]\napproval_required = []\n',
+    agentToml: `[llm]\nprovider = "test"\n\n[tools]\nenabled = ["ask_choice"]\napproval_required = []\n${onlyFor ? `\n[security]\nsender_allowlist = ["${onlyFor}"]\n` : ""}`,
     config: { gateways: { telegram: { main: { enabled: true, token: "telegram-main", agent: "nouva" } } } },
     configure: (config) => void (config.queue.steerReply = false),
     gateway,
@@ -49,9 +49,9 @@ async function chat(turns: Parameters<typeof scriptedOpenAI>[0], buttons = true,
   bench.pipeline.setTools(new Map([["ask_choice", createAskChoiceTool({ ask: (ctx, question, choices) => bench.pipeline.askChoice(ctx, question, choices) })]]));
   bench.pipeline.attach();
   routePresses(bench.gateways.values(), [bench.pipeline.choicePresses()]);
-  const say = (id: string, text: string, from = { senderId: "100", senderName: "Gading" }) =>
+  const say = (id: string, text: string, from: { senderId: string; senderName: string; senderAlso?: string[] } = { senderId: "100", senderName: "Gading" }) =>
     gateway.receive(envelope({ id, gatewayId: "telegram:main", chatId: "100", chatType: "dm", text, timestamp: Date.now(), ...from }));
-  const press = (index: number, data: string, from = { senderId: "100", senderName: "Gading" }) =>
+  const press = (index: number, data: string, from: { senderId: string; senderName: string; senderAlso?: string[] } = { senderId: "100", senderName: "Gading" }) =>
     gateway.press({ chatId: "100", chatType: "dm", messageId: `telegram:main#${index + 1}`, data, ...from });
   const lastAsked = () => messageText((conversationOf(bench.requests.at(-1)!.messages).filter((message) => message.role === "user").at(-1)?.content ?? "") as never);
   /** The asking turn over: its record marked delivered, the last thing its ending does, so anything it sent is sent. */
@@ -97,6 +97,40 @@ describe("asked where the chat has buttons", () => {
     // Once: the same press again, or another of its buttons, is not open any more.
     expect(await h.press(0, data[2]!)).toEqual({ notice: "That question is not open any more: answer it in words." });
     expect(h.bench.requests).toHaveLength(2);
+  });
+
+  test("an agent that answers one person alone, named by their username: their press is taken, and so is what it says", async () => {
+    const h = await chat([ask("c1"), { text: "Buying it, then." }], true, "live", "@mira_k");
+    const mira = { senderId: "100", senderName: "Mira", senderAlso: ["@mira_k"] };
+    h.say("m1", "should I replace the router?", mira);
+    await h.askingTurnOver();
+    expect(await h.press(0, h.gateway.sent[0]!.buttons![1]!.data, mira)).toEqual({ settled: `${QUESTION}\n\n✅ Buy the new one (Mira)` });
+    await eventually(() => h.gateway.sent.length === 2, 4_000, "the answer to the pick");
+    expect(h.gateway.sent[1]!.text).toBe("Buying it, then.");
+  });
+
+  test("picked as the daemon stops: the question says it is taken, and the next process answers it, by the agent that asked, in a room where words with no tag wake nobody", async () => {
+    // The pick was kept in memory alone: the question read "✅ Buy the new one", and no agent ever heard it.
+    const h = await chat([ask("c1")]);
+    h.bench.config.agents.groupsRequireMention = true;
+    h.gateway.receive(envelope({ id: "m1", gatewayId: "telegram:main", chatId: "-814", chatType: "group", mentionsSelf: true, senderId: "100", senderName: "Gading", text: "nouva: should I replace the router?", timestamp: Date.now() }));
+    await h.askingTurnOver();
+    const [, buy] = h.gateway.sent[0]!.buttons!;
+
+    // Nothing that waits is started any more: it is kept for after the restart.
+    h.bench.pipeline.pause();
+    expect(await h.gateway.press({ chatId: "-814", chatType: "group", messageId: "telegram:main#1", data: buy!.data, senderId: "100", senderName: "Gading" })).toEqual({ settled: `${QUESTION}\n\n✅ Buy the new one (Gading)` });
+    expect(h.bench.requests).toHaveLength(1);
+
+    const gateway = new FakeGateway("telegram:main");
+    const next = await h.bench.reboot({ turns: [{ text: "Buying it, then." }], gateway });
+    next.pipeline.attach();
+    expect(next.pipeline.inbox.reopen(next.inbox.open(Date.now() + 1))).toEqual({ redelivered: 1, stale: 0, interrupted: 0 });
+    await next.pipeline.idle();
+    expect(gateway.sent.map((sent) => [sent.chatId, sent.text])).toEqual([["-814", "Buying it, then."]]);
+    expect(messageText((conversationOf(next.requests[0]!.messages).filter((message) => message.role === "user").at(-1)?.content ?? "") as never)).toContain("Buy the new one");
+    // Answered once: nothing of it is left for a restart after that one.
+    expect(next.inbox.open(Date.now() + 1)).toEqual([]);
   });
 
   test("where a turn's steps are summed up in one line at its end, none is posted under the question: it stays the last thing in the chat", async () => {
@@ -210,22 +244,23 @@ describe("what a press needs", () => {
   const agentOf = (id: string) => ({ config: { id } }) as LoadedAgent;
   const owner = (choices: OpenChoices, mayAsk = true) => {
     const back: MessageEnvelope[] = [];
-    const ctx = { choices, returned: new WeakMap<MessageEnvelope, string>(), requeue: (one: MessageEnvelope) => void back.push(one) };
+    const to: string[] = [];
+    const ctx = { choices, pressed: (one: MessageEnvelope, agentId: string) => void (back.push(one), to.push(agentId)) };
     const presses = choicePresses({ ctx, agent: (id) => (id === "nouva" ? agentOf(id) : undefined), mayAsk: () => mayAsk, platform: () => "telegram", now: () => 7 });
-    return { ctx, back, presses };
+    return { back, to, presses };
   };
   const press = (data: string, over: Partial<ButtonPress> = {}): ButtonPress => ({ gatewayId: "telegram:main", chatId: "100", chatType: "group", messageId: "m", data, senderId: "100", senderName: "Gading", ...over });
   const asked = (over: Record<string, unknown> = {}) => ({ agentId: "nouva", gatewayId: "telegram:main", chatId: "100", turnId: "t1", question: QUESTION, choices: CHOICES, of: { id: "100", name: "Gading" }, messageId: "m", ...over });
 
   test("the pick goes to the agent that asked, as the presser's message there, in the presser's name", async () => {
     const choices = new OpenChoices();
-    const { ctx, back, presses } = owner(choices);
+    const { back, to, presses } = owner(choices);
     const key = choices.keep(asked());
     expect(presses.owns(`choice:${key}:0`)).toBe(true);
     expect(presses.owns("chain:go:x")).toBe(false);
     await presses.press(press(`choice:${key}:2`));
     expect(back).toEqual([{ id: `choice:${key}`, gateway: "telegram", gatewayId: "telegram:main", chatId: "100", chatType: "group", senderId: "100", senderName: "Gading", text: "Ask me again next week", timestamp: 7, raw: null }]);
-    expect(ctx.returned.get(back[0]!)).toBe("nouva");
+    expect(to).toEqual(["nouva"]);
   });
 
   test("not open: another chat, another connection, a choice it does not have, an agent gone, a restart", async () => {

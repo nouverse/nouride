@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
-import { sessionIdFor } from "@nouride/shared";
+import { APP_GATEWAY_ID, sessionIdFor } from "@nouride/shared";
 import { openAndMigrate } from "@/db/index.ts";
 import { MIGRATIONS } from "@/db/migrations.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
@@ -43,6 +43,18 @@ describe("who opened a conversation", () => {
     expect(sessions.find(sessionIdFor(local))?.openedBy).toBe("web:usr_1");
   });
 
+  test("of one an app holds is the person it was connected for, written whole as its sender is there", async () => {
+    const { sessions, turns } = await stores();
+    for (const [chatId, senderId] of [["mcp-1", "web:usr_1"], ["mcp-2", "telegram:814"]] as const) {
+      const where = { agentId: "nouva", gatewayId: APP_GATEWAY_ID, chatId };
+      turns.begin({ sessionId: sessionIdFor(where), ...where, senderId, prompt: "halo" });
+      sessions.save(where, said("halo"), 1);
+      expect(sessions.find(sessionIdFor(where))?.openedBy).toBe(senderId);
+    }
+    // In the list of that person's conversations, beside the ones they opened themselves.
+    expect(sessions.list({ openedBy: ["telegram:814"] }).map((one) => one.chatId)).toEqual(["mcp-2"]);
+  });
+
   test("is nobody's while only the daemon, another agent or a scheduled job has spoken — and the first person's after", async () => {
     const { sessions, turns } = await stores();
     const id = sessionIdFor(DM);
@@ -76,9 +88,11 @@ describe("who opened a conversation", () => {
       { senderId: "agent:nix" },
       { senderId: "" },
       { senderId: "814", cause: { via: "schedule", job: "cron_1" } },
+      { senderId: "telegram:814", gatewayId: APP_GATEWAY_ID },
+      { senderId: SYSTEM_SENDER, gatewayId: APP_GATEWAY_ID },
     ];
     for (const [n, turn] of cases.entries()) {
-      const where = { ...DM, chatId: `chat-${n}` };
+      const where = { ...DM, ...(turn.gatewayId ? { gatewayId: turn.gatewayId } : {}), chatId: `chat-${n}` };
       turns.begin({ sessionId: sessionIdFor(where), ...where, prompt: "x", ...turn } as never);
       const record = turns.latestForSession(sessionIdFor(where))!;
       sessions.save(where, said("x"), 1);

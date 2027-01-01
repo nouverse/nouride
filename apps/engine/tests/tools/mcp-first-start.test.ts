@@ -7,25 +7,30 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { removePath } from "@nouride/runtime";
+import { isProcessAlive, removePath } from "@nouride/runtime";
 import { addLogSink, type LogEntry } from "@nouride/shared";
 import { McpManager } from "@/modules/tools/mcp.ts";
 import { fakeAgent, tempDir } from "../helpers.ts";
 import { eventually } from "../wait.ts";
 
-/** Answers the handshake `argv[2]` ms late, and — given a marker that is not there yet — exits at its first start. */
+/**
+ * Answers the handshake `argv[2]` ms late, and — given a marker that is not there yet — exits at its first start. Given
+ * a file for its pids it writes each start's down, and `argv[2]` is a list, a word for each start: "never" says nothing.
+ */
 const SERVER = `
-import { existsSync, writeFileSync } from "node:fs";
-const [late = "0", marker] = process.argv.slice(2);
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+const [lates = "0", marker, pids] = process.argv.slice(2);
+if (pids) appendFileSync(pids, process.pid + "\\n");
+const late = lates.split(",")[pids ? readFileSync(pids, "utf8").split("\\n").length - 2 : 0];
 if (marker && !existsSync(marker)) {
   writeFileSync(marker, "started once");
   process.exit(1);
 }
 for await (const line of console) {
   const message = JSON.parse(line);
-  if (message.id === undefined) continue;
+  if (message.id === undefined || late === "never") continue;
   const reply = (result) => console.log(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
   if (message.method === "initialize") {
     await new Promise((resolve) => setTimeout(resolve, Number(late)));
@@ -66,6 +71,51 @@ describe("a stdio server's first start", () => {
     } finally {
       await manager.close();
     }
+  });
+});
+
+describe("a server that is still starting", () => {
+  let dir = "";
+  const errors: string[] = [];
+  beforeEach(() => {
+    dir = tempDir("mcp-first-start");
+    writeFileSync(join(dir, "server.js"), SERVER);
+    errors.length = 0;
+  });
+  afterEach(() => removePath(dir));
+  addLogSink((entry: LogEntry) => void (entry.level === "error" && errors.push(entry.message)));
+
+  const pids = (): number[] => (existsSync(join(dir, "pids")) ? readFileSync(join(dir, "pids"), "utf8").split("\n").slice(0, -1).map(Number) : []);
+  const server = (answers: string) => agentWith("nouva", { name: "late", transport: "stdio", command: process.execPath, args: [join(dir, "server.js"), answers, "", join(dir, "pids")] });
+
+  test("is closed with its agent's others, by a reload that took it out and by the shutdown", async () => {
+    for (const end of [(manager: McpManager) => manager.connectAgent(agentWith("nouva")), (manager: McpManager) => manager.close()]) {
+      const before = pids().length;
+      const manager = new McpManager({ connectWaitMs: 20 });
+      await manager.connectAgent(server("never,never"));
+      await eventually(() => pids().length > before, 5_000, "the server's start");
+      const pid = pids().at(-1)!;
+      expect(isProcessAlive(pid)).toBe(true);
+      await end(manager);
+      // It ran on for as long as a handshake may take, five minutes.
+      expect(isProcessAlive(pid)).toBe(false);
+    }
+    // Nothing went wrong: it is not said to be unavailable.
+    expect(errors).toEqual([]);
+  });
+
+  test("again, after it was lost, is closed too, and leaves no copy of itself behind", async () => {
+    const manager = new McpManager({ connectWaitMs: 10_000 });
+    await manager.connectAgent(server("0,never"));
+    expect(manager.toolsFor("nouva").has("late__probe")).toBe(true);
+    // What came up is its agent's from then on, and no longer kept as starting.
+    expect([...(manager as unknown as { starting: Map<string, Set<unknown>> }).starting.get("nouva")!]).toEqual([]);
+
+    process.kill(pids()[0]!, "SIGKILL");
+    await eventually(() => pids().length === 2, 8_000, "the server's second start");
+    await manager.connectAgent(agentWith("nouva"));
+    expect(pids().map(isProcessAlive)).toEqual([false, false]);
+    await manager.close();
   });
 });
 

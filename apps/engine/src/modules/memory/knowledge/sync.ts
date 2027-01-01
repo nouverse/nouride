@@ -79,7 +79,8 @@ function documentFrom(collection: string, file: { path: string; size: number; mt
     collection,
     path: file.path,
     size: file.size,
-    mtime: file.mtime,
+    // A read to try again is kept a millisecond off the file's time, so the next sync does not take it for unchanged.
+    mtime: read.kind !== "read" && read.passing ? file.mtime - 1 : file.mtime,
     title: read.title,
     status: read.kind === "read" ? "indexed" : read.kind,
     ...(read.kind === "read" ? (read.note ? { reason: read.note } : {}) : { reason: notRead(read.reason, note), ...(read.needs ? { needs: read.needs } : {}) }),
@@ -115,8 +116,8 @@ export async function syncKnowledge(deps: { root: string; store: KnowledgePort; 
         read = await extract(file.full, file.size, deps.office);
       } catch (err) {
         // Said where the document is shown, and here once: a file that cannot be read is no reason to stop the rest.
-        log.warn("a knowledge document could not be read", { collection: collection.id, path: file.path, error: err instanceof Error ? err.message : String(err) });
-        read = { kind: "unreadable", title: file.path, reason: "Its words could not be read." };
+        if (before?.mtime !== file.mtime - 1) log.warn("a knowledge document could not be read", { collection: collection.id, path: file.path, error: err instanceof Error ? err.message : String(err) });
+        read = { kind: "unreadable", title: file.path, reason: "Its words could not be read.", passing: true };
       }
       read = titled(read, title);
       const sections = read.kind === "read" ? read.sections : foundBy(read.title, note);

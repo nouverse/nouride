@@ -22,6 +22,7 @@ import type { PeerTurnRequest } from "@/modules/tools/builtins/ask-agent.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import { TurnRecorder } from "@/modules/turns/recorder.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
+import { cutAnswer } from "./messages.ts";
 import type { TurnContext } from "./turn-context.ts";
 
 const log = createLogger("pipeline.peer-turn");
@@ -95,12 +96,14 @@ export function worthSaying(handoff: Pick<SubAgentHandoff, "status" | "summary">
  * What an asked agent handed back, with its answer said in the room where it is one to say there (`shown`). Asked
  * where its turn ends: an agent taken out of the room while it worked is not said into it.
  */
-export async function shownReport(ctx: TurnContext, request: PeerTurnRequest, peerId: string, handoff: SubAgentHandoff, end: { stopped: boolean; model: string }): Promise<SubAgentHandoff> {
+export async function shownReport(ctx: TurnContext, request: PeerTurnRequest, peerId: string, handoff: SubAgentHandoff, end: { stopped: boolean; model: string; cut: boolean }): Promise<SubAgentHandoff> {
   const room = shownIn(ctx, request, peerId);
-  return room && worthSaying(handoff, end.stopped) && (await sayInRoom(ctx, request, peerId, room, handoff.summary, end.model)) ? { ...handoff, shown: true } : handoff;
+  if (!room || !worthSaying(handoff, end.stopped)) return handoff;
+  const text = end.cut ? cutAnswer(handoff.summary, { goesOn: false }) : handoff.summary;
+  return (await sayInRoom(ctx, request, peerId, room, text, end.model)) ? { ...handoff, shown: true } : handoff;
 }
 
-/** Say it there, and keep it as that agent's turn in the chat. True once it was said. */
+/** Say it there, and keep it as that agent's turn in the chat. True once it was said, or is held to be. */
 async function sayInRoom(ctx: TurnContext, request: PeerTurnRequest, peerId: string, where: ShownIn, text: string, model: string): Promise<boolean> {
   const envelope: MessageEnvelope = {
     id: newId("msg"),
@@ -115,20 +118,25 @@ async function sayInRoom(ctx: TurnContext, request: PeerTurnRequest, peerId: str
     text: "",
     raw: { via: SHOWN_ANSWER },
   };
-  if (!(await ctx.voice.reply(envelope, text, peerId, { said: true }))) return false;
-  ctx.roomAnswers.said(request.ctx.turnId);
   // Its own turn there: what it was asked is the brief, drawn nowhere in a room, and its answer is the reply.
-  const record = TurnRecorder.begin(ctx.deps.turns, {
-    sessionId: sessionId(peerId, where.gatewayId, request.ctx.chatId),
-    agentId: peerId,
-    gatewayId: where.gatewayId,
-    chatId: request.ctx.chatId,
-    senderId: SYSTEM_SENDER,
-    prompt: request.task,
-    cause: { via: SHOWN_ANSWER, asked: request.from, ...(request.ctx.turnId ? { parent: request.ctx.turnId } : {}) },
-  });
-  // No model named where a coding CLI answered on its own default: none is recorded, as for its own turns.
-  record?.finish({ status: "done", reply: text, ...(model ? { model } : {}) });
-  log.info("an asked agent's answer was said in the room", { from: request.from, agent_id: peerId, chat_id: request.ctx.chatId, gateway: where.gatewayId });
+  const keep = () => {
+    const record = TurnRecorder.begin(ctx.deps.turns, {
+      sessionId: sessionId(peerId, where.gatewayId, request.ctx.chatId),
+      agentId: peerId,
+      gatewayId: where.gatewayId,
+      chatId: request.ctx.chatId,
+      senderId: SYSTEM_SENDER,
+      prompt: request.task,
+      cause: { via: SHOWN_ANSWER, asked: request.from, ...(request.ctx.turnId ? { parent: request.ctx.turnId } : {}) },
+    });
+    // No model named where a coding CLI answered on its own default: none is recorded, as for its own turns.
+    record?.finish({ status: "done", reply: text, ...(model ? { model } : {}) });
+    log.info("an asked agent's answer was said in the room", { from: request.from, agent_id: peerId, chat_id: request.ctx.chatId, gateway: where.gatewayId });
+  };
+  const went = await ctx.voice.replyOrHold(envelope, text, peerId, keep, { said: true });
+  if (went === "not") return false;
+  // Held by a connection that is down too: it is said there when that is back, and passed on by the asker it was there twice.
+  ctx.roomAnswers.said(request.ctx.turnId);
+  if (went === "there") keep();
   return true;
 }

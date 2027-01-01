@@ -8,7 +8,7 @@ import { extractResults, looksPoisoned } from "@/modules/tools/builtins/keyless-
 import type { KeylessProvider, SearchIntent } from "@/modules/tools/builtins/keyless-types.ts";
 import { log } from "@/modules/tools/builtins/web/shared.ts";
 import { untilAborted } from "@/commons/abort.ts";
-import { contained } from "@nouride/shared";
+import { contained, wholeText } from "@nouride/shared";
 
 /** What the keyless sources answered with, together. */
 export interface KeylessOutcome {
@@ -38,10 +38,14 @@ const NEWS_SLOTS = 3;
 /** Of those, how many community sources may take before the general engines have had theirs. */
 const COMMUNITY_SLOTS = 4;
 
+/** Why a source gave no answer at all, which is not the same as answering with nothing. */
+type Failure = "no connection" | "turned away" | "timed out";
+
 interface SourceHits {
   provider: KeylessProvider;
   order: number;
   hits: SearchResult[];
+  failed?: Failure;
 }
 
 /**
@@ -57,7 +61,7 @@ export async function searchKeyless(
   query: string,
   intent: SearchIntent,
   doFetch: typeof fetch,
-): Promise<KeylessOutcome> {
+): Promise<KeylessOutcome | { error: string }> {
   // Only the kinds of source the model asked for: a developer source answering a gold price is noise,
   // and GitHub's unauthenticated budget is ten searches a minute.
   const indexed = providers
@@ -72,9 +76,15 @@ export async function searchKeyless(
   }
 
   const hits = mergeKeyless(answered, intent.recent);
-  // Every source empty is a normal outcome here, not an error: the model should try different words
-  // rather than be told the tool is broken.
-  if (hits.length === 0) return { hits: [] };
+  if (hits.length === 0) {
+    // Sources that answered with nothing are a normal outcome: the model should try other words. Where none
+    // answered, "No results." had it tell a person there is nothing to be found. General engines that were asked
+    // are judged alone: turned away, an empty list from a community source says nothing about the web.
+    const general = answered.filter((a) => a.provider.tier === "web" || a.provider.tier === "backup");
+    const judged = general.length > 0 ? general : answered;
+    if (judged.length === 0 || judged.some((a) => !a.failed)) return { hits: [] };
+    return { error: `The search did not go through: no search source answered (${[...new Set(judged.map((a) => a.failed))].join(", ")}).` };
+  }
   const sources = [...new Set(answered.filter((a) => a.hits.length > 0).sort((x, y) => x.order - y.order).map((a) => a.provider.name))];
   return { hits, source: sources.join("+") };
 }
@@ -107,9 +117,10 @@ function fanOut(
 
     for (const { provider, order } of sources) {
       querySource(provider, query, intent, doFetch, stop.signal)
-        .then((hits) => {
+        .then((answer) => {
           if (finished) return;
-          answered.push({ provider, order, hits });
+          const { hits } = answer;
+          answered.push({ provider, order, ...answer });
           // With no general engine asked for, whichever source answers first sets the pace instead.
           const general = provider.tier === "web" || provider.tier === "backup" || !intent.groups.includes("web");
           if (hits.length > 0 && general && !grace) grace = setTimeout(contained(log, "could not end a keyless search's wait", finish), KEYLESS_GRACE_MS);
@@ -122,33 +133,34 @@ function fanOut(
   });
 }
 
-/** One source, under its own deadline. Never throws: a failure is an empty answer, and logged. */
+/** One source, under its own deadline. Never throws: a failure is said as one, and logged. */
 async function querySource(
   provider: KeylessProvider,
   query: string,
   intent: SearchIntent,
   doFetch: typeof fetch,
   stop: AbortSignal,
-): Promise<SearchResult[]> {
+): Promise<{ hits: SearchResult[]; failed?: Failure }> {
   const signal = AbortSignal.any([stop, AbortSignal.timeout(KEYLESS_SOURCE_TIMEOUT_MS)]);
   try {
     const res = await untilAborted(doFetch(provider.url(query, intent), { headers: provider.headers ?? {}, signal }), signal);
-    if (!res.ok) {
+    // A page of 202 is no results page: DuckDuckGo answers so when it limits a caller.
+    if (!res.ok || res.status === 202) {
       log.debug("keyless search source refused", { source: provider.name, status: res.status });
-      return [];
+      return { hits: [], failed: "turned away" };
     }
-    const hits = extractResults(await untilAborted(res.text(), signal), provider, intent);
+    const hits = extractResults(await untilAborted(wholeText(res), signal), provider, intent);
     // Dropped here, so an engine that answered nothing but someone else's results counts as having
     // answered nothing — it must not start the grace period either.
     if (provider.mayPoison && looksPoisoned(hits, query, Math.min(3, provider.maxResults ?? 3))) {
       log.debug("keyless search source answered off-topic", { source: provider.name });
-      return [];
+      return { hits: [] };
     }
     if (hits.length === 0) log.debug("keyless search source returned nothing", { source: provider.name });
-    return hits;
+    return { hits };
   } catch (err) {
     if (!stop.aborted) log.debug("keyless search source failed", { source: provider.name, error: String(err) });
-    return [];
+    return { hits: [], failed: signal.aborted ? "timed out" : "no connection" };
   }
 }
 
@@ -174,7 +186,7 @@ function mergeKeyless(answered: SourceHits[], recent: boolean): SearchResult[] {
   const take = (pool: SearchResult[], limit: number) => {
     for (const hit of pool) {
       if (merged.length >= limit) return;
-      const key = hit.url.replace(/^https?:\/\/(www\.)?/, "").replace(/[/#?]+$/, "").toLowerCase();
+      const key = hit.url.replace(/^https?:\/\/(www\.)?/, "").replace(/(?<![/#?])[/#?]+$/, "").toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
       merged.push(hit);

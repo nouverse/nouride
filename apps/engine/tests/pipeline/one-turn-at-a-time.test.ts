@@ -105,7 +105,8 @@ describe("a scheduled run in a chat its agent is asked something in", () => {
     payload: { kind: "agentTurn", message: "send the daily report" }, target: { gatewayId: "telegram:main", chatId: ROOM }, delivery: { mode: "none" }, enabled: true,
   };
 
-  const due = (made: Bench) => made.pipeline.cronExecutors().runTurn({ job, session: { gatewayId: "telegram:main", chatId: ROOM }, message: "send the daily report", signal: new AbortController().signal } as never);
+  const request = (signal = new AbortController().signal) => ({ job, session: { gatewayId: "telegram:main", chatId: ROOM }, message: "send the daily report", signal }) as never;
+  const due = (made: Bench, signal?: AbortSignal) => made.pipeline.cronExecutors().runTurn(request(signal));
 
   test("starts from a fresh conversation where the last one had gone stale", async () => {
     const { made, turns } = await agents(IDLE);
@@ -126,14 +127,39 @@ describe("a scheduled run in a chat its agent is asked something in", () => {
     const turns = (o: { slot?: () => void; closing?: () => void }) =>
       new JobTurns(ctx, () => true, async (who) => (closed.push(who.config.id), o.closing?.()), async (work) => (o.slot?.(), await work()), () => false);
     const passedOver = { text: "", skipped: `agent busy: ${agent.config.id} was in a turn in that chat` };
-    const request = { job, session: { gatewayId: "telegram:main", chatId: ROOM }, message: "send the daily report" } as never;
     // While it waited for a slot: the conversation of a turn at work stays open.
-    expect(await turns({ slot: () => (atWork = true) }).runCronTurn(request)).toEqual(passedOver);
+    expect(await turns({ slot: () => (atWork = true) }).runCronTurn(request())).toEqual(passedOver);
     expect(closed).toEqual([]);
     // And while a stale one was being closed.
     atWork = false;
-    expect(await turns({ closing: () => (atWork = true) }).runCronTurn(request)).toEqual(passedOver);
+    expect(await turns({ closing: () => (atWork = true) }).runCronTurn(request())).toEqual(passedOver);
     expect(closed).toEqual(["nouva"]);
+  });
+
+  /** What the run answered, or that it is at work: a run that began waits for its CLI. */
+  const orAtWork = (run: Promise<unknown>, begun: () => boolean) => Promise.race([run, eventually(begun, 4_000, "a run").then(() => "at work", () => "neither")]);
+  const STOPPED = { text: "", interrupted: "interrupted by a daemon restart" };
+
+  test("deleted while it waited for a slot, or the daemon ending: it never begins, and closes nothing", async () => {
+    const { made, turns, say } = await agents({ queue: { max_concurrent_turns: 1 }, ...IDLE });
+    lastWeeks(made);
+    say("m1", "nox: test it");
+    await eventually(() => turns.length === 1, 4_000, "the one turn there is room for");
+    const stop = new AbortController();
+    const report = due(made, stop.signal);
+    stop.abort();
+    turns[0]!.end("Tested.");
+    expect(await orAtWork(report, () => turns.length > 1)).toEqual(STOPPED);
+    expect(JSON.stringify(made.sessions.load(KEY).messages)).toContain("last week");
+  });
+
+  test("deleted while a conversation gone stale was being closed: it never begins", async () => {
+    const { made, turns } = await agents(IDLE);
+    lastWeeks(made);
+    const stop = new AbortController();
+    const clear = made.sessions.clear.bind(made.sessions);
+    made.sessions.clear = (...given) => (stop.abort(), clear(...given));
+    expect(await orAtWork(due(made, stop.signal), () => turns.length > 0)).toEqual(STOPPED);
   });
 
   test("never works beside the answer to a message, at whatever moment the two meet", async () => {

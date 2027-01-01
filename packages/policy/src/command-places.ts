@@ -110,6 +110,14 @@ interface Along {
   /** Where the last line that ended left off if it worked, and if it did not: for an `if` whose test it was. */
   yes: Spot;
   no: Spot;
+  /** It is in a text given to no shell, and whether a text that comes next is given to one (`bash -c "…"`). */
+  asText: boolean;
+  toAShell: boolean;
+  /** Folders the command that is read is told to do its work in, and whether one of them is known to the shell alone. */
+  told: Folders;
+  adrift: boolean;
+  /** How the command that is read began, for what stands behind a text in it. */
+  run: readonly string[];
   /** What began it, what it stands in, and the bracket or text it is or stands in, past the groups. */
   by: string;
   up: Along | null;
@@ -130,42 +138,108 @@ function begun(by: string, now: Spot, up: Along | null): Along {
   // A loop may not run at all, and a `case` may match nothing.
   const sure = by === "{";
   const command = { piped: false, said: false, goes: false, tests: false, not: false };
-  const at: Along = { now, line: now, pipe: now, ...command, went: null, failed: null, refused: null, yes: now, no: now, by, up, inside: up?.inside ?? null, loop: up?.loop ?? null, body: up?.body ?? null, branch: now, sure, left: null };
+  const at: Along = { now, line: now, pipe: now, ...command, went: null, failed: null, refused: null, yes: now, no: now, asText: up?.asText ?? false, toAShell: false, told: [], adrift: up?.adrift ?? false, run: [], by, up, inside: up?.inside ?? null, loop: up?.loop ?? null, body: up?.body ?? null, branch: now, sure, left: null };
   // A shell of its own ends no loop around it, and no function.
   if (by === "(" || by === QUOTE) [at.inside, at.loop, at.body] = [at, null, null];
   if (GROUPS.get(by) === "done") at.loop = at;
   return at;
 }
 
-/** Every place a text's words name: from the root, from its home, or from the folder each command in it runs in. */
+/** One command of a line, or a part of one: a text or a bracket in it is read apart, and what stands behind that is its next part. */
+export interface Command {
+  /** Its words from its program on, joined as the shell joins them, without the files its streams go to: how it began, and this part's own. */
+  run: readonly string[];
+  /** What part of it this is: more stands before it, and more behind it. */
+  goesOn: boolean;
+  more: boolean;
+  /** The folder it runs in, or each it may. */
+  here: Folders;
+  /** It is told to do its work in a folder that only the shell knows. */
+  adrift: boolean;
+  /** It stands in a text that is given to no shell: a program's code, a search, a comment. */
+  asText: boolean;
+  /** Its words, and where each leads if it is a path: from the root, from its home, or from the folder it runs in. `cut`: how one ends is not known. */
+  places: () => Generator<{ word: string; place: Place; cut?: true }>;
+  /** Its words alone, for how a path ends. One that goes on from what a bracket or a text gave begins with `…`. */
+  said: () => Generator<string>;
+}
+
+/** Every place a text's words name. */
 export function* placesIn(text: string, from: From): Generator<Place> {
+  for (const { places } of commandsIn(text, from)) for (const { place, cut } of places()) if (!cut) yield place;
+}
+
+/** How many words say what a command is. */
+const BEGINS = 64;
+
+/** Each command of a line in the order they stand, those in its texts too. */
+export function* commandsIn(text: string, from: From): Generator<Command> {
   let at = begun("", { here: from.here, before: from.here, pushed: null }, null);
   const parts = plain(text, from.all).split(BETWEEN);
   for (const [index, part] of parts.entries()) {
     if (index % 2 === 0) {
-      const words = part.split(/[\s`=<>,:]+/).filter((word) => word !== "").map((word) => word.replaceAll(SPACE, " "));
+      const words = wordsOf(part);
       // Behind what a `case` asks for (`a) {`) nothing is said yet, and behind a function's brackets its name is.
       at = inGroups(words, at, parts[index - 1] === ")" && at.said);
       // `:` is a command too, though no word of it names a place.
       at.said ||= /\S/.test(part);
-      for (const word of words) for (const one of waysToRead(word)) yield* placesOf(one, { ...from, ...at.now });
-      follow(given(part), at, from);
+      const said = given(part);
+      const program = said.findIndex((word) => !BEFORE_A_COMMAND.test(word));
+      const goesOn = at.run.length > 0;
+      // Between two texts nothing may be said: that is the same list then, which is looked at once.
+      const run = goesOn ? (said.length > 0 ? [...at.run, ...said] : at.run) : program < 0 ? [] : said.slice(program);
+      at.run = run.length > BEGINS ? run.slice(0, BEGINS) : run;
+      workIn(said, at, from);
+      const where = { ...from, ...at.now, here: both(at.now.here, at.told) };
+      const torn = /[)\u0003]/.test(parts[index - 1] ?? "") && /^[^\s]/.test(part);
+      // And one that a bracket or a text goes on with ends as nobody can tell: `../si"$(echo te)"`.
+      const cut = /[(\u0002]/.test(parts[index + 1] ?? "") && /[^\s=:,<>$]$/.test(part);
+      yield {
+        run,
+        goesOn,
+        more: parts[index + 1] === QUOTE || parts[index + 1] === "(",
+        here: where.here,
+        adrift: at.adrift,
+        asText: at.asText,
+        *places() {
+          for (const word of words) for (const one of waysToRead(word)) for (const place of placesOf(one, where)) yield { word: one, place };
+          if (cut) for (const place of placesOf(`${words.at(-1)}$`, where)) yield { word: `${words.at(-1)}$`, place, cut };
+        },
+        *said() {
+          // The name of a variable that is set (`DATA=a`) is no path.
+          const without = wordsOf(part.replace(/(?<!\S)[A-Za-z_]\w*\+?=/g, " "));
+          for (const [nth, word] of without.entries()) {
+            const goesOn = (torn && nth === 0) || /^[^{]*\}/.test(word);
+            for (const one of waysToRead(word)) yield `${goesOn ? "…" : ""}${one.replaceAll(THERE, from.all).replace(OURS, ".")}`;
+          }
+        },
+      };
+      at.toAShell = said.some((word) => TAKES_A_LINE.test(word));
+      follow(said, at, from);
     } else if (part === "(" || part === QUOTE) {
       // A comment is no command: a line goes on after one, as after `cd app || # or`.
       at.said ||= !parts[index + 1]!.startsWith("#");
       // `((n > 0))` is a test, and `$((n + 1))` a number.
       at.tests ||= part === "(" && parts[index + 1] === "" && parts[index + 2] === "(" && !parts[index - 1]!.endsWith("$");
-      at = begun(part, part === "(" ? at.now : { ...at.now, pushed: null }, at);
+      // What `$(` begins is the shell's to run, wherever it stands.
+      const asText = part === QUOTE ? !at.toAShell : at.asText && !parts[index - 1]!.endsWith("$");
+      at = begun(part, part === "(" ? at.now : { ...at.now, here: both(at.now.here, at.told), pushed: null }, at);
+      at.asText = asText;
     } else if (part === UNQUOTE) {
       // With the brackets left open in it.
       while (at.inside && at.inside.by !== QUOTE) at = at.inside.up!;
       at = at.inside?.up ?? at;
-    } else if (part !== ")") endOf(part, at);
+    } else if (part !== ")") {
+      endOf(part, at);
+      [at.run, at.told, at.adrift] = [[], [], at.up?.adrift ?? false];
+    }
     else if (at.by === "case") at = turned(at, false);
     // A bracket in a text ends none around that text.
     else if (at.inside?.by === "(") at = at.inside.up!;
   }
 }
+
+const wordsOf = (part: string): string[] => part.split(/[\s`=<>,:]+/).filter((word) => word !== "").map((word) => word.replaceAll(SPACE, " "));
 
 /** Each word before a command that begins, turns or ends a group: `then if`, `else`, `fi`. A `{` right after a `)` is a function's, which is only said there. */
 function inGroups(words: readonly string[], at: Along, isFunction: boolean): Along {
@@ -194,14 +268,35 @@ const joined = (word: string): string => word.replace(/['"]+/g, "").replace(/(\{
 /** That, and what stands between its quotes, for a text that is code: `r"../nix"` joins nothing there. */
 const waysToRead = (word: string): Iterable<string> => (/['"}]/.test(word) ? new Set([word, ...word.split(/['"]+/)].map(joined).filter((one) => one !== "")) : [word]);
 
-/** What a text is told apart by, in its order: an escape, a quoted text, backticks, a comment, the start of a `<<EOF`, a line's end. */
-const MARKS = /\\.|"((?:[^"\\]|\\.)*)"|'([^']*)'|`((?:[^`\\]|\\.)*)`|(?<![^\s;|&()])#[^\n]*|(?<!<)<<-?[ \t]*[\\"']?([A-Za-z_][\w.-]*)["']?|\n/gs;
+/** What a text is told apart by, in its order: an escape, a quoted text in three ways, backticks, a comment, the start of a `<<EOF`, a line's end. */
+const MARKS = /\\.|"((?:[^"\\]|\\.)*)"|\$'((?:[^'\\]|\\.)*)'|'([^']*)'|`((?:[^`\\]|\\.)*)`|(?<![^\s;|&()])#[^\n]*|(?<!<)<<-?[ \t]*[\\"']?([A-Za-z_][\w.-]*)["']?|\n/gs;
+
+/** A letter in `$'…'` by its number: `\x2e` and `\056` are a dot. */
+const NUMBERED = /\\(?:x([\da-fA-F]{1,2})|u([\da-fA-F]{1,4})|U([\da-fA-F]{1,8})|([0-7]{1,3})|(.))/gs;
+/** Such a text as the shell reads it. A tab or a bell is a blank here. */
+const spelled = (text: string): string =>
+  text.replace(NUMBERED, (_, two?: string, four?: string, eight?: string, octal?: string, sign = "") => {
+    const number = two ?? four ?? eight ?? octal;
+    if (number !== undefined) return String.fromCharCode(parseInt(number, octal === undefined ? 16 : 8)).replace(OURS, " ");
+    return sign === "n" ? "\n" : /[a-z]/i.test(sign) ? " " : sign;
+  });
+
+/** What turns on patterns such as `@(.a|.b)*`, which are a bracket everywhere else. */
+const WITH_BRACKETS = /\b(?:extglob|kshglob|m?ksh)\b/;
 
 /** A command's text with its quotes, its escapes and the folders it can say in more than one way said in one. */
 function plain(text: string, all: string): string {
+  // Such a pattern stands for anything, a hidden name too, and what is in it is read as what a `$(` says.
+  const line = WITH_BRACKETS.test(text) ? text.replace(/[?*+@!]\((?=\S)/g, "$(") : text;
   return apart(
-    text
+    line
+      // A file by its address, in which a letter may stand by its number: `file://localhost/srv/%61`.
+      .replace(/\bfile:\/\/(?:localhost|127\.0\.0\.1)?(?=[/$~])([^\s"'`;|&()]*)/gi, (_, path: string) => ` ${path.replace(/%([\da-f]{2})/gi, (_number, two: string) => String.fromCharCode(parseInt(two, 16)))}`)
       .replace(OURS, " ")
+      .replace(/\/(?:\.?\/)+/g, "/")
+      // A running program's folder, and the disk as it sees it: `/proc/self/cwd`, `/proc/self/root/srv`.
+      .replace(/\/proc\/(?:(?:thread-)?self|\$\$)(?:\/task\/[^\s/]+)?\/cwd(?![\w.-])/g, HERE)
+      .replace(/\/proc\/[^\s/]+(?:\/task\/[^\s/]+)?\/root(?=\/)/g, "")
       .replace(new RegExp(all.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "gi"), THERE)
       .replace(/\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD\b|~\+(?=\/)/g, HERE)
       .replace(/\$\{OLDPWD\}|\$OLDPWD\b|~-(?=\/)/g, BACK)
@@ -222,15 +317,19 @@ function apart(text: string, depth: number): string {
   let from = 0;
   let ends: string | undefined;
   for (let mark = marks.exec(text); mark; mark = marks.exec(text)) {
-    const [whole, double, single, ticked, word] = mark;
-    const quoted = double?.replace(/\\(["\\$`])/g, "$1") ?? single;
+    const [whole, double, numbered, single, ticked, word] = mark;
+    let quoted = double?.replace(/\\(?:\n|(["\\$`]))/g, (_, sign = "") => sign) ?? (numbered === undefined ? single : spelled(numbered));
     read += text.slice(from, mark.index);
     if (quoted !== undefined) {
+      // A program reads a line's end in it: `printf "cd app\n"`.
+      quoted = quoted.replace(/\\([ntr])/g, (_, sign) => (sign === "t" ? "\t" : "\n"));
       const name = text[marks.lastIndex] === "/" || /(?:\/|\b(?:cd|pushd)\s+(?:(?:-|[\d&]*[<>])\S*\s+)*)$/.test(text.slice(Math.max(0, mark.index - 40), mark.index));
       if (!/[\s;|&()]/.test(quoted)) read += `'${quoted}'`;
-      else read += name ? quoted.replace(/[\s;|&()]/g, SPACE) : inside(quoted);
-    } else if (ticked !== undefined) read += inside(ticked, "(", ")");
-    else if (word !== undefined) {
+      else read += name ? quoted.replace(/`[^`]*`/g, "$").replace(/[\s;|&()]/g, SPACE) : inside(quoted);
+    } else if (ticked !== undefined) {
+      // In a word it is any part of it: `.control`echo -`token`.
+      read += /[\w./*?}\]-]$/.test(text.slice(Math.max(0, mark.index - 1), mark.index)) ? `*${inside(ticked, "(", ")")}` : inside(ticked, depth === 0 ? "$(" : "(", ")");
+    } else if (word !== undefined) {
       ends = word;
       read += " ";
     } else if (whole === "\n" && ends !== undefined) {
@@ -242,7 +341,7 @@ function apart(text: string, depth: number): string {
       marks.lastIndex = end ? last.lastIndex : text.length;
       ends = undefined;
     } else if (whole.startsWith("#")) read += `${QUOTE}${whole.replace(/['"]/g, " ")}${UNQUOTE}`;
-    else if (whole.startsWith("\\")) read += whole === "\\ " ? SPACE : whole === "\\\n" ? " " : whole.slice(1);
+    else if (whole.startsWith("\\")) read += whole === "\\ " ? SPACE : whole.slice(1).replace("\n", "");
     else read += whole;
     from = marks.lastIndex;
   }
@@ -251,6 +350,22 @@ function apart(text: string, depth: number): string {
 
 /** The words of a command as it is given them: without the files its streams go to. */
 const given = (part: string): string[] => part.replace(/(?:(?<=\s)\d+|&)?[<>]+&?\s*\S*/g, " ").split(/[\s`]+/).filter((word) => word !== "").map((word) => joined(word.replaceAll(SPACE, " ")));
+
+/** A folder to work in, told by a flag: `make -sC ../app`, `--directory=../app`. */
+const TOLD = /^(?:-[a-z]*C|--(?:chdir|directory|cwd|wd|workdir|working-directory)(?:=|$))(.*)$/;
+/** Whose `-C` is one: `grep -C 3` says how many lines. */
+const WORKS_THERE = /(?:^|\/)(?:env|g?make|git|g?tar|bsdtar|ninja|go|cargo|pnpm)$/;
+
+/** Keep the folders a command is told, each said from those before it: `git -C .. -C app`. */
+function workIn(words: readonly string[], at: Along, from: From): void {
+  for (const [index, word] of words.entries()) {
+    const to = TOLD.exec(word)?.[1];
+    if (to === undefined || at.told.length === FOLDERS || !(word.startsWith("--") || at.run.some((one) => WORKS_THERE.test(one)))) continue;
+    const folders = goneTo(to || (words[index + 1] ?? "$"), { ...from, ...at.now, here: at.told.length > 0 ? at.told : at.now.here });
+    at.told = both(at.told, folders);
+    at.adrift ||= folders.length === 0 || at.told.length === FOLDERS;
+  }
+}
 
 /** Go where a command goes, when it is one that does. */
 function follow(words: readonly string[], at: Along, from: From): void {
@@ -325,6 +440,9 @@ function either(one: Spot | null, other: Spot | null): Spot | null {
 const both = (one: Folders, other: Folders): Folders =>
   [...one, ...other.filter(({ said, opened }) => !one.some((known) => known.said === said && known.opened === opened))].slice(0, FOLDERS);
 
+/** What runs a text it is given as a line of a shell's. */
+const TAKES_A_LINE = /(?:^|\/)(?:(?:ba|z|da|k|a|fi)?sh|ssh|su|eval|watch|parallel)$/;
+
 /** What stands before a command's own name on its line. */
 const BEFORE_A_COMMAND = /^(?:if|elif|while|until|then|do|else|\{|!|builtin|command|time|-p|\w+\+?=.*)$/;
 
@@ -348,7 +466,7 @@ function placesAt(word: string, { all, walk, home, here, before }: Where): Folde
   const at = word.indexOf(THERE);
   // What stands before is no part of a path, or the word is another path that goes on in the same words (`/backup/srv/…`).
   if (at >= 0 && !/[\w.~}]$/.test(word.slice(0, at))) return [walk(ROOT, all + word.slice(at + 1))];
-  const path = word.replaceAll(THERE, all);
+  const path = word.replaceAll(THERE, all).replace(/^\/(?=\u0001)/, "");
   if (AT_HOME.test(path)) return home.map((one) => walk(one, path.replace(AT_HOME, "")));
   if (path.startsWith("/")) return [walk(ROOT, path)];
   if (path.startsWith(BACK)) return before.map((one) => walk(one, path.slice(1)));

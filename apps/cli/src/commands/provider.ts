@@ -71,9 +71,12 @@ export async function provider(client: Client, args: string[]): Promise<void> {
       say(`${DIM}  no key given: expecting one already stored as ${name}_api_key${RESET}`);
     }
 
-    const kind = flag("kind") ?? "openai";
-    const baseUrl = flag("url");
-    if (action === "add" && !baseUrl) {
+    // For `set`, what is not given is what the profile has: a new key alone turned an Anthropic profile into an OpenAI one.
+    const known = async () => (await client.get<ProvidersResponse>("/providers")).providers.find((p) => p.name === name.toLowerCase());
+    const saved = action === "set" ? await known() : undefined;
+    const kind = flag("kind") ?? saved?.kind ?? "openai";
+    const baseUrl = flag("url") ?? saved?.baseUrl;
+    if (!baseUrl) {
       return usageError("--url is required.", "e.g. --url https://api.openai.com/v1");
     }
 
@@ -84,8 +87,11 @@ export async function provider(client: Client, args: string[]): Promise<void> {
      * on the agent's next message — long after this command said it succeeded. `--no-probe` exists
      * for an endpoint that is not reachable from the daemon yet.
      */
-    if (apiKey && baseUrl && !has("no-probe")) {
-      const probe = await client.post<ProbeResponse>("/providers/probe", { kind, baseUrl, apiKey });
+    if (apiKey && !has("no-probe")) {
+      // With the profile's own extra headers, by name: the daemon has their values, and sends them to the address they were saved for alone.
+      const [there, bare] = [saved ?? (await known()), (address: string) => address.replace(/(?<!\/)\/+$/, "")];
+      const own = there && bare(there.baseUrl) === bare(baseUrl) ? { name: there.name, headers: there.headers ?? {} } : {};
+      const probe = await client.post<ProbeResponse>("/providers/probe", { kind, baseUrl, apiKey, ...own });
       if (!probe.ok) {
         say(`${YELLOW}!${RESET} ${probe.error ?? "the endpoint did not answer"}`);
         return fail("Refusing to write a profile that does not answer.", "Re-run with --no-probe to write it anyway.");
@@ -96,7 +102,7 @@ export async function provider(client: Client, args: string[]): Promise<void> {
     const answer = await client.post<{ restartRequired?: boolean }>("/providers", {
       name,
       kind,
-      ...(baseUrl ? { baseUrl } : {}),
+      baseUrl,
       ...(apiKey ? { apiKey } : {}),
     });
     saidSaved(`profile ${BOLD}${name}${RESET}`, answer);
@@ -105,8 +111,12 @@ export async function provider(client: Client, args: string[]): Promise<void> {
 
   if (action === "rm" || action === "delete") {
     if (!name) return usageError("Which profile?", "nouride provider rm <name>");
-    const answer = await client.del<{ restartRequired?: boolean }>(`/providers/${encodeURIComponent(name)}`);
-    return saidSaved(`removed ${BOLD}${name}${RESET}`, answer);
+    const answer = await client.del<{ restartRequired?: boolean; secret?: string; keyStays?: "used" | "failed" }>(`/providers/${encodeURIComponent(name)}`);
+    saidSaved(`removed ${BOLD}${name}${RESET}`, answer);
+    if (!answer.secret) return;
+    if (!answer.keyStays) return say(`${DIM}  its saved key ${answer.secret} is deleted${RESET}`);
+    if (answer.keyStays === "used") return say(`${DIM}  its saved key ${answer.secret} stays: something else uses it${RESET}`);
+    return say(`${YELLOW}!${RESET} its saved key ${answer.secret} could not be deleted: nouride secret rm ${answer.secret}`);
   }
 
   usageError(`Unknown provider action "${action}".`, "Use: list, add <name>, set <name>, rm <name>");

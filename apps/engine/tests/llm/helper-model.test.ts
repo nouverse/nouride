@@ -123,7 +123,8 @@ describe("a compaction whose helper model cannot answer", () => {
     const ownAsked: string[] = [];
     const result = await compact(summarizer(silent(helperAsked), answering(ownAsked)));
     expect(result.failed).toBe(true);
-    expect(helperAsked.length).toBe(2);
+    // Once: an answer asked for in one piece, as here where nothing is streamed, is not paid for twice.
+    expect(helperAsked.length).toBe(1);
     expect(ownAsked).toEqual([]);
   });
 

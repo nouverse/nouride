@@ -27,6 +27,8 @@ const ACCOUNTS = {
 /** A token of a shape the registry knows, made here: no real one is written in a test. */
 const GITHUB_TOKEN = `ghp_${"a1B2c3D4e5F6g7H8i9J0".repeat(2).slice(0, 36)}`;
 const STORED = "s3cr3t-value-kept-in-the-store-0001";
+/** What a test stores while it runs. */
+const stored: Record<string, string> = {};
 
 let top: string;
 let root: string;
@@ -81,7 +83,7 @@ beforeAll(() => {
   });
   registerSystemRoutes(control as unknown as ControlApp, {
     ctx: { config, configSource: join(root, "config.toml"), startedAt: Date.now() - 90_000 },
-    secrets: { knownValues: () => ({ GATEWAY_KEY: STORED, SHORT: "abc" }) },
+    secrets: { knownValues: () => ({ GATEWAY_KEY: STORED, SHORT: "abc", ...stored }) },
     // `broken`: a pack that did not load, which is an agent there is still.
     registry: { all: () => [{ config: { id: "nix" } }], everyId: () => new Set(["nix", "broken"]) },
     missions: { running: () => missions },
@@ -223,6 +225,9 @@ describe("a view held to one folder: an agent's Workspace tab, the Workspace tab
       expect((await ask("/system/files/workspace")).body).toEqual({ path: null });
       config.daemon.workspaceDir = join(root, "home", "work");
       expect((await ask("/system/files/workspace")).body).toEqual({ path: "home/work" });
+      // One whose name only begins with two dots is inside.
+      config.daemon.workspaceDir = join(root, "..work");
+      expect((await ask("/system/files/workspace")).body).toEqual({ path: "..work" });
     } finally {
       config.daemon.workspaceDir = inside;
     }
@@ -285,6 +290,23 @@ describe("the data folder, to read", () => {
     const long = (await ask("/system/files/read?path=workspace/long.txt")).body as unknown as SystemFileOpened;
     expect(long).toMatchObject({ kind: "text", truncated: true });
     expect(long.text!.length).toBe(400 * 1024);
+    // What the end of the reading goes through is never shown in half: a credential of a shape it knows, and a letter,
+    // are left out, and a value the store holds is hidden there as anywhere.
+    const most = 400 * 1024;
+    const cuts = [
+      { name: "one", before: 13, cut: ` ${GITHUB_TOKEN}`, end: " ", masked: false },
+      { name: "two", before: 21, cut: ` ${STORED}`, end: " [REDACTED:GATEWAY_KEY]", masked: true },
+      { name: "three", before: 1, cut: "é", end: "", masked: false },
+    ];
+    for (const { name, before, cut, end, masked } of cuts) {
+      put(`workspace/cut-${name}.txt`, `${"a".repeat(most - before)}${cut}\n${"b".repeat(8 * 1024)}`);
+      const read = (await ask(`/system/files/read?path=workspace/cut-${name}.txt`)).body as unknown as SystemFileOpened;
+      expect({ name, truncated: read.truncated, masked: read.masked, after: read.text!.slice(most - before) }).toEqual({ name, truncated: true, masked, after: end });
+    }
+    // One that ends before the cut is hidden there and said to be, as in any file.
+    put("workspace/cut-before.txt", `${GITHUB_TOKEN}\n${"a".repeat(500 * 1024)}`);
+    const before = (await ask("/system/files/read?path=workspace/cut-before.txt")).body as unknown as SystemFileOpened;
+    expect(before).toMatchObject({ truncated: true, masked: true, text: expect.stringMatching(/^\[hidden: [^\]]+\]\na+$/) });
     const blob = (await ask("/system/files/read?path=workspace/blob.bin")).body as unknown as SystemFileOpened;
     expect(blob).toEqual({ entry: expect.objectContaining({ name: "blob.bin", sizeBytes: 5 }), kind: "other" });
   });
@@ -350,8 +372,8 @@ describe("a file to keep", () => {
     // What is not words, and what a browser would show: handed over as they are.
     expect([...(await download("workspace/blob.bin")).bytes!]).toEqual([1, 2, 0, 3, 4]);
     expect((await download("workspace/clip.mp4")).headers.get("content-disposition")).toBe('attachment; filename="clip.mp4"');
-    // A name a header cannot carry is made one it can.
-    expect((await download('workspace/we"ird\u00e9.txt')).headers.get("content-disposition")).toBe('attachment; filename="we_ird_.txt"');
+    // A name a header cannot carry is made one it can, and goes along whole.
+    expect((await download('workspace/we"ird\u00e9.txt')).headers.get("content-disposition")).toBe("attachment; filename=\"we_ird_.txt\"; filename*=UTF-8''we%22ird%C3%A9.txt");
   });
 
   test("asked first, it says only whether it would be handed over", async () => {
@@ -387,6 +409,17 @@ describe("a file to keep", () => {
     expect((await download("workspace/draft.txt")).status).toBe(200);
   });
 
+  test("a file that holds what was stored since it was asked about is read again", async () => {
+    put("workspace/gateway.txt", "the gateway's is kept-since-this-morning-0001\n");
+    expect((await download("workspace/gateway.txt")).status).toBe(200);
+    stored.LATER = "kept-since-this-morning-0001";
+    try {
+      expect((await download("workspace/gateway.txt")).body).toMatchObject({ reason: "masked" });
+    } finally {
+      delete stored.LATER;
+    }
+  });
+
   test("a secret, the database and what is outside are refused as they are when read", async () => {
     const said = async (path: string) => {
       const answer = await download(path);
@@ -417,6 +450,10 @@ describe("deleting what agents left behind", () => {
     );
     expect(folder).toMatchObject({ entry: { name: "report", path: "workspace/shared/report", kind: "folder" }, files: 3, more: false });
     expect((await weighed("workspace/shared/report/BRIEF.md")).body).toMatchObject({ entry: { name: "BRIEF.md", kind: "file" }, files: 1, more: false, bytes: 10 });
+    // A folder of many thousands of files is counted for longer than a silent connection is kept.
+    const kept: number[] = [];
+    await app.request("/system/files/weigh?path=workspace/shared/report", {}, { keepOpen: (seconds: number) => void kept.push(seconds) });
+    expect(kept).toEqual([0]);
     // Asking deletes nothing.
     expect(existsSync(join(root, "workspace/shared/report/BRIEF.md"))).toBe(true);
     expect(audited).toEqual([]);

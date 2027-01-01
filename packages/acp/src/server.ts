@@ -37,7 +37,16 @@ export interface SessionChannel {
   requestPermission(toolCall: ToolCall, options: PermissionOption[]): Promise<PermissionOutcome>;
 }
 
+/** The program on the other end, as it says itself what it is. */
+export interface Speaker {
+  name: string;
+  title?: string;
+  version?: string;
+}
+
 export interface AcpAgentHandlers {
+  /** The client said who it is, before it asks for anything. One that says nothing of itself is not told of. */
+  introduced?(client: Speaker): void;
   /** `meta`: what the client asked of the agent's own for the session, as its `_meta` came; so for one reopened. */
   newSession(params: { cwd: string; mcpServers: McpServer[]; meta?: unknown }): Promise<NewSessionResult>;
   /** Reopen a session, replaying its history through `channel.update` before answering, with its options where it has any. Absent: not offered. */
@@ -103,6 +112,12 @@ export class AcpServer {
     };
   }
 
+  private introduced(info: unknown): void {
+    const { name, title, version } = (info ?? {}) as Record<string, unknown>;
+    if (typeof name !== "string" || !name) return;
+    this.options.handlers.introduced?.({ name, ...(typeof title === "string" ? { title } : {}), ...(typeof version === "string" ? { version } : {}) });
+  }
+
   private notified(method: string, params: unknown): void {
     if (method !== "session/cancel") return;
     const sessionId = (params as { sessionId?: unknown } | undefined)?.sessionId;
@@ -114,6 +129,7 @@ export class AcpServer {
     const { handlers } = this.options;
     switch (method) {
       case "initialize":
+        this.introduced(p.clientInfo);
         // The version is ours to answer: one speaking another is the editor's to refuse.
         return {
           protocolVersion: ACP_PROTOCOL_VERSION,

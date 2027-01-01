@@ -77,7 +77,7 @@ const key = "a".repeat(64);
 
 /** A connection with the events it handed up, by type, and what it noted of its reconnects. */
 function number() {
-  const events: { type: string; status?: string; text?: string; reason?: string; media?: { path: string; held?: string }; ids?: string[]; action?: string; chatId?: string; people?: { id: string }[] }[] = [];
+  const events: { type: string; status?: string; text?: string; reason?: string; media?: { path: string; kind?: string; held?: string; recorded?: true }; ids?: string[]; action?: string; chatId?: string; people?: { id: string }[] }[] = [];
   const waits: { in_ms: number; attempt: number }[] = [];
   const notes: string[] = [];
   const connection = new Connection({
@@ -196,6 +196,13 @@ seen.aBurst = { fetched: burst.length, atOnce: downloads.most, whole: burst.ever
 // The two restarted connections opened sockets of their own: put away, so the count below is the run's own.
 sockets.length = shopsSockets;
 shop.waited();
+
+// ── a voice note, a song and a round video note for one: which of them were recorded as they were sent is handed up
+const sound = (id: string, content: Record<string, unknown>) => ({ key: { remoteJid: "628111@s.whatsapp.net", id, fromMe: false }, message: content, messageTimestamp: 5, pushName: "Budi" });
+const recordings = [sound("m-voice", { audioMessage: { mimetype: "audio/ogg", ptt: true } }), sound("m-song", { audioMessage: { mimetype: "audio/mpeg" } }), sound("m-round", { ptvMessage: { mimetype: "video/mp4" } })];
+newestOn(shopFirst.auth).fire("messages.upsert", { type: "notify", messages: recordings });
+await came(() => shop.events.filter((event) => event.type === "message").length === 3);
+seen.recorded = shop.events.splice(0).filter((event) => event.type === "message").map((event) => `${event.media?.kind}:${event.media?.recorded === true}`);
 
 // ── both are told to restart at once: each reconnects, on its own timer
 newestOn(shopFirst.auth).fire("connection.update", closedToRestart);

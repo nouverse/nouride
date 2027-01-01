@@ -8,10 +8,16 @@
  */
 
 import { fileExists, join, readTextFile } from "@nouride/runtime";
+import { APP_KEY } from "@nouride/shared";
 import { unauthorizedMessage } from "./diagnose.ts";
 import { awaitControlToken } from "./token-wait.ts";
 import { aside, fail, heard } from "./ui.ts";
 import { lookAtHealth } from "./wait-back.ts";
+
+/** `wait`: answered when the work is done, however long that takes. Without it `fetch` gives up after about five minutes. */
+interface PostOptions {
+  wait?: true;
+}
 
 /**
  * The wire, typed at the point of use.
@@ -31,7 +37,7 @@ import { lookAtHealth } from "./wait-back.ts";
 export interface Client {
   baseUrl: string;
   get<T = unknown>(path: string): Promise<T>;
-  post<T = unknown>(path: string, body?: unknown): Promise<T>;
+  post<T = unknown>(path: string, body?: unknown, options?: PostOptions): Promise<T>;
   /**
    * Like `get`, but a failure **throws** instead of exiting the process.
    *
@@ -44,7 +50,7 @@ export interface Client {
    */
   softGet<T = unknown>(path: string): Promise<T>;
   /** Like `post`, throwing instead of exiting — for a process that outlives one request (`nouride acp`). */
-  softPost<T = unknown>(path: string, body?: unknown): Promise<T>;
+  softPost<T = unknown>(path: string, body?: unknown, options?: PostOptions): Promise<T>;
   /** For the routes that replace a value rather than create one — retention, a stored secret. */
   put<T = unknown>(path: string, body?: unknown): Promise<T>;
   patch<T = unknown>(path: string, body?: unknown): Promise<T>;
@@ -101,9 +107,10 @@ export type Locate = (options: { soft?: boolean }) => Promise<DaemonPlace>;
  * Build a client against the running daemon, found by `locate`.
  *
  * Port and data directory come from the same config the daemon read, so the CLI does not need
- * its own settings — and `$NOURIDE_URL` / `$NOURIDE_TOKEN` override for a remote daemon.
+ * its own settings — and `$NOURIDE_URL` / `$NOURIDE_TOKEN` override for a remote daemon. `url`: the address, as a command
+ * was given it.
  */
-export async function connectTo(locate: Locate, options: { soft?: boolean } = {}): Promise<Client> {
+export async function connectTo(locate: Locate, options: { soft?: boolean; url?: string } = {}): Promise<Client> {
   /**
    * Exit for a command the user typed; throw for `doctor`, which has its offline checks on screen by
    * now and reports them before saying it could not get in. The hint rides on the error, as in `bail`.
@@ -112,9 +119,13 @@ export async function connectTo(locate: Locate, options: { soft?: boolean } = {}
     if (options.soft) throw Object.assign(new Error(message), { hint });
     return fail(message, hint);
   };
+  // Told before the daemon is looked for: it would be refused there as a wrong token, and read as a broken install.
+  if (process.env.NOURIDE_TOKEN?.startsWith(APP_KEY)) {
+    stop("$NOURIDE_TOKEN holds the key of a connected app, which opens nothing here.", "Only `nouride acp` takes one. Unset it to ask this machine's own daemon.");
+  }
   const place = await locate(options);
   // `||`, not `??`: `NOURIDE_URL= nouride status` means "not set", and an empty string is no URL to fetch.
-  const baseUrl = process.env.NOURIDE_URL || `http://localhost:${place.port}`;
+  const baseUrl = options.url || process.env.NOURIDE_URL || `http://localhost:${place.port}`;
 
   const tokenPath = join(place.dataDir, ".control-token");
   let token = process.env.NOURIDE_TOKEN;
@@ -163,25 +174,30 @@ export async function connectTo(locate: Locate, options: { soft?: boolean } = {}
    */
   //
   // Asked before the first request rather than here, so a command asked wrongly still says so before anything is
-  // reached for — and once, whatever follows.
+  // reached for. Only "this install's daemon" is remembered: `nouride acp` lives through a restart, and a refusal kept
+  // was said for ever after one request made while the daemon was down. Requests made at once share one look.
   let checked: Promise<{ message: string; hint: string } | null> | undefined;
+  const look = async () => {
+    if (process.env.NOURIDE_TOKEN) return null;
+    const answering = await probeInstall(baseUrl);
+    const mine = place.install;
+    if (!answering.reached) return { message: `Cannot reach the daemon at ${baseUrl}.`, hint: `Is it running? ${place.startHint()}` };
+    if (answering.install === mine) return null;
+    return {
+      message:
+        answering.install === undefined
+          ? `What answers at ${baseUrl} is not this install's daemon, so its token was not sent.`
+          : `The daemon at ${baseUrl} belongs to another install (${answering.install}), not this one (${mine}), so its token was not sent.`,
+      hint: "Run it from the install whose daemon that is, or set $NOURIDE_URL with $NOURIDE_TOKEN for a daemon elsewhere.",
+    };
+  };
   const refusal = () =>
-    (checked ??= (async () => {
-      if (process.env.NOURIDE_TOKEN) return null;
-      const answering = await probeInstall(baseUrl);
-      const mine = place.install;
-      if (!answering.reached) return { message: `Cannot reach the daemon at ${baseUrl}.`, hint: `Is it running? ${place.startHint()}` };
-      if (answering.install === mine) return null;
-      return {
-        message:
-          answering.install === undefined
-            ? `What answers at ${baseUrl} is not this install's daemon, so its token was not sent.`
-            : `The daemon at ${baseUrl} belongs to another install (${answering.install}), not this one (${mine}), so its token was not sent.`,
-        hint: "Run it from the install whose daemon that is, or set $NOURIDE_URL with $NOURIDE_TOKEN for a daemon elsewhere.",
-      };
-    })());
+    (checked ??= look().then((why) => {
+      if (why) checked = undefined;
+      return why;
+    }));
 
-  const request = async (method: string, path: string, body?: unknown, soft = false) => {
+  const request = async (method: string, path: string, body?: unknown, soft = false, { wait }: PostOptions = {}) => {
     /**
      * Exit for a command the user typed; throw for something polled behind their back.
      *
@@ -210,13 +226,16 @@ export async function connectTo(locate: Locate, options: { soft?: boolean } = {}
 
     let res: Response;
     try {
+      // A form goes as it is, with the files in it: `fetch` writes its type, with the boundary between them.
+      const form = body instanceof FormData;
       res = await fetch(`${baseUrl}/api/control${path}`, {
         method,
         headers: {
           "x-nouride-token": token,
-          ...(body === undefined ? {} : { "content-type": "application/json" }),
+          ...(body === undefined || form ? {} : { "content-type": "application/json" }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }),
+        ...(wait ? { timeout: false } : {}),
       });
     } catch (err) {
       // A request the daemon took up and is still working on — a memory pass filing with a slow model — ends here too
@@ -280,9 +299,9 @@ export async function connectTo(locate: Locate, options: { soft?: boolean } = {}
   return {
     baseUrl,
     get: <T>(path: string) => request("GET", path) as Promise<T>,
-    post: <T>(path: string, body?: unknown) => request("POST", path, body) as Promise<T>,
+    post: <T>(path: string, body?: unknown, options?: PostOptions) => request("POST", path, body, false, options) as Promise<T>,
     softGet: <T>(path: string) => request("GET", path, undefined, true) as Promise<T>,
-    softPost: <T>(path: string, body?: unknown) => request("POST", path, body, true) as Promise<T>,
+    softPost: <T>(path: string, body?: unknown, options?: PostOptions) => request("POST", path, body, true, options) as Promise<T>,
     put: <T>(path: string, body?: unknown) => request("PUT", path, body) as Promise<T>,
     patch: <T>(path: string, body?: unknown) => request("PATCH", path, body) as Promise<T>,
     del: <T>(path: string) => request("DELETE", path) as Promise<T>,

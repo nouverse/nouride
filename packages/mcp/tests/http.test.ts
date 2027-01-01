@@ -8,7 +8,8 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { sseTransport, streamableHttpTransport } from "../src/http.ts";
-import type { McpTransportHandlers } from "../src/client.ts";
+import { McpClient, McpError, type McpTransportHandlers } from "../src/client.ts";
+import { MCP_PROTOCOL_VERSION } from "../src/protocol.ts";
 import { eventually } from "./wait.ts";
 
 interface Call {
@@ -56,6 +57,17 @@ function eventStream(chunks: string[]): Response {
     }),
     { headers: { "content-type": "text/event-stream" } },
   );
+}
+
+/** An answer of 200 MB, for a server that never comes to its end: how much of it was read, and whether it was let go of. */
+function endless(init: ResponseInit) {
+  const seen = { megabytes: 0, cancelled: false };
+  const piece = new Uint8Array(1024 * 1024).fill(97);
+  const body = new ReadableStream<Uint8Array>({
+    pull: (controller) => ((seen.megabytes += 1) > 200 ? controller.close() : controller.enqueue(piece)),
+    cancel: () => void (seen.cancelled = true),
+  });
+  return { response: new Response(body, init), seen };
 }
 
 /** Collects what a transport hands back, so a test can await one message without timers. */
@@ -188,6 +200,30 @@ describe("streamable-http", () => {
     expect(reply.id).toBe(7);
     expect(reply.error.message).toContain("500");
     await transport.close();
+  });
+
+  test("an answer without an end fails its call, and is let go of", async () => {
+    for (const [type, said] of [["application/json", "the answer is longer than 128.0MB"], ["text/event-stream", "the stream sent an event longer than 128.0MB"]] as const) {
+      const { response, seen } = endless({ headers: { "content-type": type } });
+      stubFetch(() => response);
+      const c = collector();
+      streamableHttpTransport({ url: "https://mcp.example/rpc" })(c.handlers).send(REQUEST);
+      await c.settled();
+      expect(JSON.parse(c.messages[0]!)).toMatchObject({ id: 7, error: { message: expect.stringContaining(said) } });
+      expect(seen.cancelled).toBe(true);
+      expect(seen.megabytes).toBeLessThan(140);
+    }
+  });
+
+  test("a refusal whose page has no end is said by its status", async () => {
+    const { response, seen } = endless({ status: 500 });
+    stubFetch(() => response);
+    const c = collector();
+    streamableHttpTransport({ url: "https://mcp.example/rpc" })(c.handlers).send(REQUEST);
+    await c.settled();
+    expect(JSON.parse(c.messages[0]!)).toMatchObject({ id: 7, error: { message: "HTTP 500" } });
+    expect(seen).toMatchObject({ cancelled: true });
+    expect(seen.megabytes).toBeLessThan(10);
   });
 
   test("a 401 says it is the credential, not the address", async () => {
@@ -343,7 +379,7 @@ const NOTIFICATION = JSON.stringify({ jsonrpc: "2.0", method: "notifications/ini
  * so once it is said, anything the earlier POST led to has been said before it.
  */
 const SENTINEL = JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/list" });
-const SENTINEL_REFUSED = JSON.stringify({ jsonrpc: "2.0", id: 8, error: { code: -32000, message: "HTTP 500" } });
+const SENTINEL_REFUSED = JSON.stringify({ jsonrpc: "2.0", id: 8, error: { code: -32000, message: "HTTP 500", data: { "nouride/http": 500 } } });
 
 /** A `fetch` that never answers, and rejects only when its signal fires — a request still in flight. */
 function hangingFetch() {
@@ -447,14 +483,14 @@ describe("streamable-http, each decision", () => {
     await transport.close();
   });
 
-  test("the failure handed back is a JSON-RPC server error for that id", async () => {
+  test("the failure handed back is a JSON-RPC server error for that id, with the status it came of", async () => {
     stubFetch(() => new Response("", { status: 500 }));
     const sink = collector();
     const transport = streamableHttpTransport({ url: "https://mcp.test/mcp" })(sink.handlers);
     transport.send(REQUEST);
     await sink.settled();
 
-    expect(JSON.parse(sink.messages[0]!)).toEqual({ jsonrpc: "2.0", id: 7, error: { code: -32000, message: "HTTP 500" } });
+    expect(JSON.parse(sink.messages[0]!)).toEqual({ jsonrpc: "2.0", id: 7, error: { code: -32000, message: "HTTP 500", data: { "nouride/http": 500 } } });
     await transport.close();
   });
 
@@ -467,6 +503,27 @@ describe("streamable-http, each decision", () => {
 
     expect(JSON.parse(sink.messages[0]!).error.message).toBe(`HTTP 500: ${"x".repeat(299)}y`);
     await transport.close();
+  });
+
+  test("an error body that is JSON is quoted by the sentence it holds, and as it came where it holds none", async () => {
+    const says = [
+      ['{"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"Try again in 5 seconds."}}', "Try again in 5 seconds."],
+      ['{"error":"invalid_token","error_description":"The token has expired."}', "The token has expired."],
+      ['{"statusCode":429,"message":"Too many requests"}', "Too many requests"],
+      ['{"detail":"Not found"}', "Not found"],
+      ['{"error":null,"message":" ","code":7}', '{"error":null,"message":" ","code":7}'],
+      ['{"detail":[{"loc":["body"]}]}', '{"detail":[{"loc":["body"]}]}'],
+      ['{"error": cut', '{"error": cut'],
+    ] as const;
+    for (const [body, said] of says) {
+      stubFetch(() => new Response(body, { status: 429 }));
+      const sink = collector();
+      const transport = streamableHttpTransport({ url: "https://mcp.test/mcp" })(sink.handlers);
+      transport.send(REQUEST);
+      await sink.settled();
+      expect(JSON.parse(sink.messages[0]!).error.message).toBe(`HTTP 429: ${said}`);
+      await transport.close();
+    }
   });
 
   test("a 403 is the credential too; a 404 is not", async () => {
@@ -624,7 +681,7 @@ describe("sse, each decision", () => {
     transport.send(REQUEST);
     await sink.settled();
 
-    expect(JSON.parse(sink.messages[0]!)).toEqual({ jsonrpc: "2.0", id: 7, error: { code: -32000, message: "HTTP 404: missing" } });
+    expect(JSON.parse(sink.messages[0]!)).toEqual({ jsonrpc: "2.0", id: 7, error: { code: -32000, message: "HTTP 404: missing", data: { "nouride/http": 404 } } });
     expect(sink.logs).toEqual([]);
     s.end();
     await transport.close();
@@ -769,5 +826,52 @@ describe("sse, each decision", () => {
     const transport = sseTransport({ url: "http://127.0.0.1:9/sse", idlePingMs: 5 })({ onMessage: () => {}, onClose: () => {} });
     expect(transport.idlePingMs).toBe(5);
     void transport.close();
+  });
+});
+
+describe("why a call failed", () => {
+  /** A server that takes the handshake, and `then` answers the call: as what the caller learns of its failure. */
+  async function failed(then: () => Response | Promise<Response>, { timeoutMs = 5_000, session = {} }: { timeoutMs?: number; session?: Record<string, string> } = {}) {
+    stubFetch(({ body }) => {
+      const { id, method } = JSON.parse(body ?? "{}") as { id?: number; method?: string };
+      if (method === "initialize") return json({ jsonrpc: "2.0", id, result: { protocolVersion: MCP_PROTOCOL_VERSION, capabilities: {}, serverInfo: { name: "test" } } }, session);
+      return id === undefined ? new Response(null, { status: 202 }) : then();
+    });
+    const client = new McpClient({ name: "test", transport: streamableHttpTransport({ url: "https://mcp.test/mcp", timeoutMs }), timeoutMs });
+    await client.connect();
+    const error = (await client.callTool("look", {}).catch((err: unknown) => err)) as McpError;
+    await client.close();
+    expect(error).toBeInstanceOf(McpError);
+    return { status: error.status, unanswered: error.unanswered, message: error.message };
+  }
+
+  test("a server that refuses it says with which status, and one that is not there says nothing at all", async () => {
+    expect(await failed(() => new Response("busy", { status: 503 }))).toEqual({ status: 503, unanswered: false, message: "tools/call failed: HTTP 503: busy (code -32000)" });
+    expect(await failed(() => Promise.reject(new Error("connection refused")))).toEqual({ status: undefined, unanswered: true, message: "tools/call failed: connection refused (code -32000)" });
+  });
+
+  test("an error the server itself answers with is an answer, with no status of its own", async () => {
+    expect(await failed(() => json({ jsonrpc: "2.0", id: 2, error: { code: -32602, message: "no such tool" } }))).toEqual({ status: undefined, unanswered: false, message: "tools/call failed: no such tool (code -32602)" });
+  });
+
+  test("one that never answers was not refused: what was asked may have been done", async () => {
+    expect(await failed(() => new Promise<Response>(() => {}), { timeoutMs: 40 })).toMatchObject({ status: undefined, unanswered: true });
+  });
+
+  test("an answer that ends without one to the call, or that is none, fails it at once", async () => {
+    const none = { status: undefined, unanswered: true, message: '"test" sent no answer to this call' };
+    const begun = `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/message", params: { level: "info", data: "begun" } })}\n\n`;
+    // Long over the test's own time, if either waited for it.
+    const timeoutMs = 600_000;
+    expect(await failed(() => new Response(begun, { headers: { "content-type": "text/event-stream" } }), { timeoutMs })).toEqual(none);
+    expect(await failed(() => new Response("<h1>Welcome</h1>", { headers: { "content-type": "text/html" } }), { timeoutMs })).toEqual(none);
+  });
+
+  test("one that only took the call, to answer it on its own stream, is waited for", async () => {
+    expect(await failed(() => new Response(null, { status: 202 }), { timeoutMs: 40 })).toMatchObject({ unanswered: true, message: expect.stringContaining("did not answer tools/call within 40ms") });
+  });
+
+  test("a session the server dropped is its refusal too, with its status", async () => {
+    expect(await failed(() => new Response("gone", { status: 404 }), { session: { "mcp-session-id": "abc123" } })).toMatchObject({ status: 404, unanswered: false });
   });
 });

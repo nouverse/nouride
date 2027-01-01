@@ -99,6 +99,19 @@ import missionWord from "./migrations/116_mission_word.sql" with { type: "text" 
 import roomTopics from "./migrations/117_room_topics.sql" with { type: "text" };
 import conversationPins from "./migrations/118_conversation_pins.sql" with { type: "text" };
 import quotedMessages from "./migrations/119_quoted_messages.sql" with { type: "text" };
+import appConnections from "./migrations/120_app_connections.sql" with { type: "text" };
+import appKeyAgain from "./migrations/121_app_key_again.sql" with { type: "text" };
+import missionByApp from "./migrations/122_mission_by_app.sql" with { type: "text" };
+import appSignIn from "./migrations/123_app_sign_in.sql" with { type: "text" };
+import missionCards from "./migrations/124_mission_cards.sql" with { type: "text" };
+import appAccount from "./migrations/125_app_account.sql" with { type: "text" };
+import missionCardAsks from "./migrations/126_mission_card_asks.sql" with { type: "text" };
+import documentsReadAgain from "./migrations/127_documents_read_again.sql" with { type: "text" };
+import draftBasedOn from "./migrations/128_draft_based_on.sql" with { type: "text" };
+import accessNotFor from "./migrations/129_access_not_for.sql" with { type: "text" };
+import accessKnownAs from "./migrations/130_access_known_as.sql" with { type: "text" };
+import factMarks from "./migrations/131_fact_marks.sql" with { type: "text" };
+import sessionKeys from "./migrations/132_session_keys.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -170,6 +183,19 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 117, name: "117_room_topics.sql", sql: roomTopics },
   { version: 118, name: "118_conversation_pins.sql", sql: conversationPins },
   { version: 119, name: "119_quoted_messages.sql", sql: quotedMessages },
+  { version: 120, name: "120_app_connections.sql", sql: appConnections },
+  { version: 121, name: "121_app_key_again.sql", sql: appKeyAgain },
+  { version: 122, name: "122_mission_by_app.sql", sql: missionByApp },
+  { version: 123, name: "123_app_sign_in.sql", sql: appSignIn },
+  { version: 124, name: "124_mission_cards.sql", sql: missionCards },
+  { version: 125, name: "125_app_account.sql", sql: appAccount },
+  { version: 126, name: "126_mission_card_asks.sql", sql: missionCardAsks },
+  { version: 127, name: "127_documents_read_again.sql", sql: documentsReadAgain },
+  { version: 128, name: "128_draft_based_on.sql", sql: draftBasedOn },
+  { version: 129, name: "129_access_not_for.sql", sql: accessNotFor },
+  { version: 130, name: "130_access_known_as.sql", sql: accessKnownAs },
+  { version: 131, name: "131_fact_marks.sql", sql: factMarks },
+  { version: 132, name: "132_session_keys.sql", sql: sessionKeys },
 ];
 
 /**

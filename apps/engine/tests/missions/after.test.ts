@@ -282,3 +282,38 @@ describe("the decision alone", () => {
     expect(heldBack(second, [second], SETTINGS, () => ({ ...first, status: "done" }))).toBeNull();
   });
 });
+
+describe("the one it followed removed after it ended done", () => {
+  async function doneFirst() {
+    const h = await missionsHarness({ settings: { perAgent: 1, maxRunning: 2 } });
+    const first = await h.start("ship the gate");
+    h.turn(first, {}, () => h.missions.claim(first.id, { kind: "done", summary: "s", report: "r", files: [] }));
+    await h.settle();
+    expect(now(h, first).status).toBe("done");
+    const busy = await h.start("something else");
+    const second = await h.start("ship the release", { after: first.id });
+    expect(now(h, second).status).toBe("queued");
+    return { h, first, busy, second };
+  }
+
+  test.each([
+    { how: "deleted by a person", remove: (h: Harness, first: Mission) => h.missions.delete(first.id, "Sam") },
+    { how: "swept by retention", remove: (h: Harness) => (h.tick(40 * 24 * 60 * 60_000), h.store.sweep(30, h.now())) },
+  ])("one queued behind it starts all the same: $how", async ({ remove }) => {
+    const { h, first, busy, second } = await doneFirst();
+    await remove(h, first);
+    h.missions.stop(busy.id, "Sam");
+    await h.settle();
+    expect(now(h, second)).toMatchObject({ status: "running", after: null, reason: null });
+  });
+
+  test("one removed before it ended done still holds those that follow it", async () => {
+    const h = await missionsHarness();
+    const first = await h.start("ship the gate");
+    const second = await h.start("ship the release", { after: first.id });
+    h.missions.forget(first.id, "Sam");
+    await h.settle();
+    h.missions.schedule();
+    expect(now(h, second)).toMatchObject({ status: "waiting", waitKind: "after", after: first.id });
+  });
+});

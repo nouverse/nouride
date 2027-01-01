@@ -5,7 +5,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
 import { nameHandedTools, ONCE_HANDED, withHandedTools } from "@/boot/tools-by-name.ts";
@@ -114,5 +115,22 @@ describe("after it", () => {
   test("a file that does not parse is left for the loader to say so", () => {
     const broken = "[tools\nenabled = [";
     expect(withHandedTools(broken)).toBe(broken);
+  });
+
+  test("a file nobody can read does not stop the start either, and its pack is tried again: a pipe, or one of somebody else's", async () => {
+    for (const how of ["pipe", ...(process.getuid?.() === 0 ? [] : ["closed"])]) {
+      const agentsDir = install({ broken: LISTED, coder: LISTED });
+      const [state, file] = [rows(), join(agentsDir, "broken", "config.toml")];
+      if (how === "closed") chmodSync(file, 0);
+      else {
+        rmSync(file);
+        spawnSync("mkfifo", [file]);
+      }
+      expect([how, await nameHandedTools({ agentsDir, state })]).toEqual([how, ["coder"]]);
+      expect(JSON.parse(state.kept.get("tools-by-name")!).failed).toEqual(["broken"]);
+      rmSync(file);
+      writeFileSync(file, LISTED);
+      expect(await nameHandedTools({ agentsDir, state })).toEqual(["broken"]);
+    }
   });
 });

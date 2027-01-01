@@ -22,7 +22,7 @@
  * a second thing to truncate, and a second thing to forget about.
  */
 
-import type { Message } from "discord.js";
+import { MessageReferenceType, type Message } from "discord.js";
 
 /**
  * `https://discord.com/channels/<guild>/<channel>/<message>`.
@@ -57,7 +57,8 @@ export function parseMessageLink(text: string): { channelId: string; messageId: 
  * slash command sent as a reply, `/approve` on an approval prompt included.
  */
 async function quotedContext(message: Message): Promise<QuotedContext> {
-  if (!message.reference?.messageId) return {};
+  // A forward's reference is where its words came from, not a message being answered.
+  if (!message.reference?.messageId || message.reference.type === MessageReferenceType.Forward) return {};
 
   try {
     const quoted = await message.fetchReference();

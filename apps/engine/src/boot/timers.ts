@@ -20,6 +20,7 @@ import type { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { askThroughCli } from "@/modules/external-agents/helper-provider.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
+import { whoseOneToOne } from "@/modules/pipeline/known-rooms.ts";
 import { ConversationPinStore } from "@/modules/sessions/conversation-pins.store.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
@@ -79,6 +80,7 @@ type UpkeepStores = Pick<
   Stores,
   | "db" | "attachments" | "attachmentIndex" | "usage" | "sessions" | "turns" | "chatEvents" | "roomMessages" | "jobs"
   | "spill" | "uploads" | "audit" | "logStore" | "cron" | "drafts" | "durable" | "notes" | "providers" | "state" | "keptFolders"
+  | "mcpTokens"
 >;
 
 /**
@@ -99,7 +101,7 @@ export function startUpkeep(
     /** The knowledge base's wait for room, filled in here once the box's load is sampled (0.8.20). */
     knowledgeRoom: { wait?: () => Promise<unknown> };
     /** The agents' coding CLIs: one prompt of a helper job is answered there for an agent with no model of Nouride's. */
-    externalAgents?: Pick<ExternalAgents, "connection">;
+    externalAgents?: Pick<ExternalAgents, "connection" | "forgetSession">;
     /** The pipeline, read when a morning line is sent: it is built after the timers. */
     pipeline: Parameters<typeof startMorning>[0]["pipeline"];
   },
@@ -124,6 +126,7 @@ export function startUpkeep(
     memoryChanges: new MemoryStateStore(db),
     notes: stores.notes,
     skillReview: input.skillReview,
+    forgetCliSession: (agentId, gatewayId, chatId) => input.externalAgents?.forgetSession(agentId, gatewayId, chatId),
     goneAgents: { folders: stores.keptFolders, agentsThere: () => input.registry.everyId() },
     agentFolders: () => input.registry.all().map((agent) => ({ agentId: agent.config.id, own: privateWorkspace(config.daemon.workspaceDir, agent.config.id) })),
   });
@@ -145,7 +148,10 @@ export function startUpkeep(
     cron,
     missions: input.missions,
     approvals: () => approvals,
+    nameOfApp: (connection) => stores.mcpTokens.nameOf(connection),
+    nameOf: (agentId) => input.registry.get(agentId)?.config.displayName || agentId,
     usage,
+    whose: (gatewayId, chatId) => whoseOneToOne(stores, gatewayId, chatId),
     pipeline: input.pipeline,
     state: stores.state,
     openOn: (gatewayId) => isOpenAgent(input.registry.get(config.gateways.find((gateway) => gateway.id === gatewayId)?.agent ?? "")),

@@ -153,7 +153,7 @@ export function registerExternalAgentRoutes(control: ControlApp, deps: ControlDe
     const [cli, account] = [c.req.param("cli"), c.req.param("name")];
     const removed = await deps.externalAgents.accounts.remove(cli, account, deps.registry.all());
     if (!removed.ok) {
-      return c.json({ error: removed.error, plain: `${removed.users.join(", ")} still ${removed.users.length === 1 ? "uses" : "use"} this account. Move ${removed.users.length === 1 ? "it" : "them"} to another one first.` }, 409);
+      return c.json({ error: removed.error, plain: `${removed.users.join(", ")} still ${removed.users.length === 1 ? "uses" : "use"} this account. ${removed.todo}` }, 409);
     }
     // Whether a token went with it, and why not when it stayed: a list that lost an account and kept its secret is then
     // this delete, said so, or not this delete at all.

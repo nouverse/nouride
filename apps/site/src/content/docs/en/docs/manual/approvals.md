@@ -37,6 +37,10 @@ request was asked in, whatever id is typed.
 When the agent you talk to in a DM asks another agent for help, and that one needs a yes, the question comes
 in the same DM, from the bot you are talking to, and names the agent that asks (0.8.73).
 
+When work a [connected app](/en/docs/manual/connected-apps/) gave an agent needs a yes, the question comes in your
+chat and on **Work**, with the app's name on it. The app answers in your place only where you turned on **Answer
+approvals** for it.
+
 **A question only an admin answers** (a change to an agent's persona, an agent deleted, a change to who People says a person is, a
 program installed for every agent, a folder of this machine given to an agent, a connector or a saved secret an agent
 asks for, somebody let in to write, a [setting](#when-an-agent-asks-to-change-a-setting) that is not an everyday one)
@@ -67,6 +71,13 @@ on that same question rather than asking a second time; one with less expires, a
 A crash or a power cut keeps it the same way: who asked and what `/approve always` would remember are
 kept with the question from the moment it is asked, so in a group the person who asked can still answer
 it, and `always` still remembers.
+
+An answered question stays on record as long as the audit log does (`[retention] audit_days`), with the
+call it was about. A credential in that call is there while the question waits, so you see what you
+answer, and from 0.8.74 it is not kept after that: once the question is answered or expires, it reads
+`[redacted:…]` instead. It is known by its form or by the name in front of it (`PGPASSWORD=…`), as in the
+audit log, so a password that a program takes as an option (`mysql -p…`, `curl -u name:…`) stays as it
+was written.
 
 ## How much gets asked at all
 
@@ -162,8 +173,16 @@ each naming what to write instead: `careful`, or taking `exec` out of the agent'
 `allow-always` creates a **grant**: a remembered yes for one exact command, in that directory. A
 command that runs a script is bound to the script's contents too, so editing the script asks again:
 the script an interpreter is handed (`bash deploy.sh`), one run by its path (`./deploy.sh`), and each
-one a command line runs, after any `cd` in it. For `write`, `edit` and the other gated tools, a grant covers that tool anywhere in the agent's own
-workspace; a path outside it asks every time.
+one a command line runs, after any `cd` in it. From 0.8.74 that holds behind another program too
+(`timeout 60 bash deploy.sh`, `bash -c './deploy.sh'`, `bun run deploy.ts`, `uv run deploy.py`), in the home
+folder (`cd ~ && ./deploy.sh`), for a program kept in that folder and for a Python module with its packages
+(`python3 -m tools.deploy`), so a yes given before for such a command is asked for once more. What a script
+starts by itself, or a tool reads from its own file (`npm run build`, `make`), is not looked at: a yes for those
+covers whatever they run. Nor is a script whose place is only known as the line runs (`bash "$DIR/deploy.sh"`).
+A script Nouride may not read is asked about every time. A yes given once is for the script as it was, too: if
+it changed while the question waited, it is not run and the agent asks again. For
+`write`, `edit` and the other gated tools, a grant covers that tool anywhere in the agent's own workspace; a path
+outside it asks every time.
 
 Review and revoke them:
 
@@ -322,9 +341,14 @@ and `xargs` mutate through `-delete` and `-exec`, `sed` and `awk` rewrite in pla
 `git push --force` share a basename.
 
 `blocked`, under `[security.exec]`, is your own veto list, refused before anything else. It beats a
-standing grant and every approval level. A pattern matches a
-program and its flags however they are spelled (`rm -rf` also catches `rm -fr`), or any command line
-that contains it as text, so keep patterns specific: `rm` alone would also refuse `npm run format`.
+standing grant and every approval level.
+
+A pattern of one word matches that word anywhere in the command, alone or as a part of a name: `rm` refuses `rm x`,
+`/bin/rm x`, `git rm x` and `bash -c "rm x"`, and `prod` refuses `docker compose -f compose.prod.yml up`. From 0.8.74 a
+longer word is another word: `rm` no longer refuses `npm run format` or `terraform plan`, nor `docker run --rm`, which
+runs no `rm`. If you mean the longer one too, list both: `blocked = ["prod", "production"]`. Any other pattern matches a
+program and its flags however they are spelled (`rm -rf` also catches `rm -fr`), or any command line that contains it as
+text.
 
 ## Per-tool gating
 
@@ -361,7 +385,11 @@ twit_auth_token = ["*"]                                            # every comma
 
 The model never sees the value, so nothing lands in the prompt, the tool result or the transcript. If
 a command prints it anyway, it comes back as `[REDACTED:TWIT_AUTH_TOKEN]`, and so does a print of only
-its first few characters. It is per agent. A secret kept from an agent's chat (the agent's
+its first few characters. From 0.8.74 so does any longer part of a key, and the value encoded: in base64, as the
+`Authorization: Basic` header that `curl -v` shows, in hex, and in a URL. That catches a slip. A command
+written to print it backwards still does.
+
+It is per agent. A secret kept from an agent's chat (the agent's
 `secret_save`, or an admin's `/secret set`) is added to that agent's pack as `<name> = ["*"]`, so it
 works at once; narrow the line to the commands that need it. A name the pack already binds is left as
 it is.
@@ -410,8 +438,11 @@ The same holds for a command, and it is never refused for it. One that prints a 
 (here or on another machine, `ssh box "cat /srv/app/.env"`, `docker exec`, `kubectl exec`) or prints an
 environment (`env`, `printenv`, `docker inspect`, `kubectl get secret -o yaml`) has each value in its
 output swapped for a `$TMP_SECRET_…` handle before anything keeps it: `DB_URL=$TMP_SECRET_…`, one handle
-per value, labelled with the key and the file (`DB_URL in box:/srv/app/.env`). The keys, the comments, and
-values that are plainly no secret (a number, `true`, `production`, `$OTHER`) stay as they are. The handles
+per value, labelled with the key and the file (`DB_URL in box:/srv/app/.env`). From 0.8.74 a pattern counts as the
+name (`cat .env*`), and a line that a search found in an `.env` goes the same way (`grep -rn DB_ .`). What a program
+takes out of a whole folder without naming the file (`find . -type f | xargs cat`) is not noticed, and neither is a
+value cut out by itself on another machine (`cut -d= -f2`). The keys, the comments, and values that are plainly no secret (a number, `true`, `production`, `$OTHER`) stay as they are, and
+from 0.8.74 so does what a program says of the file, such as that there is none. The handles
 are held for the conversation for an hour, exactly as [a credential sent in chat](/en/docs/manual/chatting/#sending-a-password-or-a-key)
 is: the agent uses one in a command, `psql "$TMP_SECRET_…"`, and never sees the value; `/secret` lists them,
 and `secret_save` keeps one under its key's name. Printed again, the same values are the same handles. A
@@ -419,12 +450,23 @@ run with no conversation to hold them in (a job with no chat) masks them as `[RE
 `set -a; . ./.env; set +a` still works. A
 `git add`, `git commit` or `git push` that would carry one is refused, at every level, naming the file:
 add it to `.gitignore`, or stage the files you mean by name; a person can still commit it themselves.
+It looks at the git commands of the line itself, not at those in a script the line starts. From 0.8.74 it
+follows the line from folder to folder, and refuses one where git takes over 30 seconds to say what it would
+take: name fewer files then.
 And a command that sends one off this machine (`scp`, an upload with `curl`, a gist) asks first,
 under the [secret guard](#the-secret-guard).
 
-Nouride's own secrets are held tighter. A command, or a line typed into a session, that names the
-secret store, a copy of it, or the control token is refused at every approval level, `trusted` included;
-nothing a task needs is in either. The database, the logs and the credentials directory are not
+From 0.8.74 a name that a list of words or colours has too, `auth.json`, `tokens.json` or `authors.yaml`, is not
+enough by itself: what is in the file decides. The words of a sign-in page and a design's colours are read, committed
+and sent as any other file, and a login under the same name is held as before. Where a line writes such a file and
+then adds it, what will be in it is not known yet, so the agent is told to run the git command by itself after it.
+A name that says what it is (`credentials.json`, `secrets.yaml`, an `.env`), and a login in a tool's own folder
+(`~/.codex/auth.json`), needs no look.
+
+Nouride's own secrets are held tighter. A command, or a line typed into a session, that would read the
+secret store, a copy of it, its key or the control token is refused at every approval level, `trusted`
+included: by its name, and from 0.8.74 by a pattern such as `*` or with the whole folder it is in.
+Nothing a task needs is in them. The database, the logs and the credentials directory are not
 refused: an agent still looks back through its own history and logs, and a command uses the files in
 the credentials directory by path. What the store, the control token and those files hold is masked
 out of every tool's result instead, and out of everything that leaves the daemon, however a command

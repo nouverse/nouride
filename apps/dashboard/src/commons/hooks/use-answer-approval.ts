@@ -12,12 +12,12 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
+import { yesTo } from "@/commons/lib/asked-as";
 import type { ApprovalDecision, ApprovalRequest } from "@nouride/wire";
 import { ApiError } from "@/commons/lib/api.client";
 import { useToast } from "@/commons/components/ui/toast";
 
-const ANSWERED: Record<ApprovalDecision, string> = {
-  "allow-once": "Allowed once",
+const ANSWERED: Record<Exclude<ApprovalDecision, "allow-once">, string> = {
   "allow-always": "Allowed, and remembered for next time",
   deny: "Denied",
 };
@@ -36,7 +36,7 @@ export function useAnswerApproval() {
   return useMutation({
     mutationFn: (input: { request: ApprovalRequest; decision: ApprovalDecision }) =>
       api.answerApproval(input.request.id, input.decision),
-    onSuccess: (_answer, { request, decision }) => toast.success(ANSWERED[decision], request.tool),
+    onSuccess: (_answer, { request, decision }) => toast.success(decision === "allow-once" ? yesTo({ ...request, kind: request.preview?.kind }).done : ANSWERED[decision], request.tool),
     onError: (error, { request }) => toast.error(`Could not answer ${request.tool}`, answerFailure(error)),
     // Either way the list is asked again: a 409 means the request is gone, and the card should go with it.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["approvals"] }),

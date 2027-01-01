@@ -108,18 +108,17 @@ export function parseRef(input: string): Ref | string {
       return match ? { kind: "clawhub", ...(match[1] ? { owner: match[1] } : {}), slug: match[2]!, ...(match[3] ? { version: match[3] } : {}) } : usage;
     }
     if (kind.toLowerCase() === "skills.sh") {
-      const parts = rest.replace(/^https?:\/\/(www\.)?skills\.sh\//, "").split("/").filter(Boolean);
-      return parts.length >= 3 ? { kind: "skills.sh", owner: parts[0]!, repo: parts[1]!, skill: parts.slice(2).join("/") } : usage;
+      return skillsShRef(rest.replace(/^https?:\/\/(www\.)?skills\.sh\//, "")) ?? usage;
     }
     return githubRef(rest) ?? usage;
   }
 
   if (/^https?:\/\//i.test(raw)) {
+    if (!URL.canParse(raw)) return usage;
     const url = new URL(raw);
     if (url.hostname === "github.com" || url.hostname === "www.github.com") return githubRef(raw) ?? usage;
     if (url.hostname.endsWith("skills.sh")) {
-      const parts = url.pathname.split("/").filter(Boolean);
-      return parts.length >= 3 ? { kind: "skills.sh", owner: parts[0]!, repo: parts[1]!, skill: parts.slice(2).join("/") } : usage;
+      return skillsShRef(url.pathname) ?? usage;
     }
     if (url.hostname.endsWith("clawhub.ai")) {
       const parts = url.pathname.split("/").filter(Boolean);
@@ -131,6 +130,12 @@ export function parseRef(input: string): Ref | string {
   return githubRef(raw) ?? usage;
 }
 
+function skillsShRef(text: string): Ref | null {
+  const parts = text.split("/").filter(Boolean);
+  if (parts.length < 3 || parts.includes("..")) return null;
+  return { kind: "skills.sh", owner: parts[0]!, repo: parts[1]!, skill: parts.slice(2).join("/") };
+}
+
 function githubRef(text: string): Ref | null {
   let rest = text.trim().replace(/^https?:\/\/(www\.)?github\.com\//i, "").replace(/\.git$/, "");
   let ref: string | undefined;
@@ -140,7 +145,8 @@ function githubRef(text: string): Ref | null {
     rest = rest.slice(0, at.index);
   }
   const parts = rest.split("/").filter(Boolean);
-  if (parts.length < 2) return null;
+  // `..` would be read as a folder of this machine's disk, above the unpacked repository.
+  if (parts.length < 2 || parts.includes("..")) return null;
   const [owner, repo, ...tail] = parts as [string, string, ...string[]];
   // `/tree/<ref>/<path>` and `/blob/<ref>/<path>/SKILL.md`, as copied from the browser.
   if ((tail[0] === "tree" || tail[0] === "blob") && tail[1]) {
@@ -157,7 +163,7 @@ function wellKnownRef(text: string): Ref | null {
     const url = new URL(text.trim());
     if (url.protocol !== "https:") return null;
     const match = /\/\.well-known\/skills\/([^/]+)/.exec(url.pathname);
-    const name = match?.[1] && match[1] !== "index.json" ? match[1] : url.pathname.replace(/^\/+|\/+$/g, "") || undefined;
+    const name = match?.[1] && match[1] !== "index.json" ? match[1] : url.pathname.replace(/^\/+|(?<!\/)\/+$/g, "") || undefined;
     return { kind: "well-known", origin: url.origin, ...(name && !name.includes("/") && !name.startsWith(".") ? { name } : {}) };
   } catch {
     return null;
@@ -207,7 +213,8 @@ async function fromGithub(
     const tarball = join(work, "repo.tar.gz");
     await writeFileAtomic(tarball, await hubBytes(`https://codeload.github.com/${owner}/${repo}/tar.gz/${sha}`, deps, { maxBytes: MAX_TARBALL, timeoutMs: 60_000 }));
     const tree = join(work, "tree");
-    await extractTarGz(tarball, tree);
+    // A repository may hold links anywhere (`CLAUDE.md -> AGENTS.md`): left out, and said of the skills they were in.
+    const { links = [] } = await extractTarGz(tarball, tree, { skipLinks: true });
     // codeload wraps everything in one `<repo>-<sha>/` directory.
     const top = listDir(tree).find((entry) => entry.isDirectory);
     if (!top) throw new HubError(`${owner}/${repo} is empty`);
@@ -231,6 +238,11 @@ async function fromGithub(
     const skills = await Promise.all(
       dirs.map(async (dir) => {
         const skillPath = [path, dir].filter(Boolean).join("/");
+        const inside = [top.name, skillPath, ""].filter((part, at) => part || at === 2).join("/");
+        for (const link of links) {
+          const left = link.startsWith(inside) ? link.slice(inside.length) : "";
+          if (left && !left.split("/").some(skipped)) notes.push(`${skillPath.split("/").at(-1) || repo}: left out ${left}, a link`);
+        }
         return {
           dirName: (skillPath.split("/").at(-1) || repo),
           files: await readTree(join(base, dir)),

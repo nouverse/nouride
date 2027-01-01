@@ -151,6 +151,13 @@ describe("a message with buttons", () => {
     expect(await withChannel({ editFails: true }).discord.settleButtons("42", "7", "x")).toBe(false);
   });
 
+  test("rewritten longer than Discord takes, it is cut before an emoji, not through it", async () => {
+    const { discord, edits } = withChannel();
+    await discord.settleButtons("42", "7", `${"a".repeat(1999)}🦊`);
+    await discord.editMessage("42", "7", `${"b".repeat(1999)}🦊`);
+    expect(edits.map((edit) => edit.content)).toEqual(["a".repeat(1999), "b".repeat(1999)]);
+  });
+
   test("settled, it goes on opening what it opened: its link under it, or a line of it where Discord will not draw one", async () => {
     const { discord, edits } = withChannel();
     expect(await discord.settleButtons("42", "7", "✏️ changed", BUTTONS, [OPEN])).toBe(true);
@@ -168,6 +175,13 @@ describe("a message with buttons", () => {
   });
 });
 
+test("the answer to a press arrives: only a message of Discord's own is quoted, which refuses any other id with all it came with", async () => {
+  const { deliver, sent } = withChannel();
+  await deliver({ gatewayId: "discord:main", chatId: "42", text: "Going with the blue one.", replyTo: "choice:ab12cd34" });
+  await deliver({ gatewayId: "discord:main", chatId: "42", text: "Hello.", replyTo: "1391002345678901234" });
+  expect(sent.map((options) => options.reply)).toEqual([undefined, { messageReference: "1391002345678901234", failIfNotExists: false }]);
+});
+
 describe("a press", () => {
   test("is read as the press it is: in a server a channel, outside one a DM, the presser by their name there", () => {
     expect(discordPress(interaction().interaction as never, "discord:main")).toEqual({
@@ -178,6 +192,7 @@ describe("a press", () => {
       data: "approval:once:apr_1",
       senderId: "5",
       senderName: "Ann",
+      senderAlso: ["@ann"],
     });
     expect(discordPress(interaction({ inGuild: () => false, channel: null, member: null }).interaction as never, "discord:main")).toMatchObject({ chatType: "dm", senderName: "ann" });
   });

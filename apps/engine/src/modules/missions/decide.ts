@@ -2,7 +2,7 @@
  * The dispatcher's decisions, apart from what it does with them — pure, so each rule is one test.
  */
 
-import { dirname, fileExistsSync, join } from "@nouride/runtime";
+import { dirname, fileExistsSync, join, nearestThere } from "@nouride/runtime";
 import type { MissionWaitKind } from "@nouride/wire";
 import { plural } from "@nouride/shared";
 import type { KeptPlan } from "@/modules/notes/store.ts";
@@ -13,10 +13,11 @@ import { isFinal, type Mission } from "./types.ts";
 
 /**
  * Where a mission's repository is: the nearest folder above its workdir holding `.git`, or the workdir itself. A
- * mission's worktree holds a `.git` of its own, so it is a repository apart, and two of them never share one.
+ * mission's worktree holds a `.git` of its own, so it is a repository apart, and two of them never share one. Of a folder
+ * not made yet, what is not there holds none, so none of that is looked in.
  */
 export function repositoryOf(workdir: string, exists: (path: string) => boolean = fileExistsSync): string {
-  let dir = workdir;
+  let dir = nearestThere(workdir, exists);
   for (;;) {
     if (exists(join(dir, ".git"))) return dir;
     const up = dirname(dir);
@@ -33,7 +34,7 @@ export function repositoryOf(workdir: string, exists: (path: string) => boolean 
  */
 export function sourceRepositoryOf(workdir: string, readGit: (path: string) => string | null, exists: (path: string) => boolean = fileExistsSync): string {
   const repo = repositoryOf(workdir, exists);
-  const pointer = readGit(join(repo, ".git"))?.match(/^gitdir:\s*(.+?)\s*$/m)?.[1];
+  const pointer = readGit(join(repo, ".git"))?.match(/^gitdir:(.*)$/m)?.[1]?.trim();
   const main = pointer?.match(/^(.*)\/\.git\/worktrees\/[^/]+$/)?.[1];
   return main ?? repo;
 }
@@ -48,7 +49,7 @@ export function openInSameRepository(mission: Mission, open: readonly Mission[],
 
 /** Whether one folder is the other or inside it — two missions there would write each other's files. */
 function overlaps(a: string, b: string): boolean {
-  const inside = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer.replace(/\/+$/, "")}/`);
+  const inside = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer.replace(/(?<!\/)\/+$/, "")}/`);
   return inside(a, b) || inside(b, a);
 }
 
@@ -151,6 +152,9 @@ const atATime = (count: number): string => (count === 1 ? "one mission" : `${cou
  * Its own parent holds nothing against it: a parent takes no turn until the piece it handed out ends (`afterTurn`), so
  * a piece held behind its parent — handed to the parent's own agent at `per_agent` 1, or to any on a box that runs one
  * at once — stayed queued while its parent waited for it, and neither ever moved.
+ *
+ * Nor does any parent `resting`, with nothing at work but its pieces, hold a slot: two that each handed a piece to the
+ * other's agent held the slot the other's piece waited for, until their time limits.
  */
 export function blockedBy(
   mission: Mission,
@@ -158,9 +162,10 @@ export function blockedBy(
   settings: Pick<MissionsInForce, "perAgent" | "maxRunning" | "slotsOf">,
   repoOf: (workdir: string) => string = repositoryOf,
   nameOf: (agentId: string) => string = (agentId) => agentId,
+  resting: (other: Mission) => boolean = () => false,
 ): string | null {
   const others = open.filter((other) => other.id !== mission.parentId);
-  const busy = others.filter((other) => other.status === "running" || other.status === "checking");
+  const busy = others.filter((other) => other.status === "checking" || (other.status === "running" && !resting(other)));
   // An agent's own slot is its turns' (0.8.11): one being checked runs its checks and a reviewer, a helper, not the agent,
   // and held the slot — a fourth mission waited out msn_b97876's review on 2026-10-31. The box's count still has it.
   const mine = busy.filter((other) => other.agentId === mission.agentId && other.status === "running");
@@ -349,6 +354,11 @@ export function retryRhythm(): string {
   return `after ${minutes.slice(0, -1).join(", ")} and ${minutes.at(-1)} minutes, then every hour`;
 }
 
+/** Why a turn runs, with what jobs reported while none could. */
+export function whyWith(why: string, missed: readonly string[]): string {
+  return [why, ...missed.map((report) => `While no turn of yours could run, a job ended. What it reported:\n${report}`)].join("\n\n");
+}
+
 /**
  * What a mission is told once it has waited an hour for a job: which one, and the way on where it is one that never
  * ends. Said to its model, so the words carry the rule: stop it, start it again as a service, carry on.
@@ -364,6 +374,11 @@ export function heldByJobText(jobs: readonly { id: string; command?: string }[])
   );
 }
 
+/** Why a mission's next turn starts, after one whose replies were cut off while the model still thought. */
+const OUT_OF_OUTPUT_WHY =
+  "your last turn ended because your replies reached the output limit while you were still thinking, so nothing of them arrived. " +
+  "Go on from your checklist, one small step in each reply.";
+
 export function afterTurn(input: {
   /** Turns in a row that called no tool and moved no step, this one counted. */
   idle: number;
@@ -376,6 +391,8 @@ export function afterTurn(input: {
   stood: boolean;
   /** This turn finished a step of its checklist — done or skipped, not only a note changed. */
   finished: boolean;
+  /** This turn ended with its replies cut off at the output limit while the model still thought (`TurnOutcome.outOfOutput`). */
+  outOfOutput: boolean;
   /** One of its jobs is still running, or a mission it handed out is still open — its end wakes the mission. */
   jobRunning: boolean;
 }): Next {
@@ -389,7 +406,12 @@ export function afterTurn(input: {
    * reading being a call that worked, the mission went on, a turn a minute.
    */
   if (input.parked > 0 && !input.finished) return { kind: "wait", on: "approval", reason: "the approvals it parked" };
-  if (input.idle >= IDLE_TURNS) return { kind: "wait", on: "stuck", reason: `${IDLE_TURNS} turns in a row called no tool and moved no step` };
+  if (input.idle >= IDLE_TURNS) {
+    const why = input.outOfOutput ? ": its replies reached the output limit while it was still thinking" : "";
+    return { kind: "wait", on: "stuck", reason: `${IDLE_TURNS} turns in a row called no tool and moved no step${why}` };
+  }
   if (input.jobRunning) return { kind: "job" };
+  // The next turn starts fresh, from the page: this is the one place it can learn how the last one ended.
+  if (input.outOfOutput) return { kind: "continue", why: OUT_OF_OUTPUT_WHY };
   return { kind: "continue", why: "continue with the next step." };
 }

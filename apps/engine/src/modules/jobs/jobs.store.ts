@@ -28,17 +28,18 @@
  * run that long, recorded `killed` like any stop, and its agent is told it ran out of time (`deadline.ts`).
  */
 
-import { agentReadableMode, type BackgroundHandle, ensureDir, isProcessAlive, join, readTextFile, removePath, setFileMode, signalGroup, type SqliteDb, statFile, type TextFilter } from "@nouride/runtime";
-import { contained, createLogger, newId, type ExecPolicySection, type LeftRunning, type SandboxOptions, type Port } from "@nouride/shared";
+import { agentReadableMode, type BackgroundHandle, ensureDir, isProcessAlive, join, readFileRange, removePath, setFileMode, signalGroup, type SqliteDb, statFile, type TextFilter } from "@nouride/runtime";
+import { contained, createLogger, newId, type LeftRunning, type SandboxOptions, type Port } from "@nouride/shared";
 import type { AuditLog } from "@/commons/audit.store.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import type { HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
 import { strayLogs } from "./stray-logs.ts";
 import { DEADLINE, JobDeadlines } from "./deadline.ts";
 import { HelperJobs, type HelperRow, type HelperStart, type StartAsk, type StartHelper } from "./helper-jobs.ts";
+import { JobWakeStore } from "./wakes.store.ts";
 import { type JobRow, toRecord } from "./job-record.ts";
-import { spawnJob } from "./job-spawn.ts";
-import { exitPathOf, followUntilEnded, settledAtStart } from "./ended-while-down.ts";
+import { type JobSettings, spawnJob } from "./job-spawn.ts";
+import { exitPathOf, followUntilEnded, settledAtStart, cutAtOf } from "./ended-while-down.ts";
 
 const log = createLogger("jobs");
 
@@ -153,7 +154,7 @@ export interface JobCompletion {
  */
 export type JobStop = { by: "deadline"; limitMs: number };
 
-export interface JobStoreOptions {
+export interface JobStoreOptions extends Partial<JobSettings> {
   db: SqliteDb;
   /** `data/jobs`. One log file per job. */
   logDir: string;
@@ -168,10 +169,6 @@ export interface JobStoreOptions {
   now?: () => number;
   /** The agent's credentials, as `exec` hands them to a command — masked out of its jobs' logs as they are written. */
   secrets?: (agentId: string) => Record<string, string>;
-  /** `[security.exec]`, read when a job starts: the ceilings a foreground command gets, which a job now gets too. */
-  limits?: () => Pick<ExecPolicySection, "maxMemoryMb" | "maxCpuSeconds">;
-  /** `[security] job_max_ms`, read when a job starts: how long one that is not a service may run. `0` never stops one. */
-  maxMs?: () => number;
   /** Between a stop's SIGTERM and its SIGKILL. The runtime's five seconds when absent; a test shortens it. */
   stopGraceMs?: number;
   /** The deadline timers, for a test that counts them. */
@@ -337,7 +334,7 @@ export class JobStore {
 
     // A command's wrapper wrote how it ended, or is still waiting on it (`ended-while-down.ts`): told by that, not
     // by the restart. A helper's or an ask's turn was this process's, and is interrupted with it.
-    const endedAt = this.now;
+    const startedNow = this.now;
     const orphaned: JobRecord[] = [];
     for (const job of running) {
       const settled = settledAtStart(job);
@@ -345,6 +342,7 @@ export class JobStore {
         this.followOrphan(job);
         continue;
       }
+      const endedAt = settled.endedAt ?? startedNow;
       this.options.db.prepare("UPDATE jobs SET status = ?, exit_code = ?, ended_at = ? WHERE id = ?").run(settled.status, settled.exitCode, endedAt, job.id);
       orphaned.push({ ...job, ...settled, endedAt });
     }
@@ -379,11 +377,18 @@ export class JobStore {
       if (how.kind === "ended" && !this.stopping.has(job.id)) return this.settle(job.id, how.exitCode, null, undefined, true);
       // Stopped from here, it is killed; gone with nothing written, cut off. Read before `forget` clears the stop.
       const status: JobStatus = this.stopping.has(job.id) ? "killed" : "interrupted";
+      const limitMs = this.expired.get(job.id);
       this.forget(job.id);
       this.markStatus(job.id, status, null);
-      this.tell(job.id, { whileDown: true });
+      this.tell(job.id, { whileDown: true, ...(limitMs !== undefined ? { stop: { by: "deadline", limitMs } } : {}) });
     });
     this.orphans.set(job.id, { stop, pid: job.pid! });
+    // One with no word of which it is was started before that was kept, and may be a service: left to run.
+    const kept = this.options.db.prepare<{ service: number | null }>("SELECT json_extract(brief, '$.service') AS service FROM jobs WHERE id = ?").get(job.id)?.service;
+    if (kept === 1) this.services.add(job.id);
+    const limitMs = this.options.maxMs?.() ?? 0;
+    // What is left of it: a whole one again at each start would let a runaway outlive any number of them.
+    if (kept === 0 && limitMs > 0) this.deadlines.arm(job.id, Math.max(0, limitMs - (this.now - job.startedAt)), () => this.expire(job.id, limitMs));
     log.info("following a job the previous daemon started, still at work", { job: job.id, pid: job.pid });
   }
 
@@ -412,12 +417,18 @@ export class JobStore {
     wake: (completion: JobCompletion) => void,
     now: number = this.now,
   ): number {
+    // By when each ended, not when it began: a build of seven hours that finished during the restart is news.
     const recent = orphaned
-      .filter((job) => now - job.startedAt <= INTERRUPTED_REPORT_WINDOW_MS)
-      .sort((a, b) => b.startedAt - a.startedAt)
+      .map((job) => ({ job, at: job.status === "interrupted" ? cutAtOf(job) : (job.endedAt ?? job.startedAt) }))
+      .filter(({ at }) => now - at <= INTERRUPTED_REPORT_WINDOW_MS)
+      .sort((a, b) => b.at - a.at)
       .slice(0, INTERRUPTED_REPORT_MAX);
+    // Passed over for good: left unmarked, a daemon that keeps restarting would tell three more of them each time.
+    const wakes = new JobWakeStore(this.options.db);
+    const reporting = new Set(recent.map(({ job }) => job.id));
+    for (const job of orphaned) if (!reporting.has(job.id)) wakes.markWoken(job.id, now);
 
-    for (const job of recent) {
+    for (const { job } of recent) {
       // The partial log, the same way a normal completion carries it: a build that died halfway is
       // exactly the case where the last lines say where it got to.
       void this.tail(job.id)
@@ -459,8 +470,10 @@ export class JobStore {
    * The newest first: twenty unless asked, a hundred at most — or, with `all`, every row the retention sweep has left
    * for the Helpers page, which stopped at a hundred where the box held 123: `[retention] job_log_days` bounds it.
    * `agentId`: that agent's own. `with`: those it has a part in, what another agent asked of it too (`runningWith`).
+   * `running`: every one at work and nothing else, however many have started since — what waits for them asks this.
    */
-  list(options: { agentId?: string; with?: string; limit?: number; all?: boolean } = {}): JobRecord[] {
+  list(options: { agentId?: string; with?: string; limit?: number; all?: boolean; running?: boolean } = {}): JobRecord[] {
+    if (options.running) return this.options.db.prepare<JobRow>("SELECT * FROM jobs WHERE status = 'running' ORDER BY started_at DESC").all().map(toRecord);
     const limit = options.all ? -1 : Math.min(options.limit ?? 20, 100);
     if (options.with) {
       return this.options.db
@@ -561,7 +574,7 @@ export class JobStore {
         job: duplicate.id,
         pid: duplicate.pid,
       });
-      this.markStatus(duplicate.id, "interrupted", null);
+      this.interruptUntold(duplicate.id);
       this.forget(duplicate.id);
     }
 
@@ -580,7 +593,7 @@ export class JobStore {
 
     const secrets = params.mask ? { ...this.options.secrets?.(params.agentId), ...params.mask } : this.options.secrets?.(params.agentId);
     const onLeft = this.leftBy?.(params);
-    const handle = spawnJob(params, logPath, { secrets, policy: this.options.limits?.(), ...(params.filter ? { filter: params.filter } : {}), ...(onLeft ? { onLeft } : {}) });
+    const handle = spawnJob(params, logPath, { secrets, policy: this.options.limits?.(), maxLogBytes: this.options.maxLogBytes?.() ?? Number.POSITIVE_INFINITY, ...(params.filter ? { filter: params.filter } : {}), ...(onLeft ? { onLeft } : {}) });
     // The log can contain anything the command printed, including tokens it was given. Same reasoning
     // as the database and inbound attachments: the daemon's, and its agent's where that agent is its own user.
     setFileMode(logPath, agentReadableMode());
@@ -588,8 +601,8 @@ export class JobStore {
     this.options.db
       .prepare(
         `INSERT INTO jobs
-           (id, agent_id, gateway_id, chat_id, command, cwd, status, pid, log_path, started_at, on_complete, turn_id, sender_id)
-         VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)`,
+           (id, agent_id, gateway_id, chat_id, command, cwd, status, pid, log_path, started_at, on_complete, turn_id, sender_id, brief)
+         VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -604,6 +617,8 @@ export class JobStore {
         params.onComplete ?? null,
         params.turnId ?? null,
         params.senderId ?? null,
+        // Which it is, for a start that finds it still at work: a command's `brief` is nothing else.
+        JSON.stringify({ service: params.service === true }),
       );
 
     this.handles.set(id, handle);
@@ -652,6 +667,14 @@ export class JobStore {
     return this.services.has(id);
   }
 
+  /** SIGTERM to a followed command's group, SIGKILL after the grace; `followOrphan` settles it as it goes. */
+  private haltOrphan(id: string): void {
+    this.stopping.add(id);
+    const group = this.orphans.get(id)!.pid;
+    signalGroup(group, "SIGTERM");
+    setTimeout(contained(log, "could not stop a job the previous daemon started", () => void (this.orphans.has(id) && signalGroup(group, "SIGKILL")), { job: id }), this.options.stopGraceMs ?? 5_000).unref?.();
+  }
+
   /** Stop a running job. Returns false when it is unknown or already finished. `by`: who asked, for the audit log and its row. */
   kill(id: string, by: string): boolean {
     const handle = this.handles.get(id);
@@ -668,14 +691,11 @@ export class JobStore {
     } else if (this.orphans.has(id)) {
       // Started by the previous daemon and still at work: its group is stopped as `halt` stops one, SIGTERM and then
       // SIGKILL after the grace, and `followOrphan` settles it.
-      this.stopping.add(id);
-      const group = this.orphans.get(id)!.pid;
-      signalGroup(group, "SIGTERM");
-      setTimeout(contained(log, "could not stop a job the previous daemon started", () => void (this.orphans.has(id) && signalGroup(group, "SIGKILL")), { job: id }), this.options.stopGraceMs ?? 5_000).unref?.();
+      this.haltOrphan(id);
     } else {
       // No handle means the process belongs to a previous run of the daemon. The row is corrected so
       // the list stops lying; the process itself died with that daemon.
-      this.markStatus(id, "interrupted", null);
+      this.interruptUntold(id);
       this.forget(id);
     }
 
@@ -721,8 +741,9 @@ export class JobStore {
     if (!stat || stat.size === 0) return "";
 
     try {
-      const text = await readTextFile(record.logPath);
-      return text.length > bytes ? `…\n${text.slice(-bytes)}` : text;
+      // The end alone: a long build's log is a hundred megabytes, and a character is four bytes at most.
+      const text = await readFileRange(record.logPath, Math.max(0, stat.size - bytes * 4), stat.size).text();
+      return text.length > bytes || stat.size > bytes * 4 ? `…\n${text.slice(-bytes)}` : text;
     } catch {
       return "";
     }
@@ -803,8 +824,9 @@ export class JobStore {
   private expire(id: string, limitMs: number): void {
     if (this.closed || this.stopping.has(id)) return;
     const handle = this.handles.get(id);
-    const record = handle ? this.get(id) : null;
-    if (!handle || record?.status !== "running") return;
+    const followed = this.orphans.has(id);
+    const record = handle || followed ? this.get(id) : null;
+    if (record?.status !== "running") return;
     this.expired.set(id, limitMs);
     log.warn("a background job ran for job_max_ms, stopping it", { job: id, agent_id: record.agentId, max_ms: limitMs });
     this.options.audit?.record({
@@ -815,7 +837,8 @@ export class JobStore {
       details: { job: id, command: record.command, max_ms: limitMs },
     });
     this.keepStopper(id, DEADLINE);
-    this.halt(id, handle);
+    if (handle) this.halt(id, handle);
+    else this.haltOrphan(id);
   }
 
   /**
@@ -851,6 +874,12 @@ export class JobStore {
     this.deadlines.clear(id);
     this.expired.delete(id);
     this.stopping.delete(id);
+  }
+
+  /** A row corrected with nobody to tell: marked as taken, or the next start would report it as a lost wake-up. */
+  private interruptUntold(id: string): void {
+    this.markStatus(id, "interrupted", null);
+    new JobWakeStore(this.options.db).markWoken(id, this.now);
   }
 
   private markStatus(id: string, status: JobStatus, exitCode: number | null): void {

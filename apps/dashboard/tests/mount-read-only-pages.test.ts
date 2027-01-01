@@ -197,7 +197,7 @@ const mission = (over: Partial<MissionView> = {}, more: Partial<MissionDetail> =
 const TOLD = [{ id: "tel_1", by: "Gading", at: 1, text: "use the second tab" }];
 const QUESTION = "Which folder should it go in?";
 const asking: Partial<MissionView> = { status: "waiting", seen: "needs_you", waitKind: "input", reason: QUESTION, answers: [{ question: QUESTION, at: 1 }] };
-const PARKED = { id: "apr_m1", agentId: "nouva", chatId: "msn_1", tool: "exec", params: { command: "rm -rf build/cache" }, preview: { kind: "command" as const, command: "rm -rf build/cache", clipped: false }, requestedAt: 1, timeoutMs: 86_400_000 };
+const PARKED = { id: "apr_m1", agentId: "nouva", gateway: "web:mission", chatId: "msn_1", tool: "exec", params: { command: "rm -rf build/cache" }, preview: { kind: "command" as const, command: "rm -rf build/cache", clipped: false }, requestedAt: 1, timeoutMs: 86_400_000 };
 const MISSION = "/missions/msn_1";
 /** What on a mission's page changes it, counted: what is said to it, the box that tells it, the box that answers it, an approval's answers. */
 const says = (host: HTMLElement) => ({

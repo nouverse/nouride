@@ -186,6 +186,8 @@ describe("who gets the link to a page only an admin opens: a file of the workspa
     expect(workspaceFileLink(rule(BASE), where, dm("8142"), "/srv/.nouride/workspace/private/nix/report.md")).toBe(link);
     expect(workspaceFileLink(rule(BASE), where, dm("777"), "/srv/.nouride/workspace/private/nix/report.md")).toBeNull();
     expect(workspaceFileLink(rule(BASE), where, dm("8142"), "/srv/.nouride/data/jobs/build.md")).toBeNull();
+    // The same admin on the dashboard has the file beside the chat already.
+    expect(workspaceFileLink(rule(BASE), where, { ...dm("8142"), gatewayId: "web:dashboard" }, "/srv/.nouride/workspace/private/nix/report.md")).toBeNull();
   });
 });
 

@@ -155,6 +155,16 @@ describe("SecretStore persistence", () => {
     await expect(SecretStore.open(dir, {})).rejects.toThrow(/not valid JSON/);
   });
 
+  test("and on one that is JSON and holds no names: a list, a word, nothing; an empty one holds no secrets", async () => {
+    const path = join(dir, "secrets.json");
+    for (const content of ['[{ "telegram_token": "x" }]', '"telegram_token"', "null", "7"]) {
+      await writeTextFile(path, content);
+      await expect(SecretStore.open(dir, {})).rejects.toThrow(`${path} does not hold a secret store`);
+    }
+    await writeTextFile(path, "{}");
+    expect((await SecretStore.open(dir, {})).inventory()).toEqual([]);
+  });
+
   // What a power cut during a write leaves: zero bytes, or the start of the file. The empty one opened as no secrets,
   // and every credential was gone with nothing said (0.8.17).
   test.each([

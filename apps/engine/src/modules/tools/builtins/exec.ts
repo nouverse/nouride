@@ -9,21 +9,22 @@
 import { AGENT_COMMAND, type ExecPolicySection, type GateAsk, type GateDecision, type LeftRunning, type SandboxOptions, type Tool, type ToolContext } from "@nouride/shared";
 import { agentCommandsHaveOwnUsers, dirExists, join, resolveWithin, runCommand, type TextFilter } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
-import { autoApprovable, decideExec, ownCliIn, sendDestinations, sendsOverNetwork, shellCommands, shellFile, shellScript, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
+import { autoApprovable, decideExec, findBlocked, ownCliIn, sendDestinations, sendsOverNetwork, shellCommands, shellFile, shellScript, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
+import { tooLong } from "./command-length.ts";
 import { foregroundTimeoutFor, isService, shouldAutoBackground } from "./exec-background.ts";
 import { OutputCapture } from "./exec-output.ts";
-import { findBlocked } from "./exec-blocked.ts";
 import { jobStarted } from "./exec-started.ts";
 import { execHint, oomKillNote } from "./exec-hints.ts";
-import { foregroundWait, lentLeft, lentWait, timeoutAdvice } from "./exec-timeout.ts";
+import { foregroundWait, givesInput, jobWithoutInput, lentLeft, lentWait, timeoutAdvice } from "./exec-timeout.ts";
 import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
 import { followerIn, followerRefusal } from "./exec-follow.ts";
-import { OWN_INSTALL_REFUSAL, writesOwnInstall } from "./exec-own-install.ts";
+import { OWN_INSTALL_REFUSAL, ownCliRefusal, writesOwnInstall } from "./exec-own-install.ts";
 import { ownUserEnv, TOOLCHAIN_ENV_NAMES } from "@/modules/toolchain/env.ts";
-import { secretGate, withoutBound, type ChildEnv } from "@/modules/tools/exec-secrets.ts";
-import { grantBinding } from "@/modules/tools/exec-binding.ts";
+import { handedIn, secretGate, type ChildEnv } from "@/modules/tools/exec-secrets.ts";
+import type { LookUp } from "@/modules/tools/drives.ts";
+import { FilesOfCalls } from "@/modules/tools/exec-binding.ts";
 import { HANDLE_IN_ARGV, heldForCommand, heldValues, notHeld, SecretGuard, withHeldValues } from "@/modules/tools/held-secrets.ts";
-import { ownSecretCommandRefusal, ownSecretNamed, valuesForCommand } from "@/modules/tools/credential-files.ts";
+import { ownSecretRead, valuesForCommand } from "@/modules/tools/credential-files.ts";
 import { printedOutput, printedSource } from "@/modules/tools/credential-output.ts";
 import { credentialSendAsk, credentialSent } from "@/modules/tools/credential-send.ts";
 import { takeGiven } from "@/modules/tools/given-once.ts";
@@ -100,6 +101,8 @@ export interface ExecToolOptions {
   canAsk?: () => boolean;
   /** The most a coding CLI's call waits in the foreground (`lentWait`): `FOREGROUND_WAIT_MS`. A test's is shorter. */
   lentWaitMs?: number;
+  /** How a path on another drive is asked for (`drives.ts`). A test's does not answer. */
+  lookUp?: LookUp;
 }
 
 /**
@@ -150,6 +153,7 @@ const ENV_ALLOWLIST = [
 
 export function createExecTool(options: ExecToolOptions): Tool {
   const guard = new SecretGuard();
+  const files = new FilesOfCalls(options.lookUp);
   return {
     requiresApproval: true,
     definition: {
@@ -222,16 +226,25 @@ export function createExecTool(options: ExecToolOptions): Tool {
       return what ? { what, to: sendDestinations(command.argv) ?? [] } : null;
     },
 
+    /** A long program the command runs is read before the gate, which has to answer at once (`exec-binding.ts`). */
+    async beforeGate(args, ctx) {
+      const command = normalizeCommand(args.command);
+      if ("argv" in command && !(await files.ask(args, command.argv, ctx))) await files.look(args, command, resolveCwd(args.cwd, ctx), ctx);
+    },
+    runs: (args) => files.were(args),
+
     gate(args, ctx): GateDecision {
       const command = normalizeCommand(args.command);
       // A malformed command cannot be classified, so it cannot be auto-run. `execute` produces
       // the actual explanation; refusing here keeps a broken argv from reaching the gate.
       if ("error" in command) return { action: "refuse", reason: command.error };
+      const away = files.refused(args) ?? jobWithoutInput(args);
+      if (away) return { action: "refuse", reason: away };
       // Refused at the gate so it never reaches a human for approval: the answer does not depend on
       // who is asked, and an approval prompt for it would teach the operator to wave through the
       // door this closes.
       if (!ctx.ownCliTool && reachesOwnCli(command.argv, ctx.workspaceRoots)) {
-        return { action: "refuse", reason: OWN_CLI_REFUSAL };
+        return { action: "refuse", reason: ownCliRefusal(ctx) };
       }
       // The same kind of refusal, for the files beside that CLI. See `exec-own-install.ts`.
       const installWrite = ctx.ownCliTool ? null : writesOwnInstall(command.argv);
@@ -240,8 +253,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
       const cwd = resolveCwd(args.cwd, ctx);
       if ("error" in cwd) return { action: "refuse", reason: cwd.error };
       // The store and the control token, at every level: what they hold is used by name, never read (`credential-files.ts`).
-      const ownSecret = ownSecretNamed(command.argv, cwd.path, process.env.HOME);
-      if (ownSecret) return { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) };
+      const ownSecret = ownSecretRead(command.argv, cwd.path, ctx);
+      if (ownSecret) return { action: "refuse", reason: ownSecret };
 
       // A credential sent in chat (`held-secrets.ts`): one this conversation does not hold is refused, and so is one in a
       // list of arguments, which no shell reads — no answer from anyone changes either.
@@ -258,8 +271,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
 
       // Handed a credential it is bound to, it asks whatever else lets it run, and its grant names the credentials.
       // Every grant is bound to the files the command runs.
-      const secrets = ctx.checkOnly ? [] : (options.childEnv?.forCommand(ctx.agentId, command.argv).bound ?? []);
-      const binding = grantBinding(command.argv, cwd.path, ctx.workspaceRoots, ctx.agentId, secrets);
+      const secrets = handedTo(options, ctx, command.argv).bound;
+      const binding = files.bind(args, command.argv, cwd.path, ctx, secrets);
       const policy = decideExec({
           policy: toExecPolicy(options),
           request: { argv: command.argv, cwd: cwd.path, agentId: ctx.agentId, ...sharedUserFolders(ctx), ...binding.digest },
@@ -278,7 +291,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
 
       const asked = (ask: PolicyAsk): GateAsk => ({
         action: "ask",
-        grantable: ask.grantable,
+        // A yes that is never found again is not offered as one that lasts, nor one for a script read from a stream.
+        grantable: ask.grantable && !binding.tooLong && !binding.stream,
         reason: ask.reason,
         /**
          * Carried through, and this line is load-bearing.
@@ -330,13 +344,15 @@ export function createExecTool(options: ExecToolOptions): Tool {
     async execute(args, ctx) {
       const command = normalizeCommand(args.command);
       if ("error" in command) return { content: command.error, isError: true };
+      const away = jobWithoutInput(args) ?? await files.ask(args, command.argv, ctx);
+      if (away) return { content: `Not run: ${away}`, isError: true };
 
       // Re-checked here even though `gate` already decided. `execute` is reachable directly in
       // tests and from any future caller that forgets the gate, and this is the one rule that
       // must not depend on being called through the right path. The same argument applies to the
       // line below it, for the same reason.
       if (!ctx.ownCliTool && reachesOwnCli(command.argv, ctx.workspaceRoots)) {
-        return { content: OWN_CLI_REFUSAL, isError: true };
+        return { content: ownCliRefusal(ctx), isError: true };
       }
       const installWrite = ctx.ownCliTool ? null : writesOwnInstall(command.argv);
       if (installWrite) return { content: OWN_INSTALL_REFUSAL.replace("%s", installWrite), isError: true };
@@ -350,8 +366,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
 
       const cwd = resolveCwd(args.cwd, ctx);
       if ("error" in cwd) return { content: cwd.error, isError: true };
-      const ownSecret = ownSecretNamed(command.argv, cwd.path, process.env.HOME);
-      if (ownSecret) return { content: `Refused: ${ownSecretCommandRefusal(ownSecret)}.`, isError: true };
+      const ownSecret = ownSecretRead(command.argv, cwd.path, ctx);
+      if (ownSecret) return { content: `Refused: ${ownSecret}.`, isError: true };
 
       // Rechecked for the reason the two above are; then what it names is handed to it, and what it prints is masked of
       // all its conversation holds.
@@ -362,11 +378,17 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // Asked and answered, when the turn has read outside content — the next command in it with the same handle is not.
       if (ctx.untrustedRead?.length) guard.clear(ctx, [...handles.named, ...fed.named]);
       // A credential file a commit or a push would carry refuses it (`git-guard.ts`), at every level.
-      const unpushable = await gitGuard(command.argv, cwd.path);
+      const limits = { memoryMb: options.policy.maxMemoryMb ?? 0, cpuSeconds: options.policy.maxCpuSeconds ?? 0 };
+      const unpushable = await gitGuard(command.argv, cwd.path, { agentId: ctx.agentId, privateDir: ctx.privateDir, ownCliTool: ctx.ownCliTool, limits });
       if (unpushable) return { content: `Refused: ${unpushable}.`, isError: true };
       // Masked of what its conversation holds, and of what any credential file it names holds: `cat .env` shows what
       // `read` shows, and `set -a; . ./.env` still works.
-      const held = { ...heldValues(options.heldSecrets, ctx), ...valuesForCommand(command.argv, cwd.path, process.env.HOME) };
+      const named = await valuesForCommand(command.argv, cwd.path, ctx);
+      if (named.unread) return { content: `Refused: ${named.unread}.`, isError: true };
+      // The yes was for what its scripts held at the gate, which may be an hour ago (`exec-binding.ts`).
+      const changed = await files.changed(args, ctx.signal);
+      if (changed) return { content: changed, isError: true };
+      const held = { ...heldValues(options.heldSecrets, ctx), ...named.values };
       // A command that prints credentials — a credential file, here or over `ssh`, or an environment — has every value
       // of its output swapped for a handle before anything keeps it (`tools/credential-output.ts`).
       const source = printedSource(command.argv);
@@ -375,17 +397,16 @@ export function createExecTool(options: ExecToolOptions): Tool {
         : null;
 
       // Only the secrets bound to this command; its output is masked with every one the agent has.
-      const offered = options.childEnv?.forCommand(ctx.agentId, command.argv) ?? { env: {}, secrets: [], bound: [] };
-      const handed = ctx.checkOnly ? withoutBound(offered) : offered;
+      const handed = handedTo(options, ctx, command.argv);
       const planned = foregroundWait(args.timeout_ms, foregroundTimeoutFor(command.argv, options.timeoutMs), ctx.commandMaxMs);
       // A coding CLI's call is waited on no longer than the CLI waits for it, and one given longer is a job (`lentWait`).
       const lentMost = options.lentWaitMs ?? FOREGROUND_WAIT_MS;
       const lent = ctx.lent ? lentWait(planned, lentLeft(ctx.lentSince, lentMost)) : null;
       // Not for an agent another one asked: its job would report to that one, and it would hand back before the result.
-      const autoBackground = !ctx.askedBy && options.startJob !== undefined && (lent?.asJob === true || shouldAutoBackground(command.argv, args.timeout_ms, true));
+      const autoBackground = !ctx.askedBy && !givesInput(args) && options.startJob !== undefined && (lent?.asJob === true || shouldAutoBackground(command.argv, args.timeout_ms, true));
       // A server is a service whether it was asked for as one or not: as an ordinary job it ends the
       // turn, and it never finishes to wake it (`isService`).
-      const service = args.service === true || (args.service !== false && args.background !== false && isService(command.argv));
+      const service = args.service === true || (args.service !== false && args.background !== false && !givesInput(args) && isService(command.argv));
       const runInBackground = service || args.background === true || (args.background !== false && autoBackground);
 
       if (runInBackground) {
@@ -486,10 +507,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
         env: commandEnv(ctx, { ...handed.env, ...handles.env, ...callerEnv(args.caller_env, ctx) }),
         onOutput: capture.push,
         ...(onLeft ? { onLeft } : {}),
-        limits: {
-          memoryMb: options.policy.maxMemoryMb ?? 0,
-          cpuSeconds: options.policy.maxCpuSeconds ?? 0,
-        },
+        limits,
       };
 
       const result = await runCommand(command.argv, sandbox);
@@ -517,7 +535,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
        */
       // …but only when longer would help. A follow or a monitor never ends, and a hung connection
       // stays hung: pushed into the background, both run until somebody kills them.
-      if (result.timedOut) parts.push(timeoutAdvice(timeoutMs, command.argv, result.activity, ctx.askedBy));
+      if (result.timedOut) parts.push(timeoutAdvice(timeoutMs, command.argv, result.activity, { ...ctx, input: givesInput(args) }));
       if (result.aborted) parts.push("[killed when the turn ended]");
       if (parts.length === 0) parts.push(`[no output, exit code ${result.exitCode ?? "killed"}]`);
       if (result.oomKills) parts.push(oomKillNote(result.oomKills));
@@ -549,6 +567,9 @@ export function createExecTool(options: ExecToolOptions): Tool {
   };
 }
 
+/** The secrets this call hands its command (`handedIn`): asked about at the gate, handed when it runs, the same both times. */
+const handedTo = (options: Pick<ExecToolOptions, "childEnv">, ctx: ToolContext, argv: readonly string[]) => handedIn(ctx, options.childEnv?.forCommand(ctx.agentId, argv) ?? { env: {}, secrets: [], bound: [] });
+
 /** A result that says which secrets its command was handed — `tool_exec` keeps the names. */
 function withSecrets<R extends { metadata?: Record<string, unknown> }>(secrets: readonly string[], result: R): R {
   return secrets.length ? { ...result, metadata: { ...result.metadata, secrets } } : result;
@@ -559,9 +580,6 @@ function withSecrets<R extends { metadata?: Record<string, unknown> }>(secrets: 
  * address every caller knows. See `exec-background.ts`.
  */
 export { shouldAutoBackground } from "./exec-background.ts";
-
-/** Moved to its own file with the shape matcher it needs; this is still the address callers know. */
-export { findBlocked };
 
 /**
  * Does this command reach *this* daemon's own CLI, the long way round?
@@ -597,7 +615,7 @@ export function reachesOwnCli(argv: string[], roots: readonly string[], depth = 
     // Every command position in the script, because `sh -lc "nouride status"` is the same door with
     // a shell in front of it. Only at a command position: `cd /opt/projects/nouride && bun test`
     // names the word and runs something else.
-    for (const match of script.matchAll(/(?:^|[;&|\n(])\s*([^\s;&|)]+)/g)) if (isOwnCli(match[1] ?? "", roots)) return true;
+    for (const match of script.matchAll(/(?:^|[;&|\n(])[^\S\n]*([^\s;&|)]+)/g)) if (isOwnCli(match[1] ?? "", roots)) return true;
     return shellCommands(script).some((words) => reachesOwnCli(words, roots, depth + 1));
   }
   // A shell given the CLI as its file runs it as surely: in the container image, and behind `install.sh`'s launcher, it is a script.
@@ -619,14 +637,6 @@ function isOwnCli(word: string, roots: readonly string[]): boolean {
   });
 }
 
-/** Said the same way from `gate` and `execute`, because they are the same refusal. */
-const OWN_CLI_REFUSAL =
-  "That is this daemon's own CLI, and `exec` is not the way to it: use the `nouride` tool, which" +
-  ' takes the arguments after the name, as in `{"args": ["status"]}`. It runs the binary belonging to' +
-  " this install, tells the daemon which agent and chat is asking, and has a `stdin` field for a" +
-  " credential, which `exec` arguments can never be because they are recorded permanently. If you" +
-  " do not have the `nouride` tool, you have no access to this daemon's CLI: say so rather than working around it.";
-
 /** Two of the guard's questions as one prompt, both reasons in it — or whichever there is. */
 function bothAsks(first: GateAsk | null, second: GateAsk | null): GateAsk | null {
   if (first && second) return { ...first, reason: `${first.reason}, and ${second.reason}` };
@@ -639,6 +649,8 @@ function readByShell(argv: readonly string[]): boolean {
 }
 
 export function normalizeCommand(raw: unknown): { argv: string[] } | { error: string } {
+  const long = tooLong("command", raw);
+  if (long) return { error: `${long}.` };
   if (Array.isArray(raw)) {
     const argv = raw.map(String).filter((part) => part.length > 0);
     if (argv.length === 0) return { error: "`command` array is empty." };

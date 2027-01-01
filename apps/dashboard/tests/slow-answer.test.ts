@@ -7,10 +7,21 @@
  * call to a route that works for minutes gives itself minutes.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { ApiError, request, whenUnreachable, type Unreachable } from "@/commons/lib/api.client";
+import { agentToolsApi } from "@/commons/lib/api.agent-tools";
+import { agentsApi } from "@/commons/lib/api.agents";
+import { cronApi } from "@/commons/lib/api.cron";
+import { externalAgentsApi } from "@/commons/lib/api.external-agents";
+import { knowledgeApi } from "@/commons/lib/api.knowledge";
+import { mcpCatalogApi } from "@/commons/lib/api.mcp-catalog";
+import { memoryApi } from "@/commons/lib/api.memory";
+import { missionsApi } from "@/commons/lib/api.missions";
 import { settingsApi } from "@/commons/lib/api.settings";
+import { setupApi } from "@/commons/lib/api.setup";
 import { skillsApi } from "@/commons/lib/api.skills";
+import { transferApi } from "@/commons/lib/api.transfer";
+import { updateApi } from "@/commons/lib/api.update";
 
 const realFetch = globalThis.fetch;
 const told: Unreachable[] = [];
@@ -91,5 +102,56 @@ describe("a call whose work takes longer than the client's own seconds", () => {
 
   test("a bot's profile is waited for as long as its chat app may take: thirty seconds to take it, ten more to read it back", async () => {
     expect(await waitedFor(() => settingsApi.updateGatewayProfile("telegram:nix", { name: "Nix" }))).toBeGreaterThan(40_000);
+  });
+
+  test("a change is waited for longer than a read: given up on, it goes on all the same, and is pressed again", async () => {
+    expect(await waitedFor(() => agentsApi.agentFolders("nix"))).toBe(15_000);
+    expect(await waitedFor(() => settingsApi.setDailyCostCap(5))).toBe(60_000);
+    expect(await waitedFor(() => cronApi.cronDelete("cron_1"))).toBe(60_000);
+  });
+
+  /** What the daemon allows itself for each before it answers, in seconds: the page gives up after it, never before. */
+  const LONG: [what: string, seconds: number, call: () => Promise<unknown>][] = [
+    ["a script tried from its panel", 60, () => cronApi.cronTry({ agentId: "nix", step: { kind: "command", command: "true" } } as never)],
+    ["semantic search switched on, its model asked first", 70, () => memoryApi.setMemorySettings({ semantic: { enabled: true } } as never)],
+    ["an agent let into a folder", 15 * 60, () => agentsApi.addAgentFolder("nix", "/srv/shop", "write")],
+    ["a folder taken away from an agent", 15 * 60, () => agentsApi.removeAgentFolder("nix", "/srv/shop")],
+    ["an agent made with a folder", 15 * 60, () => setupApi.createAgent({ id: "nix", display_name: "Nix", system_prompt: "", model: "m", folder: { path: "/srv/shop", access: "write" } })],
+    ["what an agent's delete would take, its folders weighed", 80, () => agentToolsApi.agentDeletion("nix")],
+    ["an agent deleted, with its account", 5 * 60, () => agentToolsApi.deleteAgent("nix", "nix")],
+    ["an ended mission deleted, with its copy of the project", 2 * 60, () => missionsApi.deleteMission("msn_1")],
+    ["a skill installed from a hub", 75, () => skillsApi.skillHubInstall("clawhub:pdf")],
+    ["a skill looked for in the catalog, then in the hubs", 25, () => skillsApi.skillHubSearch("pdf")],
+    ["the skills shown before a search", 25, () => skillsApi.skillHubPopular()],
+    ["the size of an export counted", 5 * 60, () => transferApi.exportPlan()],
+    ["an update put in place, the new version tried once", 2 * 60, () => updateApi.installUpdate()],
+    ["an account's use, asked through its CLI", 30, () => externalAgentsApi.cliAccountUse("codex", "work")],
+    ["the accounts of an agent, each asked for its use", 30, () => externalAgentsApi.agentCliLimits("nix")],
+    ["a provider's models, from one that may not answer", 15, () => settingsApi.providerModels("openai")],
+    ["the models of the first provider", 15, () => setupApi.setupModels()],
+    ["the catalog of connectors, which may not answer", 15, () => mcpCatalogApi.mcpCatalog("github")],
+  ];
+  for (const [what, seconds, call] of LONG) {
+    test(`${what}: waited for past the ${seconds} s it may take`, async () => {
+      expect(await waitedFor(call)).toBeGreaterThan(seconds * 1000);
+    });
+  }
+});
+
+describe("a knowledge write", () => {
+  test("is given as long as an upload: it may wait for another file to be read, its own change already made", async () => {
+    globalThis.fetch = (async () => Response.json({ ok: true })) as unknown as typeof fetch;
+    const clock = spyOn(AbortSignal, "timeout");
+    try {
+      await knowledgeApi.writeDocument("house", "router", "text");
+      await knowledgeApi.removeDocument("house", "router.md");
+      await knowledgeApi.setDocumentTitle("house", "router.md", "Router");
+      await knowledgeApi.setDocumentNote("house", "router.md", "The router");
+      await knowledgeApi.approvePending("house", "router.md");
+      await knowledgeApi.deleteCollection("house");
+      expect(clock.mock.calls.map(([ms]) => ms)).toEqual(Array(6).fill(300_000));
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

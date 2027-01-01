@@ -12,7 +12,7 @@
  * writes the pack (`files.ts`): the version before kept, the agent reloaded, audited.
  */
 
-import { expandHome, folderReach, isAbsolute, join, parseToml, privacyKept, privacyLetsIn, privacyLetsInLater, resolve, statFile, type FolderReach } from "@nouride/runtime";
+import { expandHome, folderReach, isAbsolute, join, nearestThere, parseToml, privacyKept, privacyLetsIn, privacyLetsInLater, resolve, statFile, type FolderReach } from "@nouride/runtime";
 import type { AgentRegistry } from "@nouride/persona";
 import { removeTomlKey, removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
 import type { FileService } from "./files.ts";
@@ -139,7 +139,7 @@ function withLists(text: string, lists: Lists): string {
     next = lists[access].length > 0 ? upsertTomlTable(next, "workspace", { [KEYS[access]]: lists[access] }) : removeTomlKey(next, "workspace", KEYS[access]);
   }
   const left = parseToml<{ workspace?: Record<string, unknown> }>(next).workspace;
-  return left && Object.keys(left).length === 0 ? removeTomlTable(next, "workspace").replace(/\n+$/, "\n") : next;
+  return left && Object.keys(left).length === 0 ? removeTomlTable(next, "workspace").replace(/(?<!\n)\n+$/, "\n") : next;
 }
 
 export class Folders {
@@ -284,7 +284,7 @@ export class Folders {
     // Nothing in a folder macOS keeps from Nouride is looked at: the look would wait on macOS's question.
     if (await this.privacyClosedLater(path)) return { refused: "refused", error: privacySentence(path, this.deps.places.ownHome, "ask for it again") };
     // The nearest folder that is there: a file's own, or the one a path not made yet would go in.
-    let near = path;
+    let near = nearestThere(path);
     while (near !== "/" && statFile(near)?.isDirectory !== true) near = resolve(near, "..");
     const folder = repositoryOf(near);
     const agent = this.deps.registry.get(agentId)!;

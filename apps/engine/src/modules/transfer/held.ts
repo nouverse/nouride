@@ -15,8 +15,8 @@ import type { GatewayInstanceConfig } from "@nouride/shared";
 import type { ImportReport } from "@nouride/wire";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 
-/** The import this install came from: null for one that was never imported, or whose note was put away. */
-export function importedOf(rows: Pick<StateRows, "get">): ImportReport | null {
+/** The row as it is kept. A note put away stays in it, with the time it holds (`workFrom`). */
+function kept(rows: Pick<StateRows, "get">): (ImportReport & { putAway?: true }) | null {
   try {
     const text = rows.get("imported");
     const value = text ? (JSON.parse(text) as ImportReport | null) : null;
@@ -24,6 +24,29 @@ export function importedOf(rows: Pick<StateRows, "get">): ImportReport | null {
   } catch {
     return null;
   }
+}
+
+/** The import this install came from: null for one that was never imported, or whose note was put away. */
+export function importedOf(rows: Pick<StateRows, "get">): ImportReport | null {
+  const row = kept(rows);
+  return row?.putAway ? null : row;
+}
+
+/**
+ * When what this install holds was brought here, 0 for one that never was: what was under way before it goes on where it
+ * was, so no start here takes it up. A turn, a helper or a message of the last minutes was done on both machines; a turn
+ * that waits for a plan's limit waits for days, longer than the page's note is kept.
+ */
+export function workFrom(rows: Pick<StateRows, "get">): number {
+  return kept(rows)?.at ?? 0;
+}
+
+/** The note of an import put away, once it is live: the page stops showing it. False where there is none to put away. */
+export function putAway(rows: StateRows): boolean {
+  const imported = importedOf(rows);
+  if (!imported?.live) return false;
+  rows.set("imported", JSON.stringify({ ...imported, putAway: true }));
+  return true;
 }
 
 /** Whether connections and automations are held back: imported, and not gone live. */

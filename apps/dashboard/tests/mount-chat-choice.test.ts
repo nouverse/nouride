@@ -9,6 +9,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ChatChoices } from "@nouride/wire";
+import { onClass } from "./borrowed-globals.ts";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -189,11 +190,11 @@ describe("the model field's list", () => {
     answer({ "/chat/choices": ok(OWN), "/chat/models": MANY });
     // What the list brought into view: no layout here, so the call itself is what is read.
     const shown: string[] = [];
-    const rowsOf = (dom as unknown as { HTMLElement: { prototype: { scrollIntoView?: unknown } } }).HTMLElement.prototype;
-    const had = rowsOf.scrollIntoView;
-    rowsOf.scrollIntoView = function (this: HTMLElement) {
-      shown.push(this.textContent?.trim() ?? "");
-    };
+    const restore = onClass(dom.window.HTMLElement.prototype, {
+      scrollIntoView() {
+        shown.push(this.textContent?.trim() ?? "");
+      },
+    });
     try {
       await renderPage(NEW_CHAT, async (host) => {
         await opened(host);
@@ -219,7 +220,7 @@ describe("the model field's list", () => {
         await eventually(() => says(host) === "model-07 · low", 2_000, "the row picked");
       });
     } finally {
-      rowsOf.scrollIntoView = had;
+      restore();
     }
   });
 

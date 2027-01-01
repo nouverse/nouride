@@ -35,6 +35,8 @@ interface Served {
   effort?: string | null;
   /** What a save answers: refused with this error, or saved. */
   refuse?: string;
+  /** Held until it resolves: a save on its way. */
+  gate?: Promise<void>;
 }
 
 function serve(options: Served = {}): { posted: { path: string; body: unknown }[] } {
@@ -43,6 +45,7 @@ function serve(options: Served = {}): { posted: { path: string; body: unknown }[
     const path = new URL(String(input), "http://localhost").pathname;
     if (init?.method === "POST") {
       posted.push({ path, body: JSON.parse(String(init.body ?? "{}")) });
+      await options.gate;
       return options.refuse ? json({ error: options.refuse }, 400) : json({ ok: true });
     }
     if (path === "/api/control/auth/me") return json({ id: "u1", username: "mira", role: options.role ?? "admin" });
@@ -115,6 +118,27 @@ describe("the Effort chips on the Brain tab", () => {
     saveButton(host).click();
     await eventually(() => posted.length === 1, 2_000, "the save");
     expect(posted).toEqual([{ path: "/api/control/agents/nova/effort", body: { effort: "low" } }]);
+    unmount();
+  });
+
+  test("a level picked while the save is on its way stays picked, and the next save sends it", async () => {
+    let release = () => {};
+    const served: Served = { gate: new Promise<void>((resolve) => (release = resolve)) };
+    const { posted } = serve(served);
+    const { host, unmount } = await mount();
+    level(host, "low").click();
+    await eventually(() => !saveButton(host).disabled, 2_000, "low picked");
+    saveButton(host).click();
+    await eventually(() => posted.length === 1, 2_000, "the save on its way");
+    level(host, "max").click();
+    await eventually(() => checked(host)[0] === "max", 2_000, "max picked meanwhile");
+    served.effort = "low";
+    release();
+    await eventually(() => !saveButton(host).disabled, 2_000, "it landed, with something left to save");
+    expect(checked(host)).toEqual(["max"]);
+    saveButton(host).click();
+    await eventually(() => posted.length === 2, 2_000, "the next save");
+    expect(posted.map((post) => post.body)).toEqual([{ effort: "low" }, { effort: "max" }]);
     unmount();
   });
 

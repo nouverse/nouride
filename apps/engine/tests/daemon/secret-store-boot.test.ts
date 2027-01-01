@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openWithPassphrase, removePath } from "@nouride/runtime";
+import { SYSTEM_KEY_FILE } from "@nouride/secrets";
 import { keepStoreKeyAside, openCommandSecretStore, openSecretStore, settleSecretStore } from "@/boot/secret-store.ts";
 import { backupSealFor } from "@/modules/config/sealed-secrets.ts";
 import { eventually } from "../wait.ts";
@@ -39,7 +40,8 @@ describe("opening", () => {
     process.env.NOURIDE_ENCRYPTION_KEY = "q3m4XK8pX0n0m2gYk1y1Yd8rS2c0Hc3o0W0J8n5s7Vw=";
     const secrets = await openSecretStore({ dataDir, configPath });
     expect(process.env.NOURIDE_ENCRYPTION_KEY).toBeUndefined();
-    expect(secrets.lock().key).toEqual({ where: "the environment", level: "outside" });
+    // A box that runs Nouride has root's file, and it is what is named there.
+    expect(secrets.lock().key).toEqual({ where: existsSync(SYSTEM_KEY_FILE) ? SYSTEM_KEY_FILE : "the environment", level: "outside" });
     const child = spawnSync("sh", ["-c", "printf %s \"${NOURIDE_ENCRYPTION_KEY:-none}\""], { encoding: "utf8" });
     expect(child.stdout).toBe("none");
   });

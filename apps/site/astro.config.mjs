@@ -79,6 +79,7 @@ const sidebar = [
       { label: 'Automations', slug: 'docs/manual/schedule', translations: { id: 'Automations' } },
       { label: 'Missions', slug: 'docs/manual/missions', translations: { id: 'Misi' } },
       { label: 'External agents', slug: 'docs/manual/external-agents', translations: { id: 'Agent Eksternal' } },
+      { label: 'Connected apps', slug: 'docs/manual/connected-apps', translations: { id: 'Aplikasi Terhubung' } },
       { label: 'Office', slug: 'docs/manual/office', translations: { id: 'Office' } },
       { label: 'Backup, upgrade, uninstall', slug: 'docs/manual/maintenance', translations: { id: 'Backup, Upgrade, Uninstall' } },
     ],

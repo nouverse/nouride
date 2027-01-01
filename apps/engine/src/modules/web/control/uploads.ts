@@ -29,7 +29,6 @@
  */
 
 import {
-  basename,
   ensureDir,
   fileExistsSync,
   join,
@@ -39,6 +38,7 @@ import {
   writeFileAtomic,
 } from "@nouride/runtime";
 import { createLogger, newId } from "@nouride/shared";
+import { fitName } from "@/commons/file-name.ts";
 import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments.store.ts";
 
 const log = createLogger("control.uploads");
@@ -72,23 +72,8 @@ export interface StoredUpload {
   bytes: number;
 }
 
-/**
- * A filename that is safe to put on disk, from one that came out of a browser.
- *
- * Windows separators are flattened first: `name` is whatever the client sent, and a backslashed
- * traversal is a perfectly ordinary string in a multipart part header — one that `basename` does not
- * strip on Linux.
- */
-export function safeFileName(raw: string): string {
-  const flattened = raw.replaceAll("\\", "/");
-  const base = basename(flattened).trim();
-  const cleaned = base
-    .replace(/[^A-Za-z0-9._\-()[\] ]/g, "_")
-    .replace(/^\.+/, "")
-    .trim()
-    .slice(0, 120);
-  return cleaned || "file";
-}
+/** A filename that is safe to put on disk, from one that came out of a browser: whatever the client sent. */
+export const safeFileName = (raw: string): string => fitName(raw, { typed: true }) || "file";
 
 /** Why this file cannot be accepted, or null. */
 export function refuseUpload(file: { name: string; size: number }, maxBytes: number): string | null {

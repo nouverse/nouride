@@ -232,6 +232,36 @@ describe("running out of time", () => {
     expect(result.wrappedUp).toBe("turn deadline");
   });
 
+  test("a reply cut off while thinking, then out of time: one closing call, and its words are kept", async () => {
+    let asked = 0;
+    const reply = (text: string, more: object = {}) => ({ text, toolCalls: [], stopReason: "stop", usage: { inputTokens: 1, outputTokens: 1 }, model: "gpt-4", ...more });
+    const poll = { id: "c1", name: "exec", arguments: {} };
+    const script = [reply("", { toolCalls: [poll], stopReason: "tool_calls" }), reply("", { stopReason: "max_tokens", cutAtLimit: true }), reply("Merged. Time is up."), reply("never asked for")];
+    const provider = { kind: "openai", baseUrl: "https://fake.test/v1", chat: async () => script[asked++]! } as unknown as LLMProvider;
+    const agent = fakeAgent();
+    agent.config.llm = { provider: "test", model: "gpt-4", maxTokens: 128, temperature: 0.7 };
+    const result = await deadlineExecutor(100_000, () => {}).run({
+      agent,
+      provider,
+      toolset: pollToolset(),
+      history: [],
+      userMessage: { role: "user", content: "watch the build", timestamp: Date.now() },
+      gateway: "telegram",
+      gatewayId: "telegram:main",
+      chatId: "chat-1",
+      chatType: "dm",
+      sessionId: "session-1",
+      senderId: "user-1",
+      // An hour off until the cut reply has arrived, and gone after it.
+      get deadlineAt() {
+        return Date.now() + (asked < 2 ? 3_600_000 : 0);
+      },
+    } as never);
+
+    expect(result.text).toBe("Merged. Time is up.");
+    expect(asked).toBe(3);
+  });
+
   test("a turn with time left is not cut short", async () => {
     // The same setup with room on the clock runs to the iteration cap, which has its own wrap-up —
     // so this asserts the reserve is a floor and not simply "always wrap up".

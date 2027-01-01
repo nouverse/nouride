@@ -17,7 +17,8 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
-import { join, readTextFileIfExists, writeTextFileAtomic } from "@nouride/runtime";
+import { join, readFileBytes, readTextFileIfExists, writeTextFileAtomic } from "@nouride/runtime";
+import { exactText, notUtf8 } from "@/commons/exact-text.ts";
 import { rotateBackups } from "@/commons/backups.ts";
 import type { AttachmentReadOptions } from "@/modules/tools/builtins/attachment.ts";
 import { withFileLock } from "@/commons/file-lock.ts";
@@ -25,6 +26,7 @@ import { appendBlock, hasSection, leadingHeading, replaceSection } from "@/modul
 import { MEMORY_MAX_CHARS, MEMORY_NEAR_SHARE, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { memoryTextIsEnglish, WRITE_IN_ENGLISH, type Memory, type Speaker } from "@/modules/memory/index.ts";
 import { keepDocument } from "@/modules/tools/builtins/memory-keep.ts";
+import type { FileChecks } from "@/modules/tools/builtins/local-file.ts";
 
 const MEMORY_FILE = "MEMORY.md";
 
@@ -138,7 +140,7 @@ const PERSON_MOVED = "Nothing was written: what you learn about the person you a
  * `files`: the conversation's list of files (`attachment_read`'s), which has the name each was sent under. Absent where
  * there is none, and a file kept from the chat then takes the name it is stored by, its storing prefix taken off.
  */
-export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<AttachmentReadOptions, "list">, ceilingOf?: (agentId: string) => number): Tool {
+export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<AttachmentReadOptions, "list">, ceilingOf?: (agentId: string) => number, checks?: Pick<FileChecks, "childEnv" | "daemonValues">): Tool {
   const ownMemory = (args: Record<string, unknown>, ctx: ToolContext) => writeAgentMemory(args, ctx, ceilingOf?.(ctx.agentId) ?? MEMORY_MAX_CHARS);
   return {
     requiresApproval: false,
@@ -188,7 +190,7 @@ export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<Att
       if (args.about === "person") return { content: PERSON_MOVED, isError: true };
       if (given(args.about) && args.about !== "agent" && args.about !== "knowledge") return { content: '`about` must be "agent" or "knowledge".', isError: true };
       // A document goes to the knowledge base or nowhere: never into MEMORY.md, which a harness without one would reach.
-      if (args.about === "knowledge") return memory?.knowledge ? await keepDocument(memory.knowledge, args, ctx, speakerOf(ctx), files) : { content: "Documents cannot be kept here: this Nouride has no knowledge base.", isError: true };
+      if (args.about === "knowledge") return memory?.knowledge ? await keepDocument(memory.knowledge, args, ctx, speakerOf(ctx), files, checks) : { content: "Documents cannot be kept here: this Nouride has no knowledge base.", isError: true };
       return await ownMemory(args, ctx);
     },
   };
@@ -241,7 +243,9 @@ async function writeAgentMemory(args: Record<string, unknown>, ctx: ToolContext,
   }
 
   return await withLock(path, async () => {
-    const existing = (await readTextFileIfExists(path)) ?? "";
+    const onDisk = await readTextFileIfExists(path);
+    if (onDisk !== null && exactText(await readFileBytes(path)) === null) return { content: notUtf8("MEMORY.md"), isError: true };
+    const existing = onDisk ?? "";
 
     let updated: string;
     switch (mode) {

@@ -193,6 +193,7 @@ describe("where each agent is its own user, the helper lets it in, then its pack
       [join(dir, "home", "me", ".config"), `${join(dir, "home", "me", ".config")} holds what runs as me: no agent is given it. Name a project folder.`],
       [join(dir, "home", "me", "bin"), `${join(dir, "home", "me", "bin")} holds what runs as me: no agent is given it. Name a project folder.`],
       [join(dir, "install", ".nouride", "data"), `${join(dir, "install", ".nouride", "data")} is Nouride's own: no agent is given it.`],
+      [join(dir, "install", ".nouride", "..kept"), `${join(dir, "install", ".nouride", "..kept")} is Nouride's own: no agent is given it.`],
       [join(dir, "install", ".nouride", "workspace", "private", "nouva", "notes"), `${join(dir, "install", ".nouride", "workspace", "private", "nouva", "notes")} is in nouva's private folder, which no other agent is let into. What agents work on together goes in the shared folder, which each of them reads and writes.`],
       [join(dir, "install"), `${join(dir, "install")} holds Nouride's own folder: name a folder inside it that does not.`],
       ["relative/path", "Name the folder by its full path, starting with /."],
@@ -382,6 +383,9 @@ describe("where the agents share Nouride's own user, the folder is named and wha
     mkdirSync(join(project, "app", ".git"), { recursive: true });
     expect(await folders.look("nix", join(project, "app", "src", "not-yet.ts"))).toEqual({ folder: join(project, "app"), has: null });
     expect(await folders.look("nix", join(project, "notes", "new", "x.md"))).toEqual({ folder: project, has: null });
+    const before = process.cpuUsage();
+    expect(await folders.look("nix", join(project, "notes", "a/".repeat(20_000), "x.md"))).toEqual({ folder: project, has: null });
+    expect(process.cpuUsage(before).user / 1000).toBeLessThan(300);
     if (process.getuid?.() === 0) return;
     // One Nouride's own user cannot reach as asked is refused before anyone is asked: here a yes would give nothing.
     const shut = join(dir, "shut-look");

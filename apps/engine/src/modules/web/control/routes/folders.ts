@@ -13,6 +13,7 @@ import { atLeast } from "@/modules/users/auth.ts";
 import type { FolderAccess, FolderRefusal } from "@/modules/setup/folders.ts";
 import { refusalOf, type FolderRefusalKind } from "@/modules/setup/folder-words.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
+import { keptOpen } from "../kept-open.ts";
 import { heldBack } from "../machine-files.ts";
 import { jsonBody } from "../payloads.ts";
 import { CHANGED_MEANWHILE, NOT_RUNNING } from "../plain.ts";
@@ -131,7 +132,7 @@ export function registerFolderRoutes(control: ControlApp, deps: ControlDeps): vo
     return c.json(result satisfies FolderChanged);
   });
 
-  control.delete("/agents/:id/folders", async (c) => {
+  control.delete("/agents/:id/folders", keptOpen, async (c) => {
     if (!deps.folders) return c.json(UNAVAILABLE, 501);
     const principal = c.get("principal");
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);

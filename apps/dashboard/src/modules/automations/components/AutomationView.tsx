@@ -37,7 +37,8 @@ import { useDrawn, type AutomationDetail } from "../hooks/use-drawn";
 import { OPEN_OWNER, useEditor, type Editor } from "../hooks/use-editor";
 import { useGoToLack } from "../hooks/use-go-to-lack";
 import { useOpenChange } from "../hooks/use-open-change";
-import { useSave, type Saving } from "../hooks/use-save";
+import { useSavePage } from "../hooks/use-save-page";
+import type { Saving } from "../hooks/use-save";
 import { draftOf, draftProblems, turnsIntoList, type Draft } from "../lib/draft";
 import { NEW, keptKey } from "../lib/kept-draft";
 import { pathsOf } from "../lib/paths";
@@ -99,16 +100,7 @@ export function AutomationView({ detail, blank, home }: { detail: AutomationDeta
   const change = useOpenChange({ id: automation?.id ?? null, draft, home, enabled: writable && !automation?.proposal, restore: editor.restore });
   const { runs, view, setView, runId, side, setSide, suggested, run, showsSuggested, shown, marks, showRun } = useDrawn(detail, loaded, draft, home, change.offered);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["automations"] });
-  const saving = useSave(automation?.id ?? null, loaded, draft, (id) => {
-    // Saved: nothing of it is left to keep. One just made is another page's now, and this one's draft would open on the next "New automation".
-    editor.forgetKept();
-    if (fresh) {
-      // And a change the agent wrote to the one being made, still waiting: it was for this draft, which is over.
-      change.over();
-      void navigate({ to: "/automations/$id", params: { id } });
-    } else editor.discard();
-  });
-
+  const saving = useSavePage(automation?.id ?? null, loaded, editor, keeping, change.over);
   const editable = writable && !automation?.proposal && view === "steps" && !showsSuggested;
   const { problems, steps: stepIssues } = draftProblems(draft);
   const removed = (kept: Draft, said: string) => toast.show({ kind: "info", message: said, duration: 7_000, action: { label: "Undo", onPress: () => editor.restore(kept) } });
@@ -230,7 +222,7 @@ export function AutomationView({ detail, blank, home }: { detail: AutomationDeta
           saving={saving.pending}
           lacks={problems[0]?.message ?? null}
           // Opened on what was left unsaved: said, with when, since nothing else on the page tells it from what is saved.
-          notes={[...(editor.keptAt !== null ? [`You left this unsaved (${whenWords(editor.keptAt)}). It was kept in this browser.`] : []), ...turnsIntoList(fresh ? null : loaded, draft)]}
+          notes={[...(editor.twice.length > 0 ? [`Changed elsewhere too while you worked on it: ${editor.twice.join(", ")}. Save keeps yours and drops the other change.`] : []), ...(editor.keptAt !== null ? [`You left this unsaved (${whenWords(editor.keptAt)}). It was kept in this browser.`] : []), ...turnsIntoList(fresh ? null : loaded, draft)]}
           error={saving.error}
           onSave={saving.save}
           onLacks={showLack}

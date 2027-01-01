@@ -14,9 +14,9 @@ import {
   incoming,
   incomingEdit,
   mediaKind,
+  mediaSize,
   messageEvent,
   selfIdsOf,
-  splitMessage,
   textOf,
   textOfContent,
 } from "../src/message.ts";
@@ -85,6 +85,19 @@ describe("mediaKind", () => {
     expect(mediaKind(message({ audioMessage: {} }))).toEqual({ kind: "audio", mimeType: "audio/ogg" });
     expect(mediaKind(message({ documentMessage: { mimetype: "application/pdf" } }))).toEqual({ kind: "file", mimeType: "application/pdf" });
     expect(mediaKind(message({ documentMessage: {} }))).toEqual({ kind: "file", mimeType: "application/octet-stream" });
+  });
+
+  test("a voice note is told from an audio file, and a round video note from a video: recorded as it was sent", () => {
+    expect(mediaKind(message({ audioMessage: { mimetype: "audio/ogg; codecs=opus", ptt: true } }))).toEqual({ kind: "audio", mimeType: "audio/ogg; codecs=opus", recorded: true });
+    expect(mediaKind(message({ audioMessage: { mimetype: "audio/mpeg", ptt: false } }))).toEqual({ kind: "audio", mimeType: "audio/mpeg" });
+    expect(mediaKind(message({ ptvMessage: { mimetype: "video/mp4" } }))).toEqual({ kind: "video", mimeType: "video/mp4", recorded: true });
+    expect(mediaKind(message({ ptvMessage: {} }))).toEqual({ kind: "video", mimeType: "video/mp4", recorded: true });
+  });
+
+  test("a round video note is a message somebody sent, though it holds no words, and says what it weighs", () => {
+    const round = message({ ptvMessage: { mimetype: "video/mp4", fileLength: 2048 } });
+    expect(incoming(round)).toEqual({ chatId: DM, text: "", media: { kind: "video", mimeType: "video/mp4", recorded: true } });
+    expect(mediaSize(round)).toBe(2048);
   });
 
   test("text is not media", () => {
@@ -311,29 +324,5 @@ describe("incomingEdit and editEvent — an edit", () => {
     // An ordinary message is not an edit — and an edit is not an ordinary message.
     expect(incomingEdit(message({ conversation: "hello" }))).toBeNull();
     expect(incoming(message(edit({ conversation: "x" })))).toBeNull();
-  });
-});
-
-describe("splitMessage", () => {
-  test("short text is one piece, untouched", () => {
-    expect(splitMessage("  hi  ")).toEqual(["  hi  "]);
-  });
-
-  test("each piece fits, cut at the last whitespace past the middle, and nothing is lost but the cut", () => {
-    const words = Array.from({ length: 400 }, (_, i) => `word${i}`).join(" ");
-    const pieces = splitMessage(words, 100);
-    expect(pieces.length).toBeGreaterThan(1);
-    for (const piece of pieces) expect(piece.length).toBeLessThanOrEqual(100);
-    expect(pieces.join(" ")).toBe(words);
-  });
-
-  test("a paragraph break past the middle is where it cuts", () => {
-    const text = `${"a".repeat(70)}\n\n${"b".repeat(50)}`;
-    expect(splitMessage(text, 100)).toEqual(["a".repeat(70), "b".repeat(50)]);
-  });
-
-  test("no whitespace past the middle: cut at the limit", () => {
-    const text = `${"a".repeat(10)} ${"b".repeat(150)}`;
-    expect(splitMessage(text, 100)).toEqual([text.slice(0, 100), text.slice(100)]);
   });
 });

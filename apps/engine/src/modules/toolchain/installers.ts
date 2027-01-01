@@ -4,6 +4,8 @@
  * the live box a person said yes to an `ln -s` through it, which the command then refused).
  */
 
+import { entryOf } from "@nouride/shared";
+
 const global = (rest: readonly string[]) => rest.includes("-g") || rest.includes("--global");
 const first = (...verbs: string[]) => (rest: readonly string[]) => verbs.includes(rest[0] ?? "");
 
@@ -59,7 +61,7 @@ function elsewhere(program: string, arg: string): boolean {
 /** Why `tools run` will not run this, or null when it will. */
 export function notAnInstall(command: readonly string[]): string | null {
   const [program = "", ...rest] = command;
-  const installs = INSTALLERS[program];
+  const installs = entryOf(INSTALLERS, program);
   const allowed = "an installer (npm or bun with -g, pipx, uv tool, pip, cargo, go install, rustup, claude update)";
   if (!installs || !installs(rest)) return `\`nouride tools run\` runs ${allowed} to install or update a program every agent runs, and nothing else: not \`${command.join(" ")}\``;
   const word = rest.find((arg) => elsewhere(program, arg) || LOCAL.test(arg));

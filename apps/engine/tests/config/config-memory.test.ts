@@ -101,8 +101,9 @@ describe("[memory]", () => {
   });
 
   test("the MCP server is its own [mcp_server], off by default; the old [memory.mcp] is not honoured", async () => {
-    expect((await load(GADING)).config.mcpServer).toEqual({ enabled: false });
-    expect((await load(`${GADING}[mcp_server]\nenabled = true\n`)).config.mcpServer).toEqual({ enabled: true });
+    expect((await load(GADING)).config.mcpServer).toEqual({ enabled: false, maxWaitSeconds: 90 });
+    expect((await load(`${GADING}[mcp_server]\nenabled = true\nmax_wait_seconds = 45\n`)).config.mcpServer).toEqual({ enabled: true, maxWaitSeconds: 45 });
+    for (const wrong of ["-1", "1.5", "3601"]) await expect(load(`${GADING}[mcp_server]\nmax_wait_seconds = ${wrong}\n`)).rejects.toThrow("[mcp_server] max_wait_seconds");
     const old = await load(`${GADING}[memory.mcp]\nenabled = true\n`);
     expect(old.config.mcpServer.enabled).toBe(false);
     expect((old.config.memory as unknown as Record<string, unknown>).mcp).toBeUndefined();

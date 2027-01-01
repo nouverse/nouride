@@ -85,21 +85,6 @@ export function checkBudget(input: {
     };
   }
 
-  if (input.capUsd <= 0) {
-    if (input.capTokens <= 0) return { action: "allow" };
-    const pct = (tokens / input.capTokens) * 100;
-    return pct >= input.alertThresholdPct
-      ? {
-          action: "allow",
-          warn:
-            `Today's usage is ${tokens.toLocaleString("en-US")} of ` +
-            `${input.capTokens.toLocaleString("en-US")} tokens (${Math.round(pct)}%).`,
-          pct,
-          cap: "tokens",
-        }
-      : { action: "allow" };
-  }
-
   // Said in both messages below. A figure that omits an unknown number of calls is a figure people
   // make decisions on and should not.
   const caveat =
@@ -107,7 +92,7 @@ export function checkBudget(input: {
       ? ` (plus ${unpricedRequests} call(s) on a model with no published price, so the real figure is higher)`
       : "";
 
-  if (usd >= input.capUsd) {
+  if (input.capUsd > 0 && usd >= input.capUsd) {
     return {
       action: "refuse",
       message:
@@ -116,19 +101,29 @@ export function checkBudget(input: {
     };
   }
 
-  const pct = (usd / input.capUsd) * 100;
-  if (pct >= input.alertThresholdPct) {
+  // What is said is of the cap that is nearer, one that is off never being it. With both set only the dollars were asked
+  // about, and a day on models with no price went from silence to refused at the token cap.
+  const usdPct = input.capUsd > 0 ? (usd / input.capUsd) * 100 : -1;
+  const tokensPct = input.capTokens > 0 ? (tokens / input.capTokens) * 100 : -1;
+  if (Math.max(usdPct, tokensPct) < input.alertThresholdPct) return { action: "allow" };
+  if (tokensPct > usdPct) {
     return {
       action: "allow",
       warn:
-        `Today's spend is ${usd.toFixed(4)} of ${input.capUsd.toFixed(2)} USD ` +
-        `(${Math.round(pct)}%)${caveat}.`,
-      pct,
-      cap: "usd",
+        `Today's usage is ${tokens.toLocaleString("en-US")} of ` +
+        `${input.capTokens.toLocaleString("en-US")} tokens (${Math.round(tokensPct)}%).`,
+      pct: tokensPct,
+      cap: "tokens",
     };
   }
-
-  return { action: "allow" };
+  return {
+    action: "allow",
+    warn:
+      `Today's spend is ${usd.toFixed(4)} of ${input.capUsd.toFixed(2)} USD ` +
+      `(${Math.round(usdPct)}%)${caveat}.`,
+    pct: usdPct,
+    cap: "usd",
+  };
 }
 
 /** What `todaysVerdict` reads of the config: the caps, and the zone a day is measured in. */

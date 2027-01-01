@@ -30,6 +30,8 @@ describe("is it on", () => {
 
     const elsewhere = packageSetup({ ...box, installDir: "/opt/nr" });
     expect(elsewhere.state === "off" && elsewhere.command).toEndWith("--allow-packages --dir /opt/nr");
+    const spaced = packageSetup({ ...box, installDir: "/opt/my nouride" });
+    expect(spaced.state === "off" && spaced.command).toEndWith("--allow-packages --dir '/opt/my nouride'");
 
     // A licensed edition has no public installer to name, and is not handed the free one.
     const device = packageSetup({ ...box, edition: "pro" });

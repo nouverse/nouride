@@ -7,11 +7,12 @@
  * which the turn's record, the event stream and the conversation kept as they came. The chat was sent them masked
  * (`commons/egress.ts`), and what was kept was not.
  *
- * Whole values, and only those worth masking in a conversation, as what leaves the daemon is masked of them
- * (`egressValues`): a CLI's words are a conversation, where the start of a stored value is too often an ordinary word.
+ * Never by the first characters of a value alone, and only those worth masking in a conversation, as what leaves the
+ * daemon is masked of them (`egressValues`): a CLI's words are a conversation, where the start of a stored value is too
+ * often an ordinary word.
  */
 
-import { maskSecrets, SecretMasker } from "@nouride/secrets";
+import { masking, maskSecrets, SecretMasker } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
 import { valuesByLine } from "@/commons/output-line.ts";
 
@@ -59,9 +60,9 @@ export class KeptMasked {
  * brief, and the tool kept it as it came, in the turn's record and in its own store.
  */
 export function maskedArguments<T>(given: T, known: Record<string, string>): T {
-  const values = egressValues(known);
+  const mask = masking(egressValues(known), { whole: true });
   const masked = (value: unknown): unknown => {
-    if (typeof value === "string") return value ? maskSecrets(value, values, { whole: true }) : value;
+    if (typeof value === "string") return mask(value);
     if (Array.isArray(value)) return value.map(masked);
     if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, masked(inner)]));
     return value;

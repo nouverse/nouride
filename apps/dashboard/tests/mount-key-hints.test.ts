@@ -133,6 +133,7 @@ describe("Extra headers, on the Models page", () => {
           baseUrl: "https://api.openai.com/v1",
           apiKey: "typed-key",
           headers: { "x-opencode-session": "{session}", "x-team": "ops" },
+          adding: true,
         });
       });
     } finally {
@@ -205,6 +206,21 @@ describe("Extra headers, on the Models page", () => {
       await eventually(() => lines(host)?.value === GO_HEADER, 2_000, "Go's header in the field");
       expect(field(host, "Name")?.value).toBe("work");
     });
+  });
+});
+
+test("a provider's name typed in the first-run setup may hold a dash", async () => {
+  answer({ "/setup/state": { status: 200, body: { complete: false, hasAdmin: true, hasUser: true, hasProvider: false, hasAgent: false } } });
+  await renderPage("/setup", async (host) => {
+    await eventually(() => field(host, "Name") !== null, 3_000, "the setup's key form");
+    // One key at a time, each on what the field holds by then: the dash was taken off as soon as it was the last.
+    type(field(host, "Name")!, "");
+    for (const key of "-My openai") {
+      const before = field(host, "Name")!.value;
+      type(field(host, "Name")!, `${before}${key}`);
+      if (before || key !== "-") await eventually(() => field(host, "Name")!.value.length === before.length + 1, 2_000, `"${key}" typed`);
+    }
+    expect(field(host, "Name")!.value).toBe("my-openai");
   });
 });
 

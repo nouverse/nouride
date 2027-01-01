@@ -275,6 +275,23 @@ export class LentTools {
   }
 
   /**
+   * The conversation is over: what was kept to answer and list its calls goes, a helper's with its one turn. Not from
+   * under a turn that is running, whose session still calls with the bearer it was given. The same bearer and name are
+   * derived again should the conversation open another session.
+   */
+  forget(agentId: string, key: string): void {
+    const conversation = `${agentId}|${key}`;
+    if (this.running.has(conversation)) return;
+    this.tokens.delete(this.byConversation.get(conversation) ?? "");
+    this.byConversation.delete(conversation);
+    this.named.delete(this.names.get(conversation) ?? "");
+    this.names.delete(conversation);
+    this.lastLent.delete(conversation);
+    this.foldedFor.delete(conversation);
+    this.made.delete(conversation);
+  }
+
+  /**
    * What this conversation's lent calls made since it was last asked, handed over once: the step the CLI says has
    * ended is written with it, so the page under the chat follows a CLI's call as it does a model's.
    */

@@ -14,7 +14,8 @@
 import { PrintedCredentials, type PrintedKind, type TransientSecrets } from "@nouride/secrets";
 import type { TextFilter } from "@nouride/runtime";
 import { plural, type ToolContext } from "@nouride/shared";
-import { commandWords, namedCredential } from "./credential-files.ts";
+import { holdsInOrder } from "@/commons/in-order.ts";
+import { commandWords, foundInCredentials, namedCredential } from "./credential-files.ts";
 import { secretScope } from "./held-secrets.ts";
 
 /** What printed it: its kind, the file or command by name, and the host it was on when an `ssh` says. */
@@ -22,46 +23,90 @@ export interface PrintedSource {
   kind: PrintedKind;
   name: string;
   host?: string;
+  /** What the command line says, a path and an address by their parts too (`saysNothingOfIt`). */
+  words: ReadonlySet<string>;
 }
 
-/** A segment of a command line that ends by printing the environment: `env`, `printenv`, `printenv HOME PATH`. */
-const ENV_DUMP = /(?:^|\s)(printenv(?:\s+[A-Za-z_]\w*)*|env(?:\s+-[0-9A-Za-z-]+)*)\s*$/;
 const DOCKER_INSPECT = /\b(?:docker|podman)\s+(?:container\s+)?inspect\b/;
-const KUBE_SECRET = /\bkubectl\b[^;&|]*\bget\s+secrets?\b[^;&|]*(?:-o\s*|--output[=\s]+)(?:yaml|json)\b/;
+const KUBE_SECRET = [/\bkubectl\b/, /\bget\s+secrets?\b/, /(?:-o\s*|--output[=\s]+)(?:yaml|json)\b/];
+/** A search, which puts the name of a file before each line it found there. */
+const SEARCHES = /(?:^|[\s;&|("'`/])(?:[efz]?grep|rg|ag|ack)\s/;
 /** `ssh`'s options that take a value: the host is the first word after them. */
 const SSH_VALUE_OPTIONS = new Set(["-p", "-i", "-l", "-o", "-J", "-F", "-E", "-c", "-m", "-b", "-L", "-R", "-D", "-S", "-W", "-w", "-Q", "-O", "-B", "-e", "-I"]);
 /** The password in `scheme://user:password@host` — what a URL value holds that must be masked in any piece of it. */
 const URL_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/i;
 
+/** What a program was told to reach, where its message says it: any word at all, so it is judged as the words around it are. */
+const HOST = "['`]?\\[?([^\\s'`\\]]+)\\]?(?::\\d+)?['`]?";
+/** How the system, a shell, `ssh` and `sudo` say that something could not be opened, reached or done. */
+const FAILED = new RegExp(
+  [
+    "no such file(?: or directory)?|script not found|could not access|permission denied|(?:is|not) a directory|operation not permitted|read-only file system",
+    `connect to host ${HOST} port \\d+|could not resolve host(?:name)?:? ${HOST}|could not connect to server|connection (?:refused|timed out|closed|reset by peer)|no route to host|network is unreachable`,
+    `name or service not known|no address associated with hostname|temporary failure in name resolution|permanently added ${HOST} \\((?:ed25519|ecdsa|rsa|dsa)(?:-sk)?\\) to the list of known hosts`,
+    "a password is required|a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper",
+    'the "no new privileges" flag is set, which prevents sudo from running as root|if sudo is running in a container, you may need to adjust the container configuration to disable the flag',
+    "setlocale: lc_[a-z]+: cannot change locale \\((?:c|posix|[a-z]{2,3}_[a-z]{2})(?:\\.(?:utf-?8|iso-?8859-?\\d+))?(?:@[a-z]+)?\\)|setting locale failed",
+  ].map((said) => `\\b(?:${said})`).join("|"),
+  "gi",
+);
+/** And the words programs put around it. */
+const AROUND = new Set(
+  "a access after at can cannot changing connect connection copy could directory eacces eisdir enoent eperm errno error execute failed fatal file for from ignored in input line ms not of on open opening operation output ownership permissions port read reading remove run server setting standard stat statx t target the times to touch warning while write writing".split(" "),
+);
+/** A shell's own line on a program that is not installed. */
+const NOT_INSTALLED = /^(?:line )?(?:\d+: )?(\S+): (?:command )?not found$/;
+/** A whole number, which is never held (`plainValue`), an address, and the dashes and dots between words. */
+const NUMBER = /^(?:[-.]*|-?\d+|\d{1,3}(?:\.\d{1,3}){3})$/;
+/** What `stat` prints of a file after its name: its size, where it lies, who may open it, when it changed. */
+const STAT =
+  /^(?:\d+\s+Blocks: \d+\s+IO Block: \d+\s+(?:regular (?:empty )?file|directory|symbolic link|(?:block|character) special file|fifo|socket)|[\da-f]+[,h/][\w/]*\s+Inode: \d+\s+Links: \d+|\(\d{4}\/[\w-]{10}\)\s+Uid: \(\s*\d+\/\s*\S+\)\s+Gid: \(\s*\d+\/\s*\S+\)|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+ [+-]\d{4})$/;
+
 /**
  * What a command prints that is credentials, or null. Read from its words — a `-c` script, an `ssh host "…"`, a
  * `pct exec … --`, a `docker exec`, a `kubectl exec … --` and a `sudo` included, since all of it is text in argv.
- * A credential file first; an environment dump; `docker inspect`; a Kubernetes Secret; a template last — what only shows
- * what to fill in gets the shapes and nothing by its key.
+ * A credential file first; an environment dump; `docker inspect`; a Kubernetes Secret; a search, by the files it says it
+ * found something in; a template last — what only shows what to fill in gets the shapes and nothing by its key.
  */
 export function printedSource(argv: readonly string[]): PrintedSource | null {
   argv = argv.map(withoutWrittenHeredocs);
   const text = argv.join(" ");
   const host = sshHost(text);
-  const at = (kind: PrintedKind, name: string): PrintedSource => ({ kind, name, ...(host ? { host } : {}) });
+  const said = commandWords(argv);
+  const at = (kind: PrintedKind, name: string): PrintedSource => ({ kind, name, ...(host ? { host } : {}), words: withParts(said) });
   // A word with a backslash is a pattern, not a path: `grep -iE 'credential|\.env|\.key|token'`, split at its `|`, gave
   // `\.key`, and every `key: value` line the command printed was masked — `git log`'s "feat: …" among them (2026-10-23).
-  const words = commandWords(argv).filter((word) => !word.includes("\\"));
+  const words = said.filter((word) => !word.includes("\\"));
   const file = words.find((word) => namedCredential(word) === "file");
   // Named only inside a script the command runs, the file is used, not printed: what comes out is what it fetched.
   if (file) return at(commandWords(argv.map(withoutScripts)).includes(file) ? "file" : "script", file);
-  const dump = text.split(/[;&|\n"'`()]+/).map((segment) => ENV_DUMP.exec(segment.trim())?.[1]).find(Boolean);
-  if (dump) return at("env", dump.split(/\s+/)[0]!);
+  const dump = text.split(/[;&|\n"'`()]+/).map(envDump).find(Boolean);
+  if (dump) return at("env", dump);
   if (DOCKER_INSPECT.test(text)) return at("docker-inspect", "docker inspect");
-  if (KUBE_SECRET.test(text)) return at("kube-secret", "kubectl get secret");
+  if (text.split(/[;&|]/).some((command) => holdsInOrder(command, ...KUBE_SECRET))) return at("kube-secret", "kubectl get secret");
+  if (SEARCHES.test(text)) return at("search", "a search");
   const template = words.find((word) => namedCredential(word) === "template");
   return template ? at("template", template) : null;
 }
 
+/** What a command ends by printing the environment with: `env`, `printenv`, `printenv HOME PATH`. Read from its end, once. */
+function envDump(command: string): string | undefined {
+  let dump: string | undefined;
+  let names = true;
+  let options = true;
+  for (const word of command.split(/\s+/).filter(Boolean).reverse()) {
+    if ((names && word === "printenv") || (options && word === "env")) dump = word;
+    names &&= /^[A-Za-z_]\w*$/.test(word);
+    options &&= /^-[0-9A-Za-z-]+$/.test(word);
+    if (!names && !options) break;
+  }
+  return dump;
+}
+
 /** An interpreter given its script in the command line: `python3 - <<'EOF'`, `node <<EOF` — the delimiter. */
-const SCRIPT_HEREDOC = /\b(?:python[\d.]*|node|bun|deno|ruby|perl|php)\b[^\n<]*<<-?\s*(['"]?)([A-Za-z_]\w*)\1/;
+const SCRIPT_HEREDOC = /(?<=\b(?:python[\d.]*|node|bun|deno|ruby|perl|php)\b[^\n<]*)<<-?\s*(['"]?)([A-Za-z_]\w*)\1/;
 /** The same with its script as an argument: `python3 -c "…"`, `node -e '…'`. */
-const SCRIPT_INLINE = /\b(?:python[\d.]*|node|bun|deno|ruby|perl|php)\s+(?:-\w+\s+)*-[ce]\s+(["'])[\s\S]*?\1/g;
+const SCRIPT_INLINE = /\b(?:python[\d.]*|node|bun|deno|ruby|perl|php)\s+(?:-\w+\s+){0,30}-[ce]\s+(["'])[\s\S]*?\1/g;
 
 /**
  * A command line without the scripts it hands an interpreter — their heredoc bodies and their `-c`/`-e` strings. What is
@@ -113,7 +158,7 @@ function withoutWrittenHeredocs(command: string): string {
 
 /** The host an `ssh` in the command line reaches, without its user — what a handle's label says the file was on. */
 function sshHost(text: string): string | undefined {
-  const tokens = text.split(/\s+/).map((token) => token.replace(/^["']+|["']+$/g, ""));
+  const tokens = text.split(/\s+/).map((token) => token.replace(/^["']+|(?<!["'])["']+$/g, ""));
   const ssh = tokens.findIndex((token) => /(^|\/)ssh$/.test(token));
   if (ssh === -1) return undefined;
   for (let i = ssh + 1; i < tokens.length; i += 1) {
@@ -122,6 +167,34 @@ function sshHost(text: string): string | undefined {
     else if (!token.startsWith("-") && token) return token.replace(/^[^@]*@/, "");
   }
   return undefined;
+}
+
+const lastPart = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+/** Each word and what it is put together of: the folders of a path, the host of an address. */
+const withParts = (words: readonly string[]): Set<string> => new Set([...words, ...words.flatMap((word) => word.split(/[/:?#[\]]+/))].filter(Boolean));
+
+/** The same source once `line` was typed after it, in a session: what it says is no news from then on. */
+export function printedAfter(source: PrintedSource, line: string): PrintedSource {
+  return { ...source, words: new Set([...source.words, ...withParts(commandWords([line]))]) };
+}
+
+/**
+ * Whether what stands after a word and a colon is no value but a program's own line on the file, or on what went wrong:
+ * `cat: .env: No such file or directory`, `ssh: connect to host box port 22: Connection refused`, `stat`'s table. Read as
+ * `key: value`, a file that was not there came back as a credential held for an hour, and its own path was masked out of
+ * everything said after it. Only where the line gives nothing away: beside the system's words it holds words of the
+ * command line and names of credential files. A shell that reads a broken `.env` prints a piece of a value in the same
+ * place (`line 3: horse: command not found`), and that goes.
+ */
+function saysNothingOfIt(value: string, { name, words }: PrintedSource): boolean {
+  if (value === name || STAT.test(value)) return true;
+  const missing = NOT_INSTALLED.exec(value)?.[1];
+  if (missing) return words.has(missing);
+  const rest = value.replace(FAILED, " $1 $2 $3 ");
+  if (rest === value) return false;
+  return rest
+    .split(/[\s"'`‘’“”()[\],;]|:(?=[\s:]|$)/)
+    .every((word) => NUMBER.test(word) || AROUND.has(word.toLowerCase()) || words.has(word) || words.has(lastPart(word)) || namedCredential(word) !== null);
 }
 
 /** Where its values came from, as a handle's label says it: `DB_URL in proxmox:/root/nougate/.env`. */
@@ -149,6 +222,7 @@ export function printedOutput(
   const knownBy = new Map(Object.entries(o.known).filter(([, value]) => value.length >= 6).map(([name, value]) => [value, name]));
   const swapped = new Set<string>();
   const swap = (value: string, key: string): string => {
+    if (saysNothingOfIt(value, source)) return value;
     const name = knownBy.get(value);
     if (name) return `[REDACTED:${name}]`;
     const out = scope && o.held ? o.held.hold(value, { scope, label: labelFor(source, key), from: o.ctx.senderId || "a command" }) : `[REDACTED:${key}]`;
@@ -164,7 +238,7 @@ export function printedOutput(
   };
   const where = source.host ? `${source.host}:${source.name}` : source.name;
   return {
-    filter: () => new PrintedCredentials(source.kind, swap),
+    filter: () => new PrintedCredentials(source.kind, swap, foundInCredentials),
     note: () => {
       if (swapped.size === 0) return null;
       const n = `${swapped.size} ${plural(swapped.size, "value")}`;

@@ -22,8 +22,10 @@ export interface Attachments {
   files: AttachedFile[];
   /** Uploaded and ready to travel with a message. */
   ready: ReadyAttachment[];
-  /** Something is still on its way up — the send waits for this. */
+  /** Something is still on its way up. */
   uploading: boolean;
+  /** Something the daemon does not have, on its way or refused: the send waits, or it would leave that file behind. */
+  unsent: boolean;
   add: (files: File[]) => void;
   remove: (id: string) => void;
   /** Every file taken out: the message they were for was put aside for another one. */
@@ -49,6 +51,57 @@ function drawn(file: BoxFile): AttachedFile {
   };
 }
 
+/** The most one request carries, unless a single file is larger: it has two minutes to arrive, and the daemon takes 128 MB in one. */
+const ONE_REQUEST = 32_000_000;
+/** The most files the daemon takes from one pick (`MAX_FILES_PER_REQUEST`). More go together, for it to turn down. */
+const MOST_FILES = 10;
+
+/** A file picked, on its way to the daemon. */
+interface Going {
+  id: string;
+  file: File;
+}
+
+/** Files in as many requests as they need, in the order they were picked: three videos it takes one by one were refused together. */
+function inTurns(picked: Going[]): Going[][] {
+  if (picked.length > MOST_FILES) return [picked];
+  const turns: Going[][] = [];
+  let room = -1;
+  for (const going of picked) {
+    if (going.file.size > room) {
+      turns.push([]);
+      room = ONE_REQUEST;
+    }
+    turns.at(-1)!.push(going);
+    room -= going.file.size;
+  }
+  return turns;
+}
+
+/**
+ * One request after another, each file told what came of it as its own is answered.
+ *
+ * The daemon answers in the order it was given, so the results are matched back by position. A file a request each
+ * would multiply the round trips for the common case of dropping a handful of screenshots.
+ */
+async function upload(picked: Going[]): Promise<void> {
+  for (const turn of inTurns(picked)) {
+    // One taken out while those before it went up is not sent.
+    const sent = turn.filter(({ id }) => isUploading(id));
+    if (sent.length === 0) continue;
+    try {
+      const { files } = await api.chatUpload(sent.map(({ file }) => file));
+      sent.forEach(({ id }, index) => endUpload(id, files[index] ? { stored: files[index] } : {}));
+    } catch (err) {
+      // The daemon's own sentence when it has one — "shot.png is 30MB, the limit is 20MB" is written
+      // for the person looking at the tray, and replacing it with "upload failed" throws away the
+      // only useful half.
+      const error = err instanceof ApiError ? err.message : "could not be uploaded";
+      for (const { id } of sent) endUpload(id, { error });
+    }
+  }
+}
+
 function attach(box: string, picked: File[]): void {
   if (picked.length === 0) return;
   const fresh: BoxFile[] = picked.map((file) => ({
@@ -59,23 +112,7 @@ function attach(box: string, picked: File[]): void {
   }));
   fresh.forEach((file, index) => keepDraft(file.id, picked[index]!));
   addFiles(box, fresh);
-
-  /**
-   * One request for the batch, and the results matched back by position.
-   *
-   * The daemon answers in the order it was given, which is what makes this safe — and a per-file
-   * request would multiply the round trips for the common case of dropping a handful of screenshots.
-   */
-  void api.chatUpload(picked).then(
-    ({ files }) => fresh.forEach(({ id }, index) => endUpload(id, files[index] ? { stored: files[index] } : {})),
-    (err: unknown) => {
-      // The daemon's own sentence when it has one — "shot.png is 30MB, the limit is 20MB" is written
-      // for the person looking at the tray, and replacing it with "upload failed" throws away the
-      // only useful half.
-      const error = err instanceof ApiError ? err.message : "could not be uploaded";
-      for (const { id } of fresh) endUpload(id, { error });
-    },
-  );
+  void upload(fresh.map(({ id }, index) => ({ id, file: picked[index]! })));
 }
 
 export function useAttachments(box: string): Attachments {
@@ -84,6 +121,7 @@ export function useAttachments(box: string): Attachments {
     files: kept.map(drawn),
     ready: readyFiles(kept),
     uploading: kept.some((file) => isUploading(file.id)),
+    unsent: kept.some((file) => !file.stored),
     add: useCallback((picked: File[]) => attach(box, picked), [box]),
     remove: useCallback((id: string) => removeFiles(box, [id]), [box]),
     clear: useCallback(() => removeFiles(box), [box]),

@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BridgeExit, type BridgeIo } from "../src/io.ts";
@@ -56,6 +56,7 @@ function fakeLink(options: { linked?: boolean; socket?: boolean; fail?: Error; f
     logout: async () => void calls.push({ op: "logout", args: [] }),
     phoneForLid: () => "628111111111@s.whatsapp.net",
     fetchMedia: async (ref) => (calls.push({ op: "fetchMedia", args: [ref] }), options.fetch ? await options.fetch(ref) : `/tmp/wa-media/${ref}.jpg`),
+    quoted: () => undefined,
     idToSend: () => idToSend(),
   };
   return { link, calls };
@@ -152,12 +153,11 @@ describe("send", () => {
     expect(events).toEqual([{ type: "ack", id: "c1" }]);
   });
 
-  test("a reply past WhatsApp's limit goes in pieces, in order, with one ack", async () => {
+  test("a long text goes as the one message it was given: the engine has cut it already", async () => {
     const { handler, calls } = await helloed();
     const text = `${"a".repeat(4000)}\n\n${"b".repeat(200)}`;
     await handler.handleLine(JSON.stringify({ type: "send", id: "long", chatId: CHAT, text }));
-    const texts = calls.filter((c) => c.op === "sendMessage").map((c) => (c.args[1] as { text: string }).text);
-    expect(texts).toEqual(["a".repeat(4000), "b".repeat(200)]);
+    expect(calls.filter((c) => c.op === "sendMessage").map((c) => (c.args[1] as { text: string }).text)).toEqual([text]);
     expect(events).toEqual([{ type: "ack", id: "long" }]);
   });
 
@@ -191,6 +191,18 @@ describe("send_media", () => {
     expect(await sentPayload({ path: file("v.ogg"), mimeType: "audio/ogg", voice: true })).toMatchObject({ mimetype: "audio/ogg", ptt: true });
     events.length = 0;
     expect(await sentPayload({ path: file("v.ogg"), mimeType: "audio/ogg" })).not.toHaveProperty("ptt");
+  });
+
+  test("a document is called what the command says, and by its file's name where it says none", async () => {
+    expect(await sentPayload({ path: file("wa_out_1"), fileName: "report.pdf", mimeType: "application/pdf" })).toMatchObject({ fileName: "report.pdf" });
+    events.length = 0;
+    expect(await sentPayload({ path: file("notes.txt"), mimeType: "text/plain" })).toMatchObject({ fileName: "notes.txt" });
+  });
+
+  test("a file longer than any that is read at once goes out whole", async () => {
+    const path = file("film.mp4");
+    truncateSync(path, 17 * 1024 * 1024);
+    expect(((await sentPayload({ path, mimeType: "video/mp4" })).video as Buffer).length).toBe(17 * 1024 * 1024);
   });
 
   test("anything else is a document named after its file", async () => {
@@ -252,10 +264,10 @@ describe("fetch_media", () => {
 });
 
 describe("read, typing, logout, shutdown", () => {
-  test("read marks the one message, with its group participant", async () => {
+  test("read marks the one message, by its chat and id where the bridge no longer knows it", async () => {
     const { handler, calls } = await helloed();
-    await handler.handleLine(JSON.stringify({ type: "read", chatId: CHAT, messageId: "M1", participant: "p@lid" }));
-    expect(calls.at(-1)).toEqual({ op: "readMessages", args: [[{ remoteJid: CHAT, id: "M1", fromMe: false, participant: "p@lid" }]] });
+    await handler.handleLine(JSON.stringify({ type: "read", chatId: CHAT, messageId: "M1" }));
+    expect(calls.at(-1)).toEqual({ op: "readMessages", args: [[{ remoteJid: CHAT, id: "M1", fromMe: false }]] });
   });
 
   test("typing is composing, to the chat", async () => {
@@ -276,6 +288,23 @@ describe("read, typing, logout, shutdown", () => {
     await expect(handler.handleLine(JSON.stringify({ type: "shutdown" }))).rejects.toBeInstanceOf(BridgeExit);
     expect(calls.at(-1)?.op).toBe("stop");
     expect(exits).toEqual([0]);
+  });
+});
+
+describe("a send's time", () => {
+  test("is what the command says: a send that never settles fails when it is up", async () => {
+    const { link } = fakeLink();
+    link.currentSocket = () => ({ sendMessage: () => new Promise(() => {}) }) as unknown as Sock;
+    const handler = new Handler(link, { sessionDir: "", sessionKey: "k".repeat(64) }, say);
+    await handler.handleLine(hello());
+    const path = join(dir, "a.pdf");
+    writeFileSync(path, "bytes");
+    await handler.handleLine(JSON.stringify({ type: "send", id: "t1", chatId: CHAT, text: "hi", timeoutMs: 20 }));
+    await handler.handleLine(JSON.stringify({ type: "send_media", id: "t2", chatId: CHAT, path, mimeType: "application/pdf", timeoutMs: 30 }));
+    expect(events).toEqual([
+      { type: "error", id: "t1", message: "SendTimedOut: sendMessage timed out after 0.02s" },
+      { type: "error", id: "t2", message: "SendTimedOut: sendMedia timed out after 0.03s", underWay: true },
+    ]);
   });
 });
 

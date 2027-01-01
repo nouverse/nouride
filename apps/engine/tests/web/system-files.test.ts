@@ -104,6 +104,21 @@ describe("a folder's listing", () => {
     expect((listFolder(root, "data/backups/db") as { entries: { closed?: string }[] }).entries[0]).toMatchObject({ closed: "database" });
   });
 
+  test("a design's stylesheet is there whatever it is named for, and nothing else of such a name is", () => {
+    const site = join(root, "workspace/site");
+    mkdirSync(join(site, "keys"), { recursive: true });
+    for (const name of ["tokens.css", "design-tokens.css", "keys.CSS", "tokens.ts", "keys.js", "tokens.css.key", "tokens", "keys/a.css"]) writeFileSync(join(site, name), "x");
+    try {
+      expect(names("workspace/site")).toEqual(["design-tokens.css", "keys.CSS", "tokens.css"]);
+      expect(findFile(root, "workspace/site/tokens.css")).toMatchObject({ ok: true });
+      expect(findFile(root, "workspace/site/keys/a.css")).toEqual({ ok: false, reason: "left-out" });
+      // Where a tool keeps its own state, and in Nouride's own, a name says nothing.
+      expect(findFile(root, "home/.tool/tokens.css")).toEqual({ ok: false, reason: "left-out" });
+    } finally {
+      rmSync(site, { recursive: true });
+    }
+  });
+
   test("the credentials folder, and in the agents' home every name that starts with a dot, are left out", () => {
     expect(names("agents/shared")).toEqual([]);
     expect(listFolder(root, "agents/shared")).toMatchObject({ leftOut: true });

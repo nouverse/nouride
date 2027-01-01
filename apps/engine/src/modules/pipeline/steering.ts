@@ -20,9 +20,10 @@
 
 import { type ChatMessage, clipTrimmed, type ImageRefPart, type MessageEnvelope, oneLine } from "@nouride/shared";
 import { formatDuration } from "@/modules/hooks/format.ts";
+import { AN_AGENTS_WORD } from "@/modules/missions/types.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { isEdit, steerEditHeader } from "./edit-rules.ts";
-import { inert, pageNote, secretsNote, type HandleTools } from "./messages.ts";
+import { folderNote, inert, pageNote, secretsNote, type HandleTools } from "./messages.ts";
 import { withQuotedContext } from "./quoted.ts";
 import type { ActiveTurn } from "./turn-context.ts";
 
@@ -70,6 +71,18 @@ export const STEER_ACK_PARKED_ROOM = "↪ Got it, I'll read that once the approv
 /** A person's `tell` to a mission (0.8.10), put in front of its turn as a steer is — not a chat message. */
 export function isTell(envelope: Pick<MessageEnvelope, "raw">): boolean {
   return (envelope.raw as { via?: unknown } | null | undefined)?.via === "tell";
+}
+
+/**
+ * What the words of a `tell` are, for the turn that reads them. The person's are followed, over the goal's details and
+ * never as a new goal, which the page holds: said as "how to do the work" and nothing more, a model took a changed
+ * detail for a changed result and spent fifteen calls finding out whether to ask (live, 2026-10-30). An agent's own
+ * answer is that agent's: called the person's word, what an agent had made of a page it read won over the goal.
+ */
+function toldHeader(envelope: Pick<MessageEnvelope, "raw" | "senderName">): string {
+  const who = envelope.senderName?.trim() || "A person";
+  if ((envelope.raw as { byAgent?: unknown }).byAgent) return `${who} answered this mission while you were working. Read it before your next step. ${AN_AGENTS_WORD}`;
+  return `${who} told this mission while you were working. Read it before your next step and follow it: it is the word of the person the mission works for, and it wins over the details of the goal. The checks still decide when it is done: if following it would fail them, or it asks for different work altogether, say so with \`mission\` action "ask".`;
 }
 
 /** The pictures a `tell` brought, kept already and ready to be shown (`boot/mission-words.ts` `wordsIntoTurn`). */
@@ -249,20 +262,12 @@ export function steerMessage(
   const who = envelopes[0]?.senderName?.trim() || "The person";
   // With what its handles stand for in front, and the message it replies to, as a turn's own question has them
   // (`secretsNote`, `withQuotedContext`): "I mean you yourself", sent as a reply to the progress line, says nothing alone.
-  // And after it the dashboard page it was written from, as a turn's question carries it (`pageNote`): no turn of its
-  // own begins for it, so here is the one place it can be said.
+  // And after it the dashboard page it was written from, or the folder its editor had open, as a turn's question carries
+  // them (`pageNote`, `folderNote`): no turn of its own begins for it, so here is the one place they can be said.
   const words = (envelope: MessageEnvelope) =>
-    [secretsNote(envelope.secrets, options), withQuotedContext(envelope, unaddressed(envelope.text, ...names).trim()), pageNote(envelope.page)].filter(Boolean).join("\n\n");
+    [secretsNote(envelope.secrets, options), withQuotedContext(envelope, unaddressed(envelope.text, ...names).trim()), pageNote(envelope.page), folderNote(envelope.openFolder)].filter(Boolean).join("\n\n");
   const plain = envelopes.filter((envelope) => !isEdit(envelope) && !isTell(envelope));
-  // A mission's `tell` (0.8.10): followed, as the person's word over the goal's details — never a new goal, which the page
-  // holds. Said as "how to do the work" and nothing more, a model took a changed detail for a changed result and spent
-  // fifteen calls finding out whether to ask (live, 2026-10-30).
-  const told = envelopes
-    .filter(isTell)
-    .map(
-      (envelope) =>
-        `[${envelope.senderName?.trim() || "A person"} told this mission while you were working. Read it before your next step and follow it: it is the word of the person the mission works for, and it wins over the details of the goal. The checks still decide when it is done: if following it would fail them, or it asks for different work altogether, say so with \`mission\` action "ask".]\n${envelope.text.trim()}`,
-    );
+  const told = envelopes.filter(isTell).map((envelope) => `[${toldHeader(envelope)}]\n${envelope.text.trim()}`);
   // What the agent already told them (`steer-reply.ts`) — a guess, written in a second or two before this step read the
   // message, so this step goes by their words and corrects it rather than keeping to it. Handed over as "do what you said" (0.8.7, live), a line
   // that read "I mean you yourself" as being about a mission sent the turn to look into a mission nobody asked about.

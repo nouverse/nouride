@@ -180,6 +180,24 @@ describe("removeTomlTable", () => {
 /** `[[people]]` as a file holds it. */
 type PeopleFile = { people?: Record<string, unknown>[] };
 
+describe("what a removal leaves of the rest", () => {
+  const NOTES = `notes = """\na\n\n\nb\n"""`;
+
+  test("a multi-line string and a blank run written elsewhere stay byte for byte", () => {
+    const kept = `[daemon]\n${NOTES}\n\n\n\n[logs]\nlevel = "info"\n`;
+    expect(removeTomlTable(`${kept}\n[providers.old]\nkind = "openai"\n`, "providers.old")).toBe(`${kept}\n`);
+    const person = `${kept}\n[[people]]\nkey = "sam"\nname = "Sam"\n\n[web]\non = true\n`;
+    expect(removePerson(person, { key: "sam" })).toBe(`${kept}\n[web]\non = true\n`);
+  });
+
+  test("the first table of a file and the last leave no gap of their own", () => {
+    const file = `[a]\nx = 1\n\n[b]\n${NOTES}\n\n[c]\ny = 2\n`;
+    expect(removeTomlTable(file, "a")).toBe(`[b]\n${NOTES}\n\n[c]\ny = 2\n`);
+    expect(removeTomlTable(file, "c")).toBe(`[a]\nx = 1\n\n[b]\n${NOTES}\n\n`);
+    expect(removeTomlTable(`[a]\nx = 1\n\n[a.sub]\ny = 2\n\n[b]\nz = 3\n`, "a")).toBe(`[b]\nz = 3\n`);
+  });
+});
+
 describe("upsertPerson and removePerson", () => {
   test("adds a new [[people]] block: the key first, then the name — and no account until there is one", () => {
     const out = upsertPerson(SAMPLE, { key: "sam", name: "Kak Sam", notes: "Kak Sam, Alex's partner." });

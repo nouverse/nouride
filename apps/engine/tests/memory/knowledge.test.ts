@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { openAndMigrate } from "@/db/index.ts";
 import type { Audience } from "@/modules/memory/access.ts";
 import { mayUse, parseSettings, readCollections, renderSettings, widens } from "@/modules/memory/knowledge/collections.ts";
-import { htmlText } from "@/modules/memory/knowledge/extract.ts";
+import { htmlText } from "@/modules/memory/knowledge/html-text.ts";
 import { KnowledgeStore, parseItem, sectionItem } from "@/modules/memory/knowledge/knowledge.store.ts";
 import { sectionsOfTable, sectionsOfText, titleOf } from "@/modules/memory/knowledge/sections.ts";
 import { syncKnowledge } from "@/modules/memory/knowledge/sync.ts";
@@ -104,6 +104,20 @@ describe("a document in sections", () => {
     expect(sections[1]!.text).toContain("# not a heading");
     expect(sections.map((section) => section.n)).toEqual([0, 1, 2]);
     expect(sections.some((section) => section.text.includes("tags:"))).toBe(false);
+  });
+
+  test("a heading keeps the sign its last word ends in, and loses the ones that close it", () => {
+    const text = "# C# ##\nA language.\n## F#\nAnother.\n### Both ###   \nOf them.\n";
+    expect(titleOf(text, "file")).toBe("C#");
+    expect(sectionsOfText(text, "C#").map((section) => section.trail)).toEqual(["C#", "C# › F#", "C# › F# › Both"]);
+    // Signs and nothing else are no heading.
+    expect(titleOf("# ##\n#\nwords\n## Real\n", "file")).toBe("Real");
+  });
+
+  test("a title in the front matter is the words on its own line, or there is none", () => {
+    expect(titleOf('---\ntitle: "Expense policy"\n---\nWho.', "file")).toBe("Expense policy");
+    expect(titleOf("---\ntitle:\ntags: [policy]\n---\n# Travel\nWho.", "file")).toBe("Travel");
+    expect(titleOf("---\ntitle:   \ntags: [policy]\n---\nWho.", "file")).toBe("file");
   });
 
   test("a long section cut again at paragraphs, none past the size", () => {

@@ -13,6 +13,7 @@
  */
 
 import { afterAll } from "bun:test";
+import { othersLeft } from "./also-kept.ts";
 
 /** A library's own by name: prismjs. */
 const LIBRARY_NAMES: ReadonlySet<string> = new Set(["Prism"]);
@@ -51,7 +52,7 @@ export function globalsLeft(before: Described, now: Described): string[] {
 const before = described();
 
 afterAll(() => {
-  const left = globalsLeft(before, described());
+  const left = [...globalsLeft(before, described()), ...othersLeft()];
   if (left.length === 0) return;
   throw new Error(
     `globalThis was not left as it was found (${left.join("; ")}). It is the process's, not this file's: put back what was there and remove only what was not ` +

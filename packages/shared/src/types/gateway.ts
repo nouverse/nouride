@@ -16,6 +16,8 @@ export interface ButtonPress {
   /** Who pressed it: their id on the platform, and the name they go by there. */
   senderId: string;
   senderName: string;
+  /** What else they are known by there, as a message of theirs carries it: somebody let in by username presses as they write. */
+  senderAlso?: string[];
 }
 
 /**
@@ -232,8 +234,11 @@ export interface Gateway {
    * message per step, is what it replaces: a twenty-iteration turn becomes twenty messages and, on a
    * phone, twenty notifications. An edit re-notifies nobody, which is the whole reason this is a
    * capability rather than more `send` calls.
+   *
+   * `closing`: the message's last edit. Refused for now with a time to wait, it is made once that time is over, in the
+   * background; the answer is still `false`, and nothing waits for it.
    */
-  editMessage?(chatId: string, messageId: string, text: string): Promise<boolean>;
+  editMessage?(chatId: string, messageId: string, text: string, options?: { closing?: boolean }): Promise<boolean>;
 
   /**
    * Fetch an inbound attachment: its bytes, its download still on the wire, or `null` when it cannot be retrieved.
@@ -332,13 +337,6 @@ export interface Gateway {
    * (`Notifier.fitsOne`): a draft's notice rewritten after its goal grew would have lost its end unsaid.
    */
   readonly maxMessageChars?: number;
-
-  /**
-   * A sender's id as a person writes one down, in the form this connection's messages carry: a phone number with its
-   * country code as WhatsApp's address of it. Null where what was written cannot be a sender here. Absent where an
-   * id is written as it arrives. What a list of people let in ahead is read by (`POST /access/import`).
-   */
-  senderIdOf?(written: string): string | null;
 
   /**
    * How much of a turn's working-out this platform should carry.

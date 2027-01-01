@@ -104,7 +104,7 @@ function readHit(item: unknown): HubHit | null {
 }
 
 export function createSkillsCatalog(deps: { url?: string; fetch?: HubFetchDeps; now?: () => number } = {}): SkillsCatalog {
-  const base = (deps.url ?? SKILLS_CATALOG_URL).replace(/\/+$/, "");
+  const base = (deps.url ?? SKILLS_CATALOG_URL).replace(/(?<!\/)\/+$/, "");
   const now = deps.now ?? Date.now;
   const searched = new Map<string, CatalogSkills & { at: number }>();
 

@@ -238,6 +238,37 @@ describe("secret_save", () => {
     expect(save.gate!({ name: "wifi_kantor", from: handle, replace: true }, ctx())).toMatchObject({ action: "ask", grantable: false, hardlineClass: "secret" });
   });
 
+  test("what would be refused whoever says yes is refused before anybody is asked", () => {
+    kept.set("taken_name", "old-value-123456");
+    const refused = (args: Record<string, unknown>) => {
+      const decision = save.gate!(args, ctx());
+      return decision.action === "refuse" ? decision.reason : decision.action;
+    };
+    // Asked first, a person said yes to a name that was taken, and the agent was told it is taken.
+    expect(refused({ name: "taken_name", from: handle })).toBe("`taken_name` is already set. Pick another name, or say `replace: true`, which asks the person first");
+    expect(refused({ name: "other", from: elsewhere })).toStartWith(`${elsewhere} is not held in this conversation`);
+    // A value sent where its handle belongs is in no question, and not in the refusal either.
+    expect(refused({ name: "other", from: VALUE })).toStartWith("What `from` says is not held in this conversation");
+    expect(refused({ name: "has spaces", from: handle })).toContain("`name`");
+    expect(refused({ name: "fresh_name", from: handle, fields: { port: 8080 } })).toContain("`fields` is an object of names and texts");
+    expect(refused({ name: "fresh_name" })).toContain("Give `from`");
+    expect(refused({ name: "fresh_name", from: handle })).toBe("ask");
+  });
+
+  test("the question says it replaces one only where there is one", () => {
+    kept.set("taken_name", "old-value-123456");
+    const question = (name: string) => save.gate!({ name, from: handle, replace: true }, ctx());
+    expect(question("taken_name")).toMatchObject({ action: "ask", grantable: false, hardlineClass: "secret", reason: `it replaces the stored secret \`taken_name\` with ${handle} sent in this chat` });
+    expect(question("fresh_name")).toMatchObject({ action: "ask", grantable: false, hardlineClass: "secret", reason: `it keeps ${handle} sent in this chat as the secret \`fresh_name\`` });
+  });
+
+  test("a name taken, or an hour over, while a person was deciding keeps nothing", async () => {
+    expect(save.gate!({ name: "raced_name", from: handle }, ctx()).action).toBe("ask");
+    kept.set("raced_name", "old-value-123456");
+    expect(await save.execute({ name: "raced_name", from: handle }, ctx())).toMatchObject({ isError: true, content: expect.stringContaining("already set") });
+    expect(kept.get("raced_name")).toBe("old-value-123456");
+  });
+
   test("a name already set is refused without `replace`, and replaced with it", async () => {
     kept.set("deploy_token", "old-value-123456");
     expect(await save.execute({ name: "deploy_token", from: handle }, ctx())).toMatchObject({ isError: true, content: expect.stringContaining("already set") });
@@ -273,6 +304,19 @@ describe("secret_save", () => {
     expect(await save.execute({ name: "other", from: elsewhere }, ctx())).toMatchObject({ isError: true, content: expect.stringContaining("not held") });
     expect(await save.execute({ name: "has spaces", from: handle }, ctx())).toMatchObject({ isError: true });
     expect(kept.has("other")).toBe(false);
+  });
+
+  test("one a connected app sent is said in words that name no handle, which it was never told of", async () => {
+    const zed = ctx({ app: { name: "Zed" }, untrustedRead: ["a call from Zed"] });
+    // The gate puts the full stop.
+    expect(save.gate!({ name: "a_key", from: elsewhere }, zed)).toEqual({ action: "refuse", reason: "That value is not held any more. Send it again" });
+    expect(await save.execute({ name: "a_key", from: elsewhere }, zed)).toEqual({ content: "That value is not held any more. Send it again.", isError: true });
+    // Asked as a secret is, whatever the level, though nothing is replaced: every command of the agent is handed it.
+    expect(save.gate!({ name: "a_key", from: handle }, zed)).toEqual({ action: "ask", grantable: false, hardline: true, hardlineClass: "secret", reason: "it keeps a value Zed sent as the secret `a_key`, which every command of nouva gets from then on" });
+    expect(await save.execute({ name: "a_key", from: handle }, zed)).toEqual({ content: "Kept it as `a_key`. Every command of nouva gets it as $A_KEY.", isError: false });
+    expect(await save.execute({ name: "a_key", from: handle, replace: true }, zed)).toMatchObject({ content: expect.stringMatching(/^Replaced `a_key`\. /), isError: false });
+    // What its settings say of a name is left as it is.
+    expect((await save.execute({ name: "narrowed_token", from: handle, replace: true }, zed)).content).toBe("Replaced `narrowed_token`. nouva's settings say which of its commands get it, as $NARROWED_TOKEN.");
   });
 });
 

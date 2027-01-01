@@ -28,6 +28,7 @@ import { DRAWN, GONE_PAGE, GUEST_PATH, passwordPage, shellPage, shellPolicy } fr
 import { guestSources } from "./artifact-guest-sources.ts";
 import { markdownPage, notDrawnPage, tablePage, wordsPolicy } from "./artifact-guest-words.ts";
 import { pageKind, type PageKind } from "./artifact-pages.ts";
+import { bodyOf } from "./body.ts";
 import { folderSources } from "./control/artifact-policy.ts";
 import { PAGE_MAX, partsOf, restOf, serveFile, type Folder } from "./control/artifact-folder.ts";
 import type { ArtifactShareStore, ShareRow } from "./control/artifact-share.store.ts";
@@ -37,8 +38,8 @@ const log = createLogger("artifact-guest");
 
 /** A link's id as it is made: 128 bits in base64url. Anything else is not looked up. */
 const ID = /^[A-Za-z0-9_-]{22}$/;
-/** A visit: when it ends (base 36), then its signature. Letters, digits, `-` and `_` only: it is part of a policy's path. */
-const VISIT = /^([0-9a-z]{8,11})([A-Za-z0-9_-]{43})$/;
+/** A visit: when it ends (base 36) and eight characters of its own, then its signature. Letters, digits, `-` and `_` only: it is part of a policy's path. */
+const VISIT = /^([0-9a-z]{8,11}[0-9a-f]{8})([A-Za-z0-9_-]{43})$/;
 const VISIT_MS = 12 * 60 * 60 * 1000;
 const VISIT_COOKIE = "nouride_visit";
 /**
@@ -203,17 +204,18 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
 
   // A keyed hash of what the visit says, by the key's own derivation (HKDF): 32 bytes, 43 characters.
-  const signed = (row: ShareRow, until: string) => base64Url(deriveKey(key, `share-visit\0${row.id}\0${until}\0${row.passwordGen}`));
+  const signed = (row: ShareRow, said: string) => base64Url(deriveKey(key, `share-visit\0${row.id}\0${said}\0${row.passwordGen}`));
+  // Its own characters beside its end: near a link's end every visit ends with the link, and all of them were one, counted once.
   const visitFor = (row: ShareRow) => {
-    const until = Math.min(now() + VISIT_MS, row.expiresAt).toString(36).padStart(8, "0");
-    return `${until}${signed(row, until)}`;
+    const said = `${Math.min(now() + VISIT_MS, row.expiresAt).toString(36).padStart(8, "0")}${randomHex(4)}`;
+    return `${said}${signed(row, said)}`;
   };
   const visitHolds = (row: ShareRow, visit: string | undefined): boolean => {
     const parts = VISIT.exec(visit ?? "");
     if (!parts) return false;
-    const [, until, mac] = parts as unknown as [string, string, string];
-    const [given, wanted] = [Buffer.from(mac), Buffer.from(signed(row, until))];
-    return given.length === wanted.length && timingSafeEqual(given, wanted) && parseInt(until, 36) > now();
+    const [, said, mac] = parts as unknown as [string, string, string];
+    const [given, wanted] = [Buffer.from(mac), Buffer.from(signed(row, said))];
+    return given.length === wanted.length && timingSafeEqual(given, wanted) && parseInt(said.slice(0, -8), 36) > now();
   };
   /** The link by its id, while it opens: a live row whose agent is still there. */
   const liveOf = (id: string): ShareRow | null => {
@@ -275,9 +277,9 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
   app.post(`${GUEST_PATH}/:id`, async (c) => {
     // Where the form came from is not asked: it carries no session, only the password in its body, and a browser sends
     // this page's own form with `Origin: null` (the page's referrer policy), as it would another site's hidden one.
-    if (!(c.req.header("content-type") ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded") || Number(c.req.header("content-length") ?? 0) > 1024) return gone();
-    const body = await c.req.text().catch(() => "");
-    if (body.length > 1024) return gone();
+    if (!(c.req.header("content-type") ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded")) return gone();
+    const body = await bodyOf(c.req.raw, 1024);
+    if (typeof body !== "string") return gone();
     const row = liveOf(c.req.param("id"));
     if (!row) return gone();
     const here = `${GUEST_PATH}/${row.id}`;

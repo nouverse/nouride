@@ -46,6 +46,24 @@ async function chat(options: { external?: boolean; answering?: CliAnswering | nu
 
 const CLAUDE: CliAnswering = { cli: "Claude Code", running: null, model: { name: "Opus 5.5", by: "cli" }, context: null };
 
+describe("/model default, however it is written", () => {
+  test.each(["Default", "RESET"])("%s goes back to the agent's own model", async (word) => {
+    const { say, overrides } = await chat({ external: false });
+    await say("other-model");
+    expect(await say(word)).toBe("Back to `claude-sonnet-5-5`.");
+    expect(overrides.get(ID)).toBeUndefined();
+  });
+});
+
+describe("/reload of an agent a coding CLI answers", () => {
+  test("names the model that answers it, as /status does", async () => {
+    const reload = agentHooks.find((hook) => hook.command === "/reload")!;
+    const agent = { config: { id: "nix", llm: { model: "claude-sonnet-5-5" }, external: { cli: "claude-code" }, tools: { enabled: [] } }, skills: [] };
+    const said = await reload.handler({ agent, gatewayId: "telegram:nix", chatId: "555", deps: { registry: { reload: async () => agent }, answering: () => CLAUDE } } as unknown as HookContext);
+    expect(said.reply).toBe("Reloaded. Model `Opus 5.5`, 0 skills, 0 tools.");
+  });
+});
+
 describe("/model of an agent a coding CLI answers", () => {
   test("names the CLI's model as its own, asked for this chat, and goes back to it", async () => {
     const { say, overrides, asked } = await chat({ answering: CLAUDE });

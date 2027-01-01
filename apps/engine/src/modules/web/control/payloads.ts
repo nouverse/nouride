@@ -6,7 +6,7 @@
  * as noise inside a handler.
  */
 
-import type { Attachment, Job, JobDelivery, JobPayload, JobSessionMode } from "@nouride/shared";
+import type { Attachment, Job, JobDelivery, JobPayload, JobSessionMode, JobTrigger } from "@nouride/shared";
 import type { WebhookSummary } from "@nouride/wire";
 import { attachmentTypeFor } from "@nouride/gateways";
 import type { JobInput } from "@/modules/cron/cron.store.ts";
@@ -204,7 +204,7 @@ function isSessionMode(value: unknown): value is JobSessionMode {
   return value === "chat" || value === "isolated" || value === "fresh";
 }
 
-export function cronPatchFrom(body: Record<string, unknown>, timezone: string): Partial<JobInput> {
+export function cronPatchFrom(body: Record<string, unknown>, timezone: string, was: JobTrigger): Partial<JobInput> {
   const scheduleGiven =
     typeof body.at === "string" || typeof body.every === "string" || typeof body.cron === "string" || body.manual === true;
   const target = body.target as Record<string, unknown> | undefined;
@@ -226,7 +226,9 @@ export function cronPatchFrom(body: Record<string, unknown>, timezone: string): 
             timezone,
           ),
         }
-      : {}),
+      : typeof body.tz === "string"
+        ? { trigger: inZone(was, body.tz) }
+        : {}),
     ...(body.payload ? { payload: cronPayloadFrom(body.payload) } : {}),
     ...(cronDeliveryFrom(body.delivery) ? { delivery: cronDeliveryFrom(body.delivery)! } : {}),
     ...(target
@@ -235,6 +237,12 @@ export function cronPatchFrom(body: Record<string, unknown>, timezone: string): 
     ...(isSessionMode(body.session) ? { session: body.session } : {}),
     ...(typeof body.keepAfterRun === "boolean" ? { keepAfterRun: body.keepAfterRun } : {}),
   };
+}
+
+/** A job's schedule in another time zone. Only a cron expression names a time of day: an instant and an interval have none to move. */
+function inZone(was: JobTrigger, tz: string): JobTrigger {
+  if (was.kind !== "cron") throw new CronValidationError("a time zone alone changes a `cron` schedule, and this job has none: give `at` or `cron` with it.", "schedule");
+  return parseScheduleInput({ cron: was.expr, tz }, Date.now(), tz);
 }
 
 /** A query parameter read as a number, with a default for absent and for nonsense. */

@@ -231,7 +231,7 @@ describe("whose mission it is, to who tells of it", () => {
     const mission = await h.start("write the news");
     await finish(mission);
     const { text } = words(mission)[0]!;
-    expect(text).toContain("Its notice is in this chat already: a card with Open, which leads to its page, where all of it is read.");
+    expect(text).toContain("Its notice is in this chat already: a card that opens its page, where all of it is read.");
     expect(text).toContain("they open it again with Reopen on its page, and nobody does that for them.");
     expect(text).not.toContain("/mission");
   });
@@ -487,7 +487,7 @@ describe("where nobody is woken", () => {
     const elsewhere = await h.start("make the pictures");
     await call({ action: "stop", id: elsewhere.id }, "-100team");
     await h.settle();
-    expect(words(elsewhere)[0]!.text).toContain("was stopped by agent nova.");
+    expect(words(elsewhere)[0]!.text).toContain("was stopped by Nova.");
   });
 });
 

@@ -17,14 +17,30 @@ function options(args: readonly string[]): readonly string[] {
   return end === -1 ? args : args.slice(0, end);
 }
 
-/** `--flag=value` as `--flag value`, up to `--`; everything from `--` on exactly as given. */
+/** The word after a bare `--arg` is an argument for another program (`mcp add`), whatever it looks like. */
+const isArgument = (args: readonly string[], at: number): boolean => args[at - 1] === "--arg";
+
+/** `--flag=value` as `--flag value`, up to `--`; everything from `--` on, and what follows `--arg`, exactly as given. */
 export function normalizeArgv(argv: readonly string[]): string[] {
   const head = options(argv);
-  const split = head.flatMap((arg) => {
+  const split = head.flatMap((arg, at) => {
+    if (isArgument(head, at)) return [arg];
     const pair = /^(--[a-z][a-z0-9-]*)=([\s\S]*)$/.exec(arg);
     return pair ? [pair[1]!, pair[2]!] : [arg];
   });
   return [...split, ...argv.slice(head.length)];
+}
+
+/**
+ * Where `policy check`'s command begins: it is asked about as typed, so nothing of it is split or taken off. A `--json`
+ * straight after `check` is still ours, since no command begins with one.
+ */
+function typedFrom(given: readonly string[]): number {
+  const [verb, action] = given.flatMap((word, at) => (word === "--json" ? [] : [at]));
+  if (given[verb!] !== "policy" || given[action!] !== "check") return given.length;
+  let from = action! + 1;
+  while (given[from] === "--json") from += 1;
+  return from;
 }
 
 /**
@@ -38,18 +54,24 @@ export function normalizeArgv(argv: readonly string[]): string[] {
  * from a file (a checkout, the container image), so `nouride -- cron add` was `cron add` there, and a command named `--`
  * to whoever decided on it.
  */
-export function dispatchedArgv(raw: readonly string[]): { argv: string[]; json: boolean } {
+export function dispatchedArgv(raw: readonly string[]): { argv: string[]; json: boolean; valued: string[] } {
   const command = raw.findIndex((word) => word !== "--");
-  const argv = normalizeArgv(command < 0 ? [] : raw.slice(command));
+  const given = command < 0 ? [] : raw.slice(command);
+  const typed = typedFrom(given);
+  const argv = normalizeArgv(given.slice(0, typed));
   const json = takeFlag(argv, "--json");
-  return { argv, json };
+  argv.push(...given.slice(typed));
+  // The flags written `--flag=value`: split, a flag that takes no value no longer shows it was given one.
+  const head = options(given.slice(0, typed));
+  const valued = head.flatMap((arg, at) => (isArgument(head, at) ? [] : (/^(--[a-z][a-z0-9-]*)=/.exec(arg)?.slice(1) ?? [])));
+  return { argv, json, valued };
 }
 
 /** The value given after `flag`, or after any of its other names — read only before `--`. */
 export function flagValue(args: readonly string[], flag: string, ...aliases: string[]): string | undefined {
   const head = options(args);
   for (const name of [flag, ...aliases]) {
-    const at = head.indexOf(name);
+    const at = head.findIndex((arg, i) => arg === name && !isArgument(head, i));
     if (at >= 0) return head[at + 1];
   }
   return undefined;
@@ -58,13 +80,14 @@ export function flagValue(args: readonly string[], flag: string, ...aliases: str
 /** Whether `flag`, or any of its other names, was given — before `--`. */
 export function hasFlag(args: readonly string[], flag: string, ...aliases: string[]): boolean {
   const head = options(args);
-  return [flag, ...aliases].some((name) => head.includes(name));
+  return head.some((arg, at) => [flag, ...aliases].includes(arg) && !isArgument(head, at));
 }
 
 /** Takes `flag` out of `args` wherever it stands before `--`, and says whether it was there — for a flag every command shares. */
 export function takeFlag(args: string[], flag: string): boolean {
   let found = false;
-  for (let at = options(args).lastIndexOf(flag); at >= 0; at = options(args).lastIndexOf(flag)) {
+  for (let at = options(args).length - 1; at >= 0; at -= 1) {
+    if (args[at] !== flag || isArgument(args, at)) continue;
     args.splice(at, 1);
     found = true;
   }
@@ -78,12 +101,6 @@ export function takeFlag(args: string[], flag: string): boolean {
 export function bareArgs(args: readonly string[]): string[] {
   const head = options(args);
   return [...head.filter((arg) => !arg.startsWith("-")), ...args.slice(head.length + 1)];
-}
-
-/** Everything after `--` — the words of a command that is an argument, such as `policy check`'s. */
-export function afterOptions(args: readonly string[]): string[] | null {
-  const end = args.indexOf("--");
-  return end === -1 ? null : args.slice(end + 1);
 }
 
 /**

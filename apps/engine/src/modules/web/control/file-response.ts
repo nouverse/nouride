@@ -5,16 +5,22 @@
  */
 
 import { closeBeneath, readBeneath, readFileBody, readFileRange, streamBeneath, type Beneath } from "@nouride/runtime";
+import { UNSEEN } from "@/commons/file-name.ts";
 
 /**
- * A filename safe to put in a header.
+ * What a browser does with a file, shown or saved, and the name it goes by: a `Content-Disposition`.
  *
- * A header value cannot carry a quote or a newline without changing what the header means, and the
- * name came from a chat platform or a browser — neither of which promises anything about it.
+ * A header value cannot carry a quote or a newline without changing what the header means, and the name came from a chat
+ * platform or a browser — neither of which promises anything about it. So it is said in plain characters, and where that
+ * loses something of it once more as RFC 6266 writes any letter, which is the one a browser takes. Never with a character
+ * that is not seen: one of them turns the rest of a name around, and a program reads as a picture.
  */
-export function asciiName(name: string): string {
-  const cleaned = name.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
-  return cleaned.trim() || "file";
+export function disposition(how: "inline" | "attachment", name: string): string {
+  const plain = name.replace(/[^\x20-\x7E]|["\\]/g, "_").trim() || "file";
+  const whole = name.replace(UNSEEN, "_").replace(/[/\\]/g, "_").trim();
+  if (!whole || whole === plain) return `${how}; filename="${plain}"`;
+  const written = encodeURIComponent(whole).replace(/['()*]/g, (mark) => `%${mark.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `${how}; filename="${plain}"; filename*=UTF-8''${written}`;
 }
 
 /**
@@ -175,7 +181,7 @@ export function rendersInline(mimeType: string): boolean {
 export function chatFileResponse(path: string, size: number, asked: string | undefined, file: { name: string; mimeType: string }): Response {
   return fileResponse(path, size, asked, {
     "content-type": file.mimeType || "application/octet-stream",
-    "content-disposition": `${rendersInline(file.mimeType) ? "inline" : "attachment"}; filename="${asciiName(file.name)}"`,
+    "content-disposition": disposition(rendersInline(file.mimeType) ? "inline" : "attachment", file.name),
     // Private, because this is somebody's file, and short because a retention sweep can remove it.
     "cache-control": "private, max-age=300",
   });

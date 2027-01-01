@@ -142,6 +142,17 @@ describe("cross-agent requests", () => {
   });
 });
 
+describe("another agent whose own level is careful for everyone", () => {
+  test("what it asked keeps waiting, and is not listed as never covered", () => {
+    const { hookCtx, resolved, held } = ctx([], { byAgent: { nouva: [request({ id: "mine", autoCoverable: true })], nexa: [request({ id: "theirs", agentId: "nexa", autoCoverable: true })] } });
+    const agents = [{ config: { id: "nouva" } }, { config: { id: "nexa", approvals: "careful" } }];
+    hookCtx.deps.registry.enabled = () => agents as never;
+
+    expect(drainCoveredPending(hookCtx)).toEqual({ drained: 1, notice: [] });
+    expect([resolved, held]).toEqual([["mine"], ["mine"]]);
+  });
+});
+
 /**
  * What the drain takes off screen, and what it deliberately leaves there.
  *

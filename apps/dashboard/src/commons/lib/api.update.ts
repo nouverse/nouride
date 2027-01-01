@@ -43,8 +43,9 @@ export const updateApi = {
    * because a conversation that has ended cannot check anything.
    *
    * `plain`: when the new version takes over, in the page's words (0.8.20); `note` names the files it replaced.
+   * The new version is started once to see that it runs, which on a small board takes a while.
    */
-  installUpdate: () => post<{ ok: true; to: string; note: string; plain?: string }>(`${control}/update/install`, {}),
+  installUpdate: () => post<{ ok: true; to: string; note: string; plain?: string }>(`${control}/update/install`, {}, { timeoutMs: 5 * 60_000 }),
   /** Admin-only (0.8.18). Answers with the check on the new track, so the page shows what it now offers. */
   setUpdateTrack: (track: UpdateTrack) =>
     post<{ ok: true; track: UpdateTrack; check?: UpdateCheck; error?: string }>(`${control}/update/track`, { track }),

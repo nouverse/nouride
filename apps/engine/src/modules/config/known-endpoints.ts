@@ -86,7 +86,7 @@ function address(url: unknown): string | null {
   if (typeof url !== "string") return null;
   try {
     const parsed = new URL(url.trim());
-    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, "")}`;
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/(?<!\/)\/+$/, "")}`;
   } catch {
     return null;
   }
@@ -109,7 +109,7 @@ function onCarriedAnthropicRoute(kind: unknown, baseUrl: unknown, port: number):
   if (kind !== "anthropic" || typeof baseUrl !== "string") return false;
   try {
     const url = new URL(baseUrl.trim());
-    return url.protocol === "http:" && LOOPBACK.includes(url.hostname) && url.port === String(port) && url.pathname.replace(/\/+$/, "") === "/anthropic/v1";
+    return url.protocol === "http:" && LOOPBACK.includes(url.hostname) && url.port === String(port) && url.pathname.replace(/(?<!\/)\/+$/, "") === "/anthropic/v1";
   } catch {
     return false;
   }

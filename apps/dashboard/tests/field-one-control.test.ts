@@ -145,6 +145,8 @@ describe("the dashboard's forms", () => {
       'modules/agents/components/NewAgentForm.tsx "What it can do"',
       'modules/automations/components/TriggerFields.tsx "Days"',
       'modules/automations/components/TriggerFields.tsx "Run every"',
+      'modules/connected-apps/components/AccessForm.tsx "Acts for"',
+      'modules/connected-apps/components/AccessForm.tsx "With these agents"',
       'modules/people/index.page.tsx "Accounts (optional)"',
       'modules/secrets/components/SecretForm.tsx "Details (optional)"',
     ]);

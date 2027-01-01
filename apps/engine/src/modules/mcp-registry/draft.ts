@@ -69,7 +69,7 @@ export function serverNameFor(entry: Pick<CatalogEntry, "name">): string {
   const tail = entry.name.slice(entry.name.indexOf("/") + 1).toLowerCase();
   const publisher = publisherOf(entry.name).split(/[./]/).filter((part) => !["com", "io", "ai", "dev", "net", "org", "app", "github"].includes(part)).pop() ?? "";
   const base = GENERIC.has(tail) ? publisher || tail : tail.replace(/^mcp[-_]|[-_]mcp$|[-_]mcp[-_]server$|[-_]server$/g, "");
-  const name = base.replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$|_+$/g, "").replace(/__+/g, "_").slice(0, 32).replace(/[-_]+$/, "");
+  const name = base.replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|(?<!-)-+$|(?<!_)_+$/g, "").replace(/__+/g, "_").slice(0, 32).replace(/(?<![-_])[-_]+$/, "");
   return name || "mcp";
 }
 
@@ -152,7 +152,7 @@ function fromRemote(entry: CatalogEntry, remote: CatalogEntry["remotes"][number]
     runsVia: "remote",
     notes,
   };
-  for (const name of remote.url.match(/\{[^}]+\}/g) ?? []) {
+  for (const name of remote.url.match(/\{[^{}]+\}/g) ?? []) {
     const variable = remote.variables?.[name.slice(1, -1)];
     notes.push(`Replace ${name} in the URL${variable?.description ? `: ${variable.description}` : ""}.`);
   }

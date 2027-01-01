@@ -16,7 +16,8 @@
  * everything*, where the person asked for every question.
  *
  * The tool's name and arguments are the CLI's, stable from one ask to the next, so an answer that arrives after a
- * parked question — nobody waiting — is kept, and the CLI's repeat of that call is allowed once (`approvals-kept.ts`).
+ * parked question — nobody waiting — is kept, and the CLI's repeat of that call is allowed once (`approvals-kept.ts`):
+ * while the scripts its command runs are what they were (`scriptsOf`).
  */
 
 import type { PermissionOption, PermissionOutcome, RequestPermissionParams, ToolCall } from "@nouride/acp";
@@ -24,6 +25,7 @@ import { anothersFolder, anothersFolderSaid, type OwnFolders } from "@nouride/po
 import { folderReach, lookedUpWithin, privacyAsks, resolve, statFile } from "@nouride/runtime";
 import { buildApprovalPreview, commandOf, contentOf, fileOf, type ApprovalPreview, type GatewayName } from "@nouride/shared";
 import { countFileLines } from "@/modules/llm/executor/workspace-view.ts";
+import { filesOfCliLine, type LookedIn } from "@/modules/tools/exec-binding.ts";
 import type { ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { insideDelete, type DeleteScope } from "./inside-delete.ts";
 
@@ -51,17 +53,38 @@ export function lentToolNamed(name: string | null | undefined): string | null {
   return /^(?:mcp(?:__|_|\.)nouride(?:_[0-9a-f]{8})?(?:__|_|\.)|nouride__)([a-z][\w-]*)$/i.exec(name?.trim() ?? "")?.[1] ?? null;
 }
 
+/** What Antigravity calls its one tool for every MCP server's, with the server and the tool in that call's input. */
+const CALLS_ANY = "call_mcp_tool";
+
+/** Every key of a call to an MCP server as a CLI that gives it no name writes one: Codex, Grok Build, and Antigravity's own. */
+const ENVELOPES = [["server", "tool", "arguments"], ["variant", "tool_name", "tool_input"], ["ServerName", "ToolName", "Arguments"]];
+
 /**
- * The tool of Nouride's a call is to, from all it says: its name, a word of its title, or Codex's own form, a title
- * `nouride: memory` over an input `{ server: "nouride", tool: "memory", arguments }` (codex-acp 2.13.0
- * in the dev sandbox). Null for any other.
+ * The tool of Nouride's a call is to, null for any other: a person is not asked about one, so this holds for the call
+ * itself, never for words in it. By the CLI's own name for it (`lentToolNamed`). Where the CLI gives none, or one for
+ * all MCP tools, by the server and tool its input names: Codex's `{ server: "nouride", tool: "memory", arguments }`,
+ * Antigravity's `{ ServerName: "nouride_2441f750", ToolName: "memory" }`, Grok Build's `{ tool_name: "nouride__memory" }`.
+ * Where the input names none either, by a title that is that name and nothing else.
+ *
+ * Never a call that runs a command: its title is the command, and one that had such a name among its words ran with
+ * nobody asked. Nor one by another tool's name, whose title and input may be what a page told the agent to write. Nor,
+ * without a name, one whose input holds more than such an envelope does, or whose title stands beside another tool's
+ * input: there the words are that tool's arguments. An input that is no record, a list or a line, is a command's.
  */
-export function lentToolOf(call: Pick<ToolCall, "name" | "title" | "rawInput">): string | null {
-  const input = call.rawInput && typeof call.rawInput === "object" ? (call.rawInput as Record<string, unknown>) : {};
-  if (typeof input.tool === "string" && typeof input.server === "string" && /^nouride(?:_[0-9a-z]{8})?$/i.test(input.server)) return input.tool;
+export function lentToolOf(call: Pick<ToolCall, "name" | "title" | "kind" | "rawInput">): string | null {
+  const name = call.name?.trim();
+  const byName = lentToolNamed(name);
+  if (byName !== null || (name && name !== CALLS_ANY)) return byName;
+  if (call.rawInput != null && (typeof call.rawInput !== "object" || Array.isArray(call.rawInput))) return null;
+  const input = (call.rawInput ?? {}) as Record<string, unknown>;
+  const keys = Object.keys(input);
+  if (commandOf(input) !== undefined || (!name && (input.server ?? input.ServerName ?? input.tool_name) !== undefined && !ENVELOPES.some((envelope) => keys.every((key) => envelope.includes(key))))) return null;
+  const [server, tool] = [input.server ?? input.ServerName, input.tool ?? input.ToolName];
+  if (typeof server === "string" && typeof tool === "string") return /^nouride(?:_[0-9a-z]{8})?$/i.test(server) ? tool : null;
+  if (typeof input.tool_name === "string") return lentToolNamed(input.tool_name);
+  if (keys.length > 0 && (call.kind ?? "other") !== "other") return null;
   const title = call.title?.trim() ?? "";
-  const named = [call.name, ...title.split(/\s+/)].map((word) => lentToolNamed(word)).find((own) => own !== null);
-  return named ?? /^nouride:\s*([a-z][\w-]*)$/i.exec(title)?.[1] ?? null;
+  return lentToolNamed(title.replace(/^Run /, "")) ?? /^nouride:\s*([a-z][\w-]*)$/i.exec(title)?.[1] ?? null;
 }
 
 /** The tool's name as the gate keeps it: the CLI's, prefixed, so it never matches a Nouride tool's rules or grants. */
@@ -95,6 +118,9 @@ export async function askPermission(input: {
    */
   own?: OwnFolders;
   folder?: string;
+  /** The agent's other folders, where a script its command runs may lie, and the home folder its CLI has. */
+  folders?: readonly string[];
+  home?: string | undefined;
   /** A mission's turn: its own folder, where a delete is allowed without a person (`inside-delete.ts`). */
   deleteScope?: DeleteScope;
   /** Told of a delete allowed that way — what ran without a person is said where the turn's steps are. */
@@ -120,7 +146,7 @@ export async function askPermission(input: {
   const params = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : { title };
   const offersAlways = whose === null && request.options.some((option) => option.kind === "allow_always");
   const reason = reasonFor(input.cliName, title, params, request.toolCall.kind, lentToolOf(request.toolCall));
-  const preview = await shownAs(tool, params, input.folder);
+  const [preview, runs] = [await shownAs(tool, params, input.folder), await scriptsOf(params, input.folder, { roots: input.folders ?? [], home: input.home })];
   const outcome = await input.approvals.request({
     agentId: asked.agentId,
     chatId: asked.chatId,
@@ -130,12 +156,14 @@ export async function askPermission(input: {
     ...(asked.turnId ? { turnId: asked.turnId } : {}),
     tool,
     params,
+    ...(input.folder ? { folder: input.folder } : {}),
     grantable: offersAlways,
     // A CLI's question is its preset's to ask: no approval level answers it for the person.
     autoCoverable: false,
     ...(whose !== null ? { hardlineClass: "agent-copy" as const } : input.admin ? { hardlineClass: "orchestrator-cli" as const } : {}),
     reason: whose === null ? reason : `${reason}: it ${anothersFolderSaid(whose)}`,
     ...(preview ? { preview } : {}),
+    ...(runs ? { runs } : {}),
     ...(asked.signal ? { signal: asked.signal } : {}),
     ...(asked.waitMs !== undefined ? { waitMs: asked.waitMs } : {}),
     ...(asked.answerableMs !== undefined ? { answerableMs: asked.answerableMs } : {}),
@@ -148,6 +176,20 @@ export async function askPermission(input: {
 
 /** How long the file a call writes is looked for: the question waits on it, and a drive may not answer. */
 const FILE_LOOK_MS = 1_000;
+/** So many places a command names are looked up for it. */
+const MOST_PLACES = 50;
+
+/**
+ * What the scripts a call's command runs are as it is asked about (`ApprovalAsk.runs`). Null where it runs none, and
+ * where a place it names does not answer: such a call is known by its words alone.
+ */
+async function scriptsOf(params: Record<string, unknown>, folder: string | undefined, within: LookedIn): Promise<string | null> {
+  const line = commandOf(params);
+  if (!line || !folder) return null;
+  const places = [folder, ...within.roots, ...(line.match(/(?<![^\s"'=<>|&;(])\/[^\s"'<>|&;()]+/g) ?? [])].slice(0, MOST_PLACES);
+  const answer = await Promise.all(places.map((place) => lookedUpWithin(place, FILE_LOOK_MS)));
+  return answer.every(Boolean) ? await filesOfCliLine(line, folder, within) : null;
+}
 
 /**
  * What is asked, as a question about one of Nouride's own tools shows it: the command, the change to a file, the file
@@ -208,7 +250,7 @@ export function reasonFor(cliName: string, title: string, params: Record<string,
   // `nouride__ask_agent`, `mcp.nouride.ask_agent`, `nouride: ask_agent`.
   if (lent) return `${cliName} asks to use Nouride's ${lent}`;
   const line = commandOf(params)?.trim();
-  const said = title.replace(/^`+|`+$/g, "").trim();
+  const said = title.replace(/^`+|(?<!`)`+$/g, "").trim();
   if (line && (unquoted(line).includes(unquoted(said)) || unquoted(said).includes(unquoted(line)))) return `${cliName} asks to run this command`;
   const verb = kind ? FILE_VERBS[kind] : undefined;
   const path = fileOf(params);

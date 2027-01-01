@@ -9,7 +9,7 @@ import { Window } from "happy-dom";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateRouteTree } from "../scripts/routes.ts";
-import { borrowedGlobals, rendersSettled } from "./borrowed-globals.ts";
+import { asABrowser, borrowedGlobals, rendersSettled } from "./borrowed-globals.ts";
 import { eventually, sleep } from "./wait.ts";
 
 /** Routes' answers the engine wrote (`fixtures/wire.json`), by path. */
@@ -61,6 +61,8 @@ export const RESPONSES: Record<string, unknown> = {
    * from them.
    */
   ...WIRE,
+  /** The daemon's own answer, up for a day: written as one that began this second, it had read whatever a page saved. */
+  "/health": { ...(WIRE["/health"] as object), uptime: 86_400 },
   /**
    * Hand-written, and for good: the update check. Its answer comes from the update plugin (`nouride-update`),
    * which only a built daemon loads, and from the release channel; the engine's tests reach neither, and its install
@@ -157,7 +159,7 @@ export const RESPONSES: Record<string, unknown> = {
   "/transfer": { export: { state: "none" }, upload: null, imported: null, restarts: true, failed: null, staged: false, held: false, secrets: 4 },
   "/transfer/plan": {
     parts: { config: { files: 3, bytes: 4096 }, agents: { files: 12, bytes: 20_480 }, memory: { files: 40, bytes: 204_800 }, attachments: { files: 2, bytes: 1024 } },
-    database: 5 * 1024 * 1024, folders: { files: 310, bytes: 80 * 1024 * 1024 }, bytes: 5 * 1024 * 1024 + 230_400, secrets: 4, freeBytes: 20 * 1024 ** 3,
+    database: 5 * 1024 * 1024, folders: { files: 310, bytes: 80 * 1024 * 1024 }, bytes: 5 * 1024 * 1024 + 230_400, unread: 0, named: 12, secrets: 4, freeBytes: 20 * 1024 ** 3,
   },
   /**
    * Hand-written: an artifact's guest links. What a link would carry is the files of a folder on this machine, and a
@@ -258,6 +260,7 @@ const EMPTY: Record<string, unknown> = {
       senderName: "A Stranger",
       status: "pending",
       code: "ABC-234",
+      told: true,
       chatId: "1",
       requestedAt: 0,
       expiresAt: null,
@@ -365,13 +368,13 @@ function install(): void {
   lent.borrow(dom, DOM_GLOBALS);
 
   /**
-   * `scrollTo`, which happy-dom does not implement and the router calls on every navigation.
+   * `scrollTo`, which happy-dom does not implement and the router calls on every navigation: on the window itself as it
+   * is on `globalThis`, which has it with the window.
    *
    * A no-op rather than a fixture: the assertion here is that a page runs, and a router restoring
    * scroll position has nothing to do with that. Left unstubbed it fails every single page with
    * `ReferenceError: scrollTo is not defined`, which is a loud way of testing happy-dom.
    */
-  lent.borrow({ scrollTo: () => {} });
   source.scrollTo = () => {};
 
   /**
@@ -388,10 +391,11 @@ function install(): void {
    * measures text at six pixels a character, which is all the label layout asks of it. `createImageData` hands back
    * real pixels, which the Office's cats are painted into.
    */
-  const Canvas = source.HTMLCanvasElement as { prototype: { getContext: (kind: string) => unknown } };
-  Canvas.prototype.getContext = function (this: unknown, kind: string) {
-    return kind === "2d" ? context2d(this) : null;
-  };
+  lent.stub((source.HTMLCanvasElement as { prototype: object }).prototype, {
+    getContext(kind: string) {
+      return kind === "2d" ? context2d(this) : null;
+    },
+  });
 
   /**
    * Only the control API is answered. Everything else goes to the real `fetch`.
@@ -444,7 +448,7 @@ function install(): void {
     }
     if (override) {
       return Promise.resolve(
-        new Response(JSON.stringify(override.body), {
+        new Response(JSON.stringify(sinceCursor(bare, query, override.body)), {
           status: override.status,
           headers: { "content-type": "application/json" },
         }),
@@ -462,12 +466,12 @@ function install(): void {
 }
 
 /**
- * A session's live turn as the daemon answers it: asked again about the same turn, only the steps after the cursor.
- * The whole list each time doubled the steps on the poll after the first, and a test that read the line late — on a
- * slow machine — counted six steps where the turn had three.
+ * A session's live turn as the daemon answers it, a test's own answer too: asked again about the same turn, only the
+ * steps after the cursor. The whole list each time doubled the steps on the poll after the first, and a test that read
+ * the line late — on a slow machine — counted six steps where the turn had three.
  */
 function sinceCursor(bare: string, query: URLSearchParams, body: unknown): unknown {
-  const turn = (body as { turn?: { id: string; steps: { seq: number }[] } | null }).turn;
+  const turn = (body as { turn?: { id: string; steps: { seq: number }[] } | null } | null)?.turn;
   if (!/^\/sessions\/[^/]+\/live$/.test(bare) || !turn || query.get("turn") !== turn.id) return body;
   const after = Number(query.get("after") ?? 0);
   return { ...(body as object), turn: { ...turn, steps: turn.steps.filter((step) => step.seq > after) } };
@@ -487,21 +491,6 @@ const realError = console.error;
  * The harness's hooks, registered by each file that mounts pages: the DOM and the stubbed `fetch` installed before its
  * first test and taken back off after its last, and each test's answers, errors and drawings cleared after it.
  */
-/**
- * The query library is told to ask, each time, whether there is a window, where it decided once.
- *
- * It reads `typeof window` when it is first loaded and keeps the answer: on a server it sets no interval, no stale
- * timer, and keeps what it fetched for good. Bun runs every test file in one process, so a file with no DOM that
- * loaded the library first made every page mounted after it a server's, for the rest of the run: a page that asks
- * again every two seconds never asked again, however long it was waited for. Which file loads first follows the
- * directory's own order, which differs from one machine to the next, so the automation page's test failed on Linux
- * runners (a release's own run, twice, and a pull request's) and never on a Mac, and read as a slow timer.
- */
-async function asABrowser(): Promise<void> {
-  const { environmentManager } = await import("@tanstack/react-query");
-  environmentManager.setIsServer(() => typeof (globalThis as { window?: unknown }).window === "undefined");
-}
-
 export function useMountHarness(): void {
   beforeAll(async () => {
     // The route tree is generated and gitignored: written here from `src/routes`, so a fresh clone has one and a route
@@ -529,6 +518,9 @@ export function useMountHarness(): void {
     (await import("@/commons/lib/draft-file")).dropDrafts();
     // Nor a new build's bar (`shell-worker.ts`): up once, it stood over every page after it, in every file.
     (await import("@/commons/lib/shell-worker")).forgetNewBuild();
+    // Nor a cat, which is drawn once and kept: the next file may draw on a canvas of its own (`pixel-canvas.ts`), and
+    // was handed the picture this one's had never put a pixel in.
+    (await import("@/commons/cat/sprite")).forgetSprites();
   });
 
   afterAll(async () => {
@@ -577,7 +569,11 @@ export const PAGES: [name: string, path: string][] = [
   ["workspace", "/workspace"],
   ["workspace, a folder", "/workspace?path=workspace/private"],
   ["mcp library", "/mcp"],
-  ["integrations", "/integrations"],
+  ["connected apps", "/connected-apps"],
+  ["connected apps, which one", "/connected-apps/new"],
+  ["connected apps, what a new one may do", "/connected-apps/new?app=zed"],
+  ["a connected app", "/connected-apps/tok_1"],
+  ["a connected app, its set-up", "/connected-apps/tok_1?step=setup"],
   ["web search", "/web-search"],
   ["secrets", "/secrets"],
   ["chat", "/chat"],

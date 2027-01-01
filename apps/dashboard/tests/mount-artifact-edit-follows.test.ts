@@ -7,6 +7,7 @@
  */
 
 import { beforeEach, expect, test } from "bun:test";
+import { rendersSettled } from "./borrowed-globals.ts";
 import { answer, dom, recordPosts, renderPage, useMountHarness, viewsAsked } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -134,6 +135,31 @@ test("words not saved are kept and a line says whose change waits; taken back, t
   expect(seen.after).toBeNull();
 });
 
+test("a read that fails, or says the page is gone, leaves the frame and the words not saved in it", async () => {
+  answer(fileAt("aaa"));
+  const record = recordPosts(ANSWERS);
+  const seen = { cut: null as string | null, same: false, deleted: null as string | null, loads: 0 };
+  try {
+    await renderPage(FULL, async (_host, app) => {
+      const channel = await openEdit(record);
+      const before = frame();
+      await toldUntil(words(channel, "Pempek paling enak"), () => unsaved() === "1", "a change");
+      for (const [status, at] of [[502, "cut"], [404, "deleted"]] as const) {
+        answer({ ...fileAt("aaa"), "/artifacts/about": { status, body: { error: "no" } } });
+        await app.queryClient.refetchQueries({ queryKey: ["artifact-about"] });
+        await rendersSettled();
+        seen[at] = unsaved();
+      }
+      // The frame itself, not one like it: what was typed lives in it.
+      seen.same = frame() === before && before !== null;
+      seen.loads = edited(record.posts).length;
+    });
+  } finally {
+    record.restore();
+  }
+  expect(seen).toEqual({ cut: "1", same: true, deleted: "1", loads: 1 });
+});
+
 test("Discard under the agent's change leaves Edit for the page as it is now", async () => {
   answer(fileAt("aaa"));
   const record = recordPosts(ANSWERS);
@@ -217,4 +243,41 @@ test("after a Save of the person's own, the agent's next change is still seen", 
     record.restore();
   }
   expect(seen.line).toContain("changed just now");
+});
+
+test("an HTML page with words not saved is not left without a question, and takes no input while they are saved", async () => {
+  answer(fileAt("aaa"));
+  const record = recordPosts(ANSWERS);
+  const spy = globalThis.fetch;
+  let saved: () => void = () => {};
+  const held = new Promise<void>((done) => (saved = done));
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    if (init?.method === "POST" && String(input).endsWith("/artifacts/edit")) await held;
+    return await (spy as typeof fetch)(input as RequestInfo, init);
+  }) as typeof fetch;
+  const asked = () => dom.document.querySelector("dialog[open] h3")?.textContent ?? "";
+  const seen = { asked: "", stayed: "", before: true, saving: false };
+  try {
+    await renderPage(FULL, async (_host, app) => {
+      const channel = await openEdit(record);
+      await toldUntil(words(channel, "Pempek paling enak"), () => unsaved() === "1", "a change");
+      seen.before = frame()!.hasAttribute("inert");
+      press("a[data-to-chat]");
+      await eventually(() => asked() !== "", 2_000, "the question");
+      seen.asked = asked();
+      ([...dom.document.querySelectorAll("dialog[open] button")].find((button) => button.textContent?.trim() === "Cancel") as unknown as HTMLElement).click();
+      await eventually(() => asked() === "", 2_000, "answered");
+      seen.stayed = app.location();
+      press("[data-save]");
+      await eventually(() => frame()!.hasAttribute("inert"), 2_000, "held while saving");
+      seen.saving = true;
+      saved();
+      await eventually(() => unsaved() === null, 4_000, "saved");
+    });
+  } finally {
+    globalThis.fetch = spy;
+    record.restore();
+  }
+  expect(seen).toMatchObject({ asked: "Discard your changes?", before: false, saving: true });
+  expect(seen.stayed).toContain("/artifacts/nouva/");
 });

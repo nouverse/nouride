@@ -15,12 +15,12 @@ import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { useDebounced } from "@/commons/hooks/use-debounced";
 import { api } from "@/commons/lib/api";
+import { onDashboard } from "@/commons/lib/platform";
 import { shortWhen } from "@/commons/lib/when";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { groupByPerson } from "../lib/history";
 
 const PAGE = 50;
-const LOCAL = "web:";
 
 /** What the headings of nobody's conversations say. */
 export const EVERYONE_WORDS = { jobs: "Scheduled jobs", unknown: "Not known" } as const;
@@ -71,13 +71,12 @@ export function EveryoneList({ data, query, whose, current }: { data: ChatListDa
 function EveryoneRow({ session, data, current }: { session: SessionSummary; data: ChatListData; current: boolean }) {
   const look = data.looks.get(session.agentId);
   const agent = data.nameOf(session.agentId);
-  const local = session.gatewayId.startsWith(LOCAL);
   return (
     <ConversationRow
       link={{ to: "/chat/$sessionId", params: { sessionId: session.id } }}
       avatar={look ? <AgentAvatar look={look} name={agent} size="sm" /> : undefined}
       name={session.title?.trim() || "A conversation"}
-      tag={local ? undefined : <PlatformTag platform={session.gatewayId} size="row" />}
+      tag={onDashboard(session.gatewayId) ? undefined : <PlatformTag platform={session.gatewayId} size="row">{session.app}</PlatformTag>}
       time={shortWhen(session.updatedAt)}
       line={session.running ? "Working" : `With ${agent}`}
       tone={session.running ? "working" : "said"}

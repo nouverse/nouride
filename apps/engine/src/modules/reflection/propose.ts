@@ -16,6 +16,9 @@ import type { AuditPort } from "@/commons/audit.store.ts";
 import { readPool, shippedSkillRefusal } from "./pool.ts";
 import { announceDraft, type NotifyDeps } from "./notify.ts";
 import { redact } from "@nouride/secrets";
+import { basisOf, skillTexts } from "./basis.ts";
+import { beingDecided } from "./decisions.ts";
+import { carriedOver } from "./draft-fields.ts";
 import { REASON_SEPARATOR, lessonOf, type DraftsPort } from "./drafts.store.ts";
 import type { SkillDraft, SkillFile } from "./types.ts";
 
@@ -83,6 +86,9 @@ input: {
     };
   }
 
+  // Read here, with nothing waited for between retiring a waiting draft and keeping this one.
+  const texts = await skillTexts(pool);
+
   /**
    * A draft is already waiting for this skill, and this body was not written on top of it.
    *
@@ -99,6 +105,7 @@ input: {
    * guessing that it did is what the old rule did.
    */
   const waiting = deps.drafts.pendingByName(input.target);
+  if (waiting && beingDecided(waiting.id)) return { ok: false, error: `A draft for "${input.target}" is being decided right now. Send yours again in a moment.` };
   if (waiting && input.replaces !== waiting.id) {
     return {
       ok: false,
@@ -120,10 +127,11 @@ Here is its body in full. Merge your change into it and call this again with ` +
 ${waiting.body}`,
     };
   }
-  if (waiting) deps.drafts.deny(waiting.id);
-  if (deps.drafts.pendingCount() >= deps.maxPending) {
+  // One that takes the place of another adds none. Looked at after that one was deleted, a full queue lost its lesson.
+  if (!waiting && deps.drafts.pendingCount() >= deps.maxPending) {
     return { ok: false, error: "The drafts queue is full: nothing new can be raised until some are decided." };
   }
+  if (waiting) deps.drafts.deny(waiting.id);
 
   // Scrubbed like anything else that reaches a file every agent reads. The agent wrote this by
   // hand rather than a model summarising a transcript, which makes it *more* likely to quote
@@ -132,7 +140,11 @@ ${waiting.body}`,
   const description = redact(input.description?.trim() || target.description);
   const masked = [...new Set([...body.hits, ...description.hits])];
 
+  // Built on a waiting draft's body, it holds what that one was written from and no more.
+  const basedOn = waiting ? waiting.basedOn : basisOf(texts, [target.name]);
+
   const draft = deps.drafts.create({
+    basedOn,
     agentId: input.agentId,
     ...(input.gatewayId ? { gatewayId: input.gatewayId } : {}),
     ...(input.chatId ? { chatId: input.chatId } : {}),
@@ -148,24 +160,7 @@ ${waiting.body}`,
     requires: input.requires?.trim() ?? (target.requires ?? []).join(", "),
     needsTools: input.needsTools?.trim() ?? (target.needsTools ?? []).join(", "),
     body: body.text,
-    /**
-     * The superseded draft's files come along, unless this one replaces them by name.
-     *
-     * The same rule as the reflection path, and the same reason: the body says "see
-     * references/foo.md" and that file was only ever attached to the draft being retired, so
-     * without this the pointer survives and the file never exists. `remove_files` still wins — an
-     * agent that explicitly retires a path meant it.
-     */
-    ...(() => {
-      const carried = new Map<string, string>();
-      for (const file of waiting?.files ?? []) carried.set(file.path, file.content);
-      for (const file of input.files ?? []) carried.set(file.path, redact(file.content).text);
-      for (const path of input.removeFiles ?? []) carried.delete(path);
-      return carried.size > 0
-        ? { files: [...carried].map(([path, content]) => ({ path, content })) }
-        : {};
-    })(),
-    ...(input.removeFiles && input.removeFiles.length > 0 ? { removeFiles: input.removeFiles } : {}),
+    ...carriedOver(waiting, { name: target.name, files: input.files ?? [], removeFiles: input.removeFiles ?? [] }),
   });
 
   deps.audit?.record({

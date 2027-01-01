@@ -8,12 +8,12 @@
  */
 
 import type { SystemFileOpened, SystemFileRefusal, SystemFileWeight, SystemFolderListing, SystemWorkspace } from "@nouride/wire";
-import { isAbsolute, readFileRange, relative } from "@nouride/runtime";
+import { escapes, readFileRange, relative, sha256Text } from "@nouride/runtime";
 import { findSecrets, maskSecrets } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
-import { asciiName, fileResponse } from "../file-response.ts";
+import { disposition, fileResponse } from "../file-response.ts";
 import { jsonBody } from "../payloads.ts";
 import { findFile, findRemovable, listFolder, mediaOf, type Found } from "../system-files.ts";
 import { remove, usedBy, weigh } from "../system-remove.ts";
@@ -71,6 +71,23 @@ export function hidden(text: string, stored: Record<string, string>): string {
 }
 
 const words = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+
+/**
+ * What is shown of a file read as far as `bytes` goes, a little past the most that is shown. Hidden with what follows
+ * the cut in view: a credential cut in two is told as none by its first half, and that half was shown. Where the two
+ * readings part, the text ends.
+ */
+function beginningOf(bytes: Uint8Array, stored: Record<string, string>): { text: string; masked: boolean } {
+  const raw = words(bytes.subarray(0, TEXT_MAX_BYTES));
+  let text = hidden(raw, stored);
+  if (bytes.length > TEXT_MAX_BYTES) {
+    const further = hidden(words(bytes), stored);
+    let end = 0;
+    while (end < text.length && text[end] === further[end]) end += 1;
+    text = text.slice(0, end);
+  }
+  return { text, masked: !raw.startsWith(text) };
+}
 const bytesOf = async (real: string, start: number, end: number) => new Uint8Array(await readFileRange(real, start, end).arrayBuffer());
 
 /**
@@ -104,14 +121,16 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
   registerSystemUploadRoute(control, deps, rootOf);
   /**
    * Whether nothing in a file's words would be masked, all of it read: asked before a download, and kept by where
-   * the file is, its size and when it changed, so the download that follows the question does not read it twice.
+   * the file is, its size, when it changed and what the store held, so the download that follows the question does not
+   * read it twice.
    */
-  const checked = new Map<string, { size: number; changed: number | null; clean: Promise<boolean> }>();
+  const checked = new Map<string, { size: number; changed: number | null; stored: string; clean: Promise<boolean> }>();
   const clean = (found: Extract<Found, { ok: true }>): Promise<boolean> => {
     const size = found.entry.sizeBytes ?? 0;
-    const known = checked.get(found.real);
-    if (known && known.size === size && known.changed === found.entry.modifiedAt) return known.clean;
     const stored = deps.secrets.knownValues();
+    const held = sha256Text(JSON.stringify(stored));
+    const known = checked.get(found.real);
+    if (known && known.size === size && known.changed === found.entry.modifiedAt && known.stored === held) return known.clean;
     const read = (async () => {
       for (let at = 0; at < size; at += CHECK_BYTES) {
         const piece = words(await bytesOf(found.real, Math.max(0, at - CHECK_OVERLAP), Math.min(size, at + CHECK_BYTES)));
@@ -120,7 +139,9 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
       return true;
     })();
     if (checked.size >= 64) checked.delete(checked.keys().next().value!);
-    checked.set(found.real, { size, changed: found.entry.modifiedAt, clean: read });
+    checked.set(found.real, { size, changed: found.entry.modifiedAt, stored: held, clean: read });
+    // One that could not be read is read again at the next ask.
+    read.catch(() => checked.delete(found.real));
     return read;
   };
 
@@ -158,7 +179,7 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
   control.get("/system/files/workspace", (c) => {
     if (!atLeast(c.get("principal"), "admin")) return c.json(ADMINS_ONLY, 403);
     const path = relative(rootOf(), deps.ctx.config.daemon.workspaceDir);
-    const inside = path !== "" && !path.startsWith("..") && !isAbsolute(path);
+    const inside = path !== "" && !escapes(path);
     return c.json({ path: inside ? path.split(/[\\/]/).filter(Boolean).join("/") : null } satisfies SystemWorkspace);
   });
 
@@ -169,9 +190,8 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     const kind = await kindOf(found);
     if (kind !== "text") return c.json({ entry: found.entry, kind } satisfies SystemFileOpened);
     const size = found.entry.sizeBytes ?? 0;
-    const raw = words(await bytesOf(found.real, 0, Math.min(size, TEXT_MAX_BYTES)));
-    const text = hidden(raw, deps.secrets.knownValues());
-    return c.json({ entry: found.entry, kind, text, truncated: size > TEXT_MAX_BYTES, masked: text !== raw } satisfies SystemFileOpened);
+    const bytes = await bytesOf(found.real, 0, Math.min(size, TEXT_MAX_BYTES + CHECK_OVERLAP));
+    return c.json({ entry: found.entry, kind, ...beginningOf(bytes, deps.secrets.knownValues()), truncated: size > TEXT_MAX_BYTES } satisfies SystemFileOpened);
   });
 
   /**
@@ -188,7 +208,7 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     if (!media || (media.kind === "picture" && size > PICTURE_MAX_BYTES)) return c.json({ error: "not shown", plain: "Only a picture, a video, a sound or a PDF is shown this way." }, 400);
     // Said as shown, with its name: the server names a file it is handed where a route does not, and a name alone,
     // with no word for shown or saved, is read by one browser as the first and by another as the second.
-    return fileResponse(found.real, size, c.req.header("range"), { "Content-Type": media.type, "Content-Disposition": `inline; filename="${asciiName(found.entry.name)}"`, ...INERT });
+    return fileResponse(found.real, size, c.req.header("range"), { "Content-Type": media.type, "Content-Disposition": disposition("inline", found.entry.name), ...INERT });
   });
 
   /**
@@ -206,7 +226,7 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     if (c.req.query("check") === "1") return c.json({ ok: true } satisfies { ok: true });
     return fileResponse(found.real, found.entry.sizeBytes ?? 0, c.req.header("range"), {
       "Content-Type": "application/octet-stream",
-      "Content-Disposition": `attachment; filename="${asciiName(found.entry.name)}"`,
+      "Content-Disposition": disposition("attachment", found.entry.name),
       ...INERT,
     });
   });
@@ -225,6 +245,8 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     if (!found.ok) return c.json(refusal(found.reason).body, refusal(found.reason).status);
     const by = usedBy(found, root, working);
     if (by) return c.json(refusal("in-use", WORKING[by]).body, 409);
+    // Each of a project's many thousands of files is counted before this answers.
+    c.env?.keepOpen?.(0);
     return c.json((await weigh(found)) satisfies SystemFileWeight);
   });
 

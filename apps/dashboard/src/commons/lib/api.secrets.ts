@@ -42,7 +42,7 @@ export const secretsApi = {
    * keeps only the public half derived from it. `null` turns it off. Admin.
    */
   backupPassword: (password: string | null) =>
-    request<{ ok: true; sealedInSnapshots: boolean; snapshot?: string; skipped?: string }>(`${control}/secrets/seal`, {
+    request<{ ok: true; sealedInSnapshots: boolean; snapshot?: string; skipped?: string; failed?: true }>(`${control}/secrets/seal`, {
       method: "POST",
       body: JSON.stringify(password === null ? { off: true } : { passphrase: password }),
     }),

@@ -197,10 +197,13 @@ export function FloatingPanel({
           agents={chat}
           readAs={`agent:${agentId}`}
           narrow
-          onSession={(id, agent) => {
+          onSession={(id, agent, { since }) => {
+            // A new chat opened since is not the one this began. What was sent from it opens a newer conversation, and
+            // before that it stays, asked for or with words in it.
+            if (since && since.sent.length > 0) return;
             const over = listed(agent);
             setStarted((was) => ({ ...was, [agent]: { id, ...(over ? { over } : {}) } }));
-            setFresh((was) => without(was, agent));
+            setFresh((was) => (since && (was[agent] || boxHolds(boxOf(who, { agentId: agent }))) ? { ...was, [agent]: true } : without(was, agent)));
           }}
           draft={{ text: draft ?? undefined, onTaken: takeFloatingDraft }}
           firstChoice={() => first}

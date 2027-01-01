@@ -16,7 +16,7 @@ import type { CronSection } from "@nouride/shared";
 import { migrate } from "@/db/index.ts";
 import { CronStore, type JobInput } from "@/modules/cron/cron.store.ts";
 import { mountHooks } from "@/modules/web/hooks.ts";
-import type { CronScheduler } from "@/modules/cron/scheduler.ts";
+import { CronScheduler, type CronExecutors } from "@/modules/cron/scheduler.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "nouride-tmp-hooks-"));
 
@@ -63,7 +63,7 @@ beforeEach(() => {
   running = false;
 
   const scheduler = {
-    isRunning: () => running,
+    refusal: () => (running ? { result: "that job is already running" } : null),
     runNow: async (id: string, actor: string, trigger?: { body?: string; source?: string }) => {
       runs.push({ id, actor, ...(trigger ? { trigger } : {}) });
       return outcome;
@@ -128,6 +128,39 @@ describe("what it refuses", () => {
 
     expect(response.status).toBe(413);
   });
+
+  /** A body sent in pieces, which says nothing of how long it is: `n` pieces of 64 KB, and what became of the rest. */
+  const inPieces = (n: number, last?: Error) => {
+    const sent = { pieces: 0 };
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent.pieces === n) return last ? controller.error(last) : controller.close();
+        sent.pieces += 1;
+        controller.enqueue(new Uint8Array(64 * 1024).fill(120));
+      },
+    });
+    return { sent, init: { body, duplex: "half" } as RequestInit };
+  };
+
+  test("what comes in pieces is read as far as the cap and no further", async () => {
+    const job = store.create(input());
+    const { sent, init } = inPieces(1_000);
+
+    expect((await post(`/hooks/${job.webhookToken}`, init)).status).toBe(413);
+    expect(sent.pieces).toBeLessThan(25);
+    expect(runs).toEqual([]);
+
+    expect((await post(`/hooks/${job.webhookToken}`, inPieces(16).init)).status).toBe(202);
+    expect(runs.map((run) => run.trigger?.body?.length)).toEqual([1024 * 1024]);
+  });
+
+  test("a delivery that broke off in the middle starts nothing: the job would run on half of it, or on none", async () => {
+    const job = store.create(input());
+    const { init } = inPieces(2, new DOMException("The connection was closed.", "AbortError"));
+
+    expect((await post(`/hooks/${job.webhookToken}`, init)).status).toBe(400);
+    expect(runs).toEqual([]);
+  });
 });
 
 describe("what it does", () => {
@@ -138,7 +171,7 @@ describe("what it does", () => {
     // A run that never finishes: the answer has to come back anyway, and only an unawaited start
     // gives one.
     const hanging = {
-      isRunning: () => false,
+      refusal: () => null,
       runNow: () => new Promise<never>(() => {}),
     } as unknown as CronScheduler;
     const slow = new Hono();
@@ -212,6 +245,40 @@ describe("what it does", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ job: job.id, accepted: false, reason: "that job is already running" });
     expect(runs).toHaveLength(0);
+  });
+});
+
+describe("a delivery the scheduler would not run", () => {
+  /** The hook route on the real scheduler. */
+  function live(held = false): { scheduler: CronScheduler; hooks: Hono } {
+    const executors: CronExecutors = { runTurn: async () => ({ text: "out" }), dispatchTurn: () => "sent", deliver: async () => ({ ok: true }), commandSandbox: () => ({ cwd: DIR, env: {} }) };
+    const scheduler = new CronScheduler({ store, config: CONFIG, executors, held: () => held });
+    const hooks = new Hono();
+    mountHooks(hooks, { cron: { store, scheduler } });
+    return { scheduler, hooks };
+  }
+
+  test("on an import that has not gone live, is not accepted, and a caller that waits is told how it went", async () => {
+    const job = store.create(input());
+    const { hooks } = live(true);
+    const call = (query: string) => hooks.request(`/hooks/${job.webhookToken}${query}`, { method: "POST", body: "{}" });
+    const refused = await call("");
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toMatchObject({ accepted: false, reason: expect.stringContaining("has not gone live") });
+    const waited = await call("?wait=1");
+    expect(waited.status).toBe(409);
+    expect(await waited.json()).toMatchObject({ outcome: { status: "unavailable", result: expect.stringContaining("has not gone live") } });
+    expect(store.runs(job.id)).toEqual([]);
+  });
+
+  test("while its last run waits for a person, is not accepted", async () => {
+    const job = store.create(input({ payload: { kind: "steps", steps: [{ id: "a", kind: "approval", ask: "go?" }] } }));
+    const { scheduler, hooks } = live();
+    await scheduler.runNow(job.id, "tester");
+    const response = await hooks.request(`/hooks/${job.webhookToken}`, { method: "POST", body: "{}" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ accepted: false, reason: "its last run is still waiting for a person's answer" });
+    expect(store.runs(job.id)).toHaveLength(1);
   });
 });
 

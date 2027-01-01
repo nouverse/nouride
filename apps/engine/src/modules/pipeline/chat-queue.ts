@@ -6,7 +6,8 @@
 
 import { KeyedQueue } from "@nouride/queue";
 import { createLogger, LOCAL_GATEWAY_ID, sessionIdFor, type MessageEnvelope } from "@nouride/shared";
-import { parseCommand, type HookRegistry } from "@/modules/hooks/registry.ts";
+import type { HookRegistry } from "@/modules/hooks/registry.ts";
+import { commandIn } from "./command-in.ts";
 import type { PipelineDeps } from "./deps.ts";
 import type { Admission } from "./admission.ts";
 import type { Voice } from "./voice.ts";
@@ -21,6 +22,7 @@ import { strangerCommand } from "./open-door.ts";
 import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
+import { chatKey } from "./waiting-wakes.ts";
 
 const log = createLogger("pipeline");
 
@@ -74,7 +76,7 @@ export function chatQueue(parts: {
     // Sequential per (agent-bearing chat), parallel across chats. The key deliberately
     // excludes the agent: two agents in one chat still take turns, because they are
     // talking to the same person.
-    key: (envelope) => `${envelope.gatewayId}:${envelope.chatId}`,
+    key: chatKey,
     // Not a message a turn handed back unread: in a room it came through here a moment ago (`TurnContext.returned`).
     dedupId: (envelope) => (turnContext.returned.has(envelope) ? null : `${envelope.gatewayId}:${envelope.chatId}:${envelope.id}`),
     // Slash commands answer immediately, outside the ordering.
@@ -89,7 +91,7 @@ export function chatQueue(parts: {
     // agent and getting it wrong would run two turns at once in one chat — which loses messages.
     // What one does to the conversation, the turn at work in it is told (`ActiveTurn.base`), so it is safe beside one.
     urgent: (envelope) => {
-      const command = parseCommand(envelope.text.trim());
+      const command = commandIn(envelope);
       if (command === null || !hooks.has(command.command)) return false;
       // Not a stranger's command the model answers (`/start`, the opening of a chat): that is a turn, and waits its turn
       // within the strangers' share. Fifty new visitors' `/start`s ran at once, past the share and the ceiling both.

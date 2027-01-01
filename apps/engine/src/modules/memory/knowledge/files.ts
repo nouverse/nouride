@@ -7,13 +7,15 @@
  */
 
 import { dirExists, ensureDir, join, listDir, readTextFileSync, removePath, renamePath, statFile, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
+import { startOf } from "@nouride/shared";
+import { shortened, UNSEEN } from "@/commons/file-name.ts";
 import { NOTE_MAX, isCollectionId, readCollection, renderSettings, SETTINGS_FILE, type Collection, type CollectionSettings } from "./collections.ts";
 
 /**
  * Why a change to the knowledge folder was refused (0.8.20). `refused` is said to an agent and the command line; the
  * dashboard's words are worded at its route from `why`, never read out of that sentence.
  */
-export type KnowledgeRefusal = { refused: string; why: "name" | "taken" | "missing" };
+export type KnowledgeRefusal = { refused: string; why: "name" | "taken" | "missing" | "unread" };
 
 /** A collection's id from its name: lowercase words joined by `-`, what a folder can be called anywhere. */
 export function collectionIdOf(name: string): string {
@@ -22,7 +24,7 @@ export function collectionIdOf(name: string): string {
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-+|(?<!-)-+$/g, "")
     .slice(0, 60);
   return id || "collection";
 }
@@ -32,10 +34,10 @@ export function collectionIdOf(name: string): string {
  * name is the person's; the folder must never take it as a path.
  */
 function documentNameOf(raw: string): string | null {
-  const base = raw.split(/[\\/]/).pop()!.trim().replace(/[\u0000-\u001f]/g, "");
+  const base = raw.split(/[\\/]/).pop()!.replace(UNSEEN, "").trim();
   if (!base || base === "." || base === ".." || base.startsWith(".")) return null;
   if (base === SETTINGS_FILE) return null;
-  return base.length > 120 ? `${base.slice(0, 100)}${base.slice(base.lastIndexOf("."))}` : base;
+  return shortened(base);
 }
 
 /** `name.ext`, else `name (2).ext`, … : free in every one of `dirs`, so a document never overwrites another by its name. */
@@ -59,8 +61,23 @@ export async function createCollection(root: string, id: string, settings: Colle
   return readCollection(root, id);
 }
 
+/**
+ * Why nothing goes beside a document in this collection's settings as they stand, or null. The file is written whole
+ * each time. A comma left out by hand made it unreadable, and one title set after that put the defaults in the place
+ * of every title, line and reader in it, with nothing said; a single wrong key would go the same way, and the note
+ * that tells of it with it.
+ */
+export function settingsUnread({ id, problem }: Collection): KnowledgeRefusal | null {
+  if (!problem) return null;
+  return { refused: `The settings of "${id}" are not all readable, so nothing was written over them: ${problem}. Put its ${SETTINGS_FILE} right first.`, why: "unread" };
+}
+
+/** A collection's settings, all of them, as a form or a line beside a document leaves them. Never over a file that could not be read at all. */
 export async function writeSettings(root: string, id: string, settings: CollectionSettings): Promise<Collection | KnowledgeRefusal> {
   if (!isCollectionId(id) || !dirExists(join(root, id))) return { refused: `There is no collection called "${id}".`, why: "missing" };
+  const standing = readCollection(root, id);
+  const unread = standing.unread ? settingsUnread(standing) : null;
+  if (unread) return unread;
   await writeTextFileAtomic(join(root, id, SETTINGS_FILE), renderSettings(settings));
   return readCollection(root, id);
 }
@@ -83,11 +100,13 @@ export async function writeTitle(root: string, id: string, path: string, title: 
   if (!isCollectionId(id) || !dirExists(join(root, id))) return { refused: `There is no collection called "${id}".`, why: "missing" };
   if (path.split("/").some((part) => !part || part === "." || part === ".." || part.startsWith("."))) return { refused: `"${path}" is not a document's path.`, why: "name" };
   if (title !== null && !statFile(join(root, id, path))) return { refused: `There is no document "${path}" in "${id}".`, why: "missing" };
-  const { settings } = readCollection(root, id);
-  const titles = { ...settings.titles };
+  const collection = readCollection(root, id);
+  const unread = settingsUnread(collection);
+  if (unread) return unread;
+  const titles = { ...collection.settings.titles };
   if (title === null) delete titles[path];
   else titles[path] = title;
-  return await writeSettings(root, id, { ...settings, titles });
+  return await writeSettings(root, id, { ...collection.settings, titles });
 }
 
 /**
@@ -98,11 +117,13 @@ export async function writeNote(root: string, id: string, path: string, note: st
   if (!isCollectionId(id) || !dirExists(join(root, id))) return { refused: `There is no collection called "${id}".`, why: "missing" };
   if (path.split("/").some((part) => !part || part === "." || part === ".." || part.startsWith("."))) return { refused: `"${path}" is not a document's path.`, why: "name" };
   if (note !== null && !statFile(join(root, id, path))) return { refused: `There is no document "${path}" in "${id}".`, why: "missing" };
-  const { settings } = readCollection(root, id);
-  const notes = { ...settings.notes };
+  const collection = readCollection(root, id);
+  const unread = settingsUnread(collection);
+  if (unread) return unread;
+  const notes = { ...collection.settings.notes };
   if (note === null) delete notes[path];
-  else notes[path] = note.trim().slice(0, NOTE_MAX);
-  return await writeSettings(root, id, { ...settings, notes });
+  else notes[path] = startOf(note.trim(), NOTE_MAX);
+  return await writeSettings(root, id, { ...collection.settings, notes });
 }
 
 /** A document's file, by its path in the collection; false when there was none. A path out of the collection is never one. */

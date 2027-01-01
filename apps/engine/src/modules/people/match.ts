@@ -23,7 +23,8 @@
  * another platform's household member.
  */
 
-import type { GatewayName, MessageEnvelope, Person } from "@nouride/shared";
+import { platformMeant, senderIdWritten, senderRefused } from "@nouride/gateways";
+import { type GatewayName, isAppChat, type MessageEnvelope, type Person, platformIdentity } from "@nouride/shared";
 
 /** The platforms an id may be qualified by. A first segment that is not one of these is a gateway id. */
 const PLATFORMS: readonly GatewayName[] = ["discord", "telegram", "whatsapp", "web"];
@@ -33,23 +34,46 @@ export interface MatchedPerson {
   notes?: string;
 }
 
+/** An id's platform, the connection it is written with where it names one, and the account; null with no platform. */
+function partsOf(id: string): { platform: string; connection?: string; account: string } | null {
+  const [platform, first, ...rest] = id.split(":");
+  if (first === undefined || !PLATFORMS.includes(platform as GatewayName)) return null;
+  const named = rest.length > 0 && /^[a-z][\w-]*$/i.test(first);
+  return { platform: platform!, ...(named ? { connection: first } : {}), account: (named ? rest : [first, ...rest]).join(":") };
+}
+
 /**
  * An id as it is read and written today: `platform:account`.
  *
  * - **The connection is dropped.** `whatsapp:nouva:628…@s.whatsapp.net` is `whatsapp:628…@s.whatsapp.net`:
  *   a person's account is theirs whichever of our numbers or bots they write to. A segment that is not a
  *   name — digits, as in a WhatsApp device id `628…:12@s.whatsapp.net` — is part of the account, and kept.
+ * - **The account is what a message from it carries**, however it is written (`senderIdWritten`): `whatsapp:+62 812…`
+ *   is `whatsapp:62812…@s.whatsapp.net`. Kept as typed, somebody added by their phone number was never recognised.
+ *   A number with its `+` is WhatsApp's with no platform before it. One nobody can read stays as it is.
  *
  * The dashboard's `local:` (until 0.6) and a terminal's `web:dev` (until 0.7.18) are not read as today's any more: 0.7.x
  * rewrote them in every file, and `refusePersonId` names what to write instead.
  */
 export function canonicalPersonId(id: string): string {
   const trimmed = id.trim();
-  const [platform, connection, ...account] = trimmed.split(":");
-  if (account.length > 0 && PLATFORMS.includes(platform as GatewayName) && /^[a-z][\w-]*$/i.test(connection ?? "")) {
-    return `${platform}:${account.join(":")}`;
-  }
-  return trimmed;
+  const meant = platformMeant(trimmed);
+  const parts = meant ? { platform: meant, account: trimmed } : partsOf(trimmed);
+  return parts ? `${parts.platform}:${senderIdWritten(parts.platform, parts.account) ?? parts.account}` : trimmed;
+}
+
+/** Whether an id is written with the connection it came in on (`telegram:nouva:814`), which is no part of an account. */
+export function namesConnection(id: string): boolean {
+  return partsOf(id.trim())?.connection !== undefined;
+}
+
+/**
+ * Why an account can be nobody's on its platform (`whatsapp:0812…`), with what to write instead, or null. Asked of one
+ * being added: one a file has held since before is said by the config's own check, and its person still loads.
+ */
+export function refuseAccount(id: string): string | null {
+  const parts = partsOf(canonicalPersonId(id));
+  return parts && senderIdWritten(parts.platform, parts.account) === null ? senderRefused(parts.platform, parts.account) : null;
 }
 
 /** Every account one entry claims, in today's spelling, without blanks or duplicates. */
@@ -61,13 +85,13 @@ export function idsOf(person: Pick<Person, "ids">): string[] {
  * The two forms of this sender's id, most specific first.
  *
  * `gatewayId` already carries the platform (`discord:nero`), so the platform-qualified form is derived
- * from it rather than passed separately — one fewer thing a caller can get wrong.
+ * from it rather than passed separately — one fewer thing a caller can get wrong. One form for whoever an app writes
+ * for: that sender is written as People writes them, on a platform that is not the app's connection.
  */
 export function idFormsFor(input: { gatewayId: string; senderId: string }): string[] {
-  const platform = input.gatewayId.split(":")[0] ?? input.gatewayId;
   const qualified = `${input.gatewayId}:${input.senderId}`;
-  const onPlatform = `${platform}:${input.senderId}`;
-  return qualified === onPlatform ? [qualified] : [qualified, onPlatform];
+  const onPlatform = canonicalPersonId(platformIdentity(input.gatewayId, input.senderId) ?? qualified);
+  return qualified === onPlatform || isAppChat(input) ? [onPlatform] : [qualified, onPlatform];
 }
 
 /**
@@ -126,13 +150,16 @@ export function speakerName(
  * A chat sender proves only a platform id. `[[people]]` is where an admin says which ids are one person,
  * and an account linked there (`web:<account id>`, `/people/link`) carries a role — so a sender is an admin
  * when the person their id belongs to also holds an account that is one. Asked by `/daemon-restart`.
+ *
+ * Never on the apps' connection, whoever the app was connected for: the words there are the app's, and an admin says
+ * yes to what only an admin may where they read themselves.
  */
 export function senderIsAdmin(
   people: readonly Person[],
   envelope: Pick<MessageEnvelope, "gatewayId" | "senderId">,
   roleOf: (accountId: string) => string | undefined,
 ): boolean {
-  return accountRoles(people, envelope, roleOf).includes("admin");
+  return !isAppChat(envelope) && accountRoles(people, envelope, roleOf).includes("admin");
 }
 
 /** The people with an admin's dashboard account, by key: whose a knowledge collection with no settings is (0.8.20). */
@@ -161,6 +188,12 @@ function accountsIn(ids: readonly string[]): string[] {
   return ids.filter((id) => id.startsWith("web:")).map((id) => id.slice("web:".length));
 }
 
+/** Whose an identity is, by People: `web:<account id>`, `telegram:814…`, as a conversation keeps who opened it. */
+export function personOf(people: readonly Person[], identity: string): Person | undefined {
+  const who = canonicalPersonId(identity);
+  return people.find((candidate) => idsOf(candidate).includes(who));
+}
+
 /**
  * The dashboard accounts of whoever `identity` is (`web:<account id>`, `telegram:814…`, as a conversation keeps who
  * opened it): that account itself, or from a chat app those linked to the person whose id it is. None for a person
@@ -168,10 +201,9 @@ function accountsIn(ids: readonly string[]): string[] {
  */
 export function accountsOf(people: readonly Person[], identity: string | undefined): string[] {
   if (!identity) return [];
-  const who = canonicalPersonId(identity);
-  const own = accountsIn([who]);
+  const own = accountsIn([canonicalPersonId(identity)]);
   if (own.length > 0) return own;
-  const person = people.find((candidate) => idsOf(candidate).includes(who));
+  const person = personOf(people, identity);
   return person ? accountsIn(idsOf(person)) : [];
 }
 

@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createMemoryAnalyzeTool } from "@/modules/tools/builtins/memory-analyze.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { GADING_DM, at, household, type Household } from "./fixture.ts";
 
@@ -62,6 +63,14 @@ describe("memory given a key it does not take", () => {
     // Beside the key it needs, it is read: no refusal.
     const earlier = await tool.execute({ earlier: "1790658397401-1790662000000", query: "carousel" }, ctx());
     expect(earlier.content).not.toContain("Nothing was read.");
+  });
+
+  test("a `limit` sent as 0 is one left out, here and where memory is counted: not the one best hit alone", async () => {
+    const asked: unknown[] = [];
+    const spy = { search: async (_: unknown, request: unknown) => (asked.push(request), []), analyze: async (_: unknown, request: unknown) => (asked.push(request), { rows: [] }) } as never;
+    await createMemoryTool(spy).execute({ query: "carousel", limit: 0 }, ctx());
+    await createMemoryAnalyzeTool(spy).execute({ intent: "top", field: "tags", limit: 0 }, ctx());
+    expect(asked).toEqual([{ query: "carousel" }, { intent: "top", field: "tags" }]);
   });
 
   test("a search and something to open in one call is refused: one answers a question the other did not ask", async () => {

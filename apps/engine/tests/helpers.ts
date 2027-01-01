@@ -184,7 +184,25 @@ export class FakeGateway implements Gateway {
   /** Each message's text as it was sent, before any edit rewrote it in `sent` — what the chat said at that moment. */
   readonly posted: string[] = [];
 
+  private unsent: OutboundMessage[] | undefined;
+
+  /** The connection goes down: what is sent is held, as `BaseGateway` holds it, and lands with what this returns. */
+  away(): () => Promise<void> {
+    const held: OutboundMessage[] = (this.unsent = []);
+    return async () => {
+      this.unsent = undefined;
+      for (const msg of held.splice(0)) {
+        await this.send(msg);
+        msg.onDelivered?.();
+      }
+    };
+  }
+
   async send(msg: OutboundMessage): Promise<string[]> {
+    if (this.unsent) {
+      if (!msg.fleeting) this.unsent.push(msg);
+      return [];
+    }
     if (this.failSend) throw this.failSend;
     this.sent.push(msg);
     this.posted.push(msg.text);
@@ -312,12 +330,14 @@ export function scriptedOpenAI(
    * `hang`: no answer at all — the request is held until it is aborted, and then fails as `fetch` does.
    * `promptTokens`: the input the provider reports for the request, 10 when unsaid.
    * `refuse`: the provider answers with this HTTP status and an error body, as one whose key or plan ran out does.
+   * `cut`: the reply stopped at the output limit; with no `text` and no call, the model was still thinking.
+   * `declined`: the provider's content filter ended the reply, before its first word or behind `text`.
    */
-  turns: { text?: string; toolCalls?: { id: string; name: string; args: unknown }[]; hang?: boolean; promptTokens?: number; refuse?: number }[],
-  options: { models?: Record<string, unknown>[]; names?: { text?: string; refuse?: number }[] } = {},
-): { fetchImpl: typeof fetch; requests: any[]; namings: { model?: string; messages?: unknown[] }[] } {
+  turns: { text?: string; toolCalls?: { id: string; name: string; args: unknown }[]; hang?: boolean; promptTokens?: number; refuse?: number; cut?: true; declined?: true }[],
+  options: { models?: Record<string, unknown>[]; names?: { text?: string; refuse?: number; cut?: true }[] } = {},
+): { fetchImpl: typeof fetch; requests: any[]; namings: { model?: string; messages?: unknown[]; max_tokens?: number }[] } {
   const requests: any[] = [];
-  const namings: { model?: string; messages?: unknown[] }[] = [];
+  const namings: { model?: string; messages?: unknown[]; max_tokens?: number }[] = [];
   let index = 0;
 
   const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -350,7 +370,7 @@ export function scriptedOpenAI(
       return new Response(
         JSON.stringify({
           model: "test-model",
-          choices: [{ message: { content: turn?.text ?? "" }, finish_reason: "stop" }],
+          choices: [{ message: { content: turn?.text ?? "" }, finish_reason: turn?.declined ? "content_filter" : turn?.cut ? "length" : "stop" }],
           usage: { prompt_tokens: turn?.promptTokens ?? 10, completion_tokens: 5 },
         }),
         { headers: { "content-type": "application/json" } },
@@ -386,7 +406,7 @@ export function scriptedOpenAI(
     }
     events.push(
       `data: ${JSON.stringify({
-        choices: [{ delta: {}, finish_reason: turn?.toolCalls?.length ? "tool_calls" : "stop" }],
+        choices: [{ delta: {}, finish_reason: turn?.declined ? "content_filter" : turn?.cut ? "length" : turn?.toolCalls?.length ? "tool_calls" : "stop" }],
         usage: { prompt_tokens: turn?.promptTokens ?? 10, completion_tokens: 5 },
       })}\n\n`,
       "data: [DONE]\n\n",

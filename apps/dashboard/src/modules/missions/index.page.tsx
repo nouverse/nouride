@@ -158,12 +158,13 @@ export default function MissionsPage({ agent, tab }: { agent?: string; tab?: str
           <NewMissionForm
             agents={status.data?.agents ?? []}
             onCancel={() => setCreating(false)}
-            // Saved to the backlog, the page stays where it is and the draft enters its column; started, its own page opens.
+            // Saved to the backlog, the page stays where it is and the draft enters its column; started, or left short of
+            // what was asked, its own page opens.
             onSaved={() => {
               setCreating(false);
               void queryClient.invalidateQueries({ queryKey: ["missions"] });
             }}
-            onStarted={(mission) => {
+            onOpened={(mission) => {
               setCreating(false);
               void queryClient.invalidateQueries({ queryKey: ["missions"] });
               void navigate({ to: "/missions/$missionId", params: { missionId: mission.id } });

@@ -32,6 +32,7 @@ nouride/
 │   ├── policy/                 # @nouride/policy    — the exec decision: the fixed list, grants, approval levels
 │   ├── mcp/                    # @nouride/mcp       — MCP client: protocol, stdio and HTTP transports
 │   ├── acp/                    # @nouride/acp       — ACP both ways: a coding CLI driven as client, agents served to an editor
+│   ├── session-hook/           # @nouride/session-hook — a coding app's sessions saved from another computer: its hooks' program, the script that puts it there
 │   ├── isolation/              # @nouride/isolation — each agent's commands as its own user: the root helper nouride-run (§8)
 │   ├── gateways/               # @nouride/gateways  — Discord / Telegram / WhatsApp adapters
 │   ├── update/                 # nouride-update     — download, verify and swap a release
@@ -169,6 +170,7 @@ layer is one module inside it (`src/modules/web/`).
 | `packages/policy` | `@nouride/policy` | no |
 | `packages/mcp` | `@nouride/mcp` | no |
 | `packages/acp` | `@nouride/acp` | no |
+| `packages/session-hook` | `@nouride/session-hook` | no |
 | `packages/isolation` | `@nouride/isolation` | no |
 | `packages/ui-graph` | `@nouride/ui-graph` | no |
 | `packages/wire` | `@nouride/wire` | no |
@@ -268,7 +270,8 @@ apps/engine ──────┬──> packages/wire     ──> packages/shar
                   ├──> packages/gateways ──> packages/runtime, packages/shared
                   ├──> packages/llm      ──> packages/shared
                   ├──> packages/mcp      ──> packages/runtime, packages/shared
-                  ├──> packages/acp      ──> (nothing)
+                  ├──> packages/acp      ──> packages/shared
+                  ├──> packages/session-hook ──> packages/secrets, packages/shared
                   ├──> packages/isolation ──> (nothing)
                   ├──> packages/queue    ──> packages/shared
                   ├──> packages/rate-limit ──> (nothing)
@@ -280,13 +283,14 @@ apps/dashboard ───> packages/ui-* ──> packages/ui-* only
        ├──────────> packages/wire, by `import type` alone — nothing of it reaches the bundle
        └──────────> (HTTP only — never imports engine code)
 
-apps/cli ─────────> packages/cli-kit, packages/wire, packages/shared, packages/runtime, packages/acp, packages/policy
+apps/cli ─────────> packages/cli-kit, packages/wire, packages/shared, packages/runtime, packages/acp, packages/mcp, packages/policy
        └──────────> (HTTP only — never imports engine code)
 ```
 
 **The CLI's line.** A command that asks a running daemon lives in `apps/cli` and reaches it over the control API,
 as the dashboard does: it imports no engine file, by its alias, by a path or by its package, so a change inside a
-domain cannot break it. What it needs of the install it is part of is handed to it by the binary's entry
+domain cannot break it. `nouride acp` alone can also speak to a Nouride somewhere else, over its `/mcp`, as any
+connected app does. What it needs of the install it is part of is handed to it by the binary's entry
 (`Install`, `apps/cli/src/install.ts`): the build's version, where the daemon is, the daemon's start, and the
 commands that work on the install itself. Those read its files with the daemon down or before it boots (`setup`,
 `db`, `doctor`, `config`, `service` and the rest), so they are the engine's and stay in `apps/engine/src/cli`.
@@ -364,10 +368,13 @@ Nine hard rules, all enforced by `bun run lint:check`:
    Enforced on the module *specifier* in every form — `from "path"` is the same violation as
    `from "node:path"`, and dynamic, side-effect and `require` forms are matched too.
 
-   Three exemptions, all narrow. `bun:test` is the sanctioned test runner rather than a runtime
+   Four exemptions, all narrow. `bun:test` is the sanctioned test runner rather than a runtime
    API. Test files and `*.config.ts` may import `node:*` freely: a fixture that makes a temp
    directory is not shipped, so putting `mkdtempSync` in the adapter would grow its surface for
-   nothing that runs in production. And `internals/` is skipped wholesale, for the reason below.
+   nothing that runs in production. `packages/session-hook/src/program` runs on another computer, by the
+   Node.js or Bun that is there, so it has no adapter to call; the macro that builds it into one file
+   (`*.macro.ts`) runs in the bundler and may use `Bun.*`. And `internals/` is skipped wholesale, for the
+   reason below.
 3. **`packages/shared` imports nothing** except other type-only modules inside itself. It is
    the bottom of the graph: types, the message envelope, the logger, error classes, id
    generation.
@@ -948,6 +955,28 @@ machine's values (`/etc/nouride/install.conf`), units before the binary, nothing
 installed. A rollback puts the build back and not these: the helper's level only rises, and nothing it or a unit serves
 is taken away (`docs/contracts/helper-protocol.json`), so the older daemon is served by the newer parts. Whatever is
 still behind is said by `/health`, `nouride doctor` and `nouride update`, with `install.sh` as the one way out.
+
+**One thread for everybody.** Every conversation, page, app and schedule is served by the daemon's one thread, so what
+takes it a second holds all of them up for that second, and a regular expression cannot be stopped once it runs:
+
+- Text from outside (a page, a message, a file, a command, what a model or an app sends) is gone over once: the work
+  grows with its length and no faster. `tests/contracts/patterns-grow.test.ts` tries every pattern of the sources on
+  texts made of its own parts, and `tests/contracts/patterns/long-texts.test.ts` gives the readers that took a pattern's
+  place 400,000 characters each.
+- What is fetched is read to a length: a service's answer to 32 MB (`wholeText`), one message of an MCP server or a
+  coding CLI to 128 MB (`readAtMost`).
+- A file from outside that is read at once is at most 16 MB, the scripts of one command 64 MB together
+  (`tools/exec-binding.ts`), and none is a pipe or a device without an end (`runtime/src/read-at-once.ts`). What may be
+  longer is read a piece at a time (`readFileBytes`, `sha256InPieces`). The daemon's own stores, which nobody else
+  writes, are read whole.
+- A network share that is gone holds whoever looks up a path on it. What a call names on another mount than the system's
+  and the agent's own is asked for off this thread first, for three seconds (`tools/drives.ts`): a call that needs it is
+  refused in words, and an agent's folder there is left out of that call.
+
+**Whole characters for everybody else.** A text cut through an emoji ends in half of a character. `JSON.stringify` writes
+that half by its number, and a model's provider, Telegram and many programs refuse all they were sent for it, so one cut
+in the wrong place failed a whole conversation. JSON for another program is written with `toJson` (`packages/shared`),
+and a text is cut with `startOf`, `clip` and the others of `text.ts`, which end before such a character.
 
 ### Compose files
 

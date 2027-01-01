@@ -23,10 +23,11 @@ import {
 } from "@nouride/shared";
 import { resolveDecision } from "@nouride/policy";
 import type { SqliteDb } from "@nouride/runtime";
+import { auditableArgs } from "@/modules/tools/audited.ts";
 import type { Answerer, ApprovalAsk, ApprovalGate, ApprovalOutcome, JobGrantPayload, Settlement } from "@/modules/tools/approval.ts";
 import { ApprovalFloor, chatKey, type HeldPrompt } from "@/modules/tools/approval-floor.ts";
-import { rowExtras, toRequest, type ApprovalRow } from "@/modules/tools/approval-rows.ts";
-import { askedExtras, callKey, KEEP_AT_LEAST_MS, type KeptExtras, type KeptFile } from "@/modules/tools/approvals-kept.ts";
+import { answeredForm, rowExtras, toRequest, type ApprovalRow } from "@/modules/tools/approval-rows.ts";
+import { askedExtras, callKey, filesDiffer, KEEP_AT_LEAST_MS, type KeptExtras, type KeptFile } from "@/modules/tools/approvals-kept.ts";
 import type { GrantStore } from "@/modules/tools/grants.store.ts";
 import { type LateAnswer, UnclaimedAnswers } from "@/modules/tools/unclaimed-answers.store.ts";
 import type { ToolGrantStore } from "@/modules/tools/tool-grants.store.ts";
@@ -211,7 +212,7 @@ export class SqliteApprovalGate implements ApprovalGate {
       this.restore(request.id, own ?? handed[request.id]);
       if (!own && handed[request.id]) this.keep(request.id);
       if (request.grantable && !this.pendingGrants.has(request.id) && !this.pendingToolGrants.has(request.id) && !this.pendingJobGrants.has(request.id)) this.grantsLost.add(request.id);
-      this.calls.set(request.id, callKey({ ...request, gatewayId: request.gateway }));
+      this.calls.set(request.id, callKey({ ...request, gatewayId: request.gateway, runs: own?.runs }));
       this.carried.add(request.id);
       kept.push(request);
       log.info("an approval asked before the restart is kept: it will be asked again", { approval: request.id, tool: request.tool, agent_id: request.agentId, turn_id: this.turnIds.get(request.id), left_ms: left });
@@ -297,7 +298,7 @@ export class SqliteApprovalGate implements ApprovalGate {
         gatewayId: ask.gatewayId,
         chatId: ask.chatId,
         ...(ask.turnId ? { turnId: ask.turnId } : {}),
-        details: { tool: ask.tool, params: ask.params, by: before },
+        details: { tool: ask.tool, params: auditableArgs(ask.params), by: before },
       });
       log.info("a call covered by an earlier yes for calls like it", { tool: ask.tool, agent_id: ask.agentId, chat_id: ask.chatId });
       return { status: "approved", by: before, decision: "allow-once" };
@@ -320,6 +321,8 @@ export class SqliteApprovalGate implements ApprovalGate {
       log.info("a call is waiting on the same question, still open, so not asking twice", { approval: open, tool: ask.tool, agent_id: ask.agentId, turn_id: ask.turnId });
       return await this.wait(open, ask);
     }
+    // Nor is there anything to wait for in one asked about while its scripts held something else: a yes to it runs nothing.
+    for (const [id, key] of this.calls) if (filesDiffer(key, call) && !this.waiters.has(id)) this.finish(id, "expired", "system");
 
     const id = newId("apr");
     const requestedAt = this.now();
@@ -381,6 +384,7 @@ export class SqliteApprovalGate implements ApprovalGate {
         status: "pending",
         requestedAt,
         ...(ask.askedBy ? { askedBy: ask.askedBy } : {}),
+        ...(ask.folder ? { folder: ask.folder } : {}),
         grantable: ask.grantable,
         autoCoverable: ask.autoCoverable,
         ...(ask.hardlineClass ? { hardlineClass: ask.hardlineClass } : {}),
@@ -412,14 +416,16 @@ export class SqliteApprovalGate implements ApprovalGate {
     const grant = this.pendingGrants.get(id);
     const toolGrant = this.pendingToolGrants.get(id);
     const jobGrant = this.pendingJobGrants.get(id);
-    const askedBy = this.get(id)?.askedBy;
+    const { askedBy, folder, runs } = rowExtras(this.row(id) ?? { extras_json: null }) ?? {};
     const extras: KeptExtras = {
       ...(this.requesters.has(id) ? { requestedBy: this.requesters.get(id)! } : {}),
       ...(this.turnIds.has(id) ? { turnId: this.turnIds.get(id)! } : {}),
       ...(askedBy ? { askedBy } : {}),
+      ...(folder ? { folder } : {}),
       ...(grant ? { grant } : {}),
       ...(toolGrant ? { toolGrant } : {}),
       ...(jobGrant ? { jobGrant } : {}),
+      ...(runs ? { runs } : {}),
     };
     this.options.db.prepare("UPDATE approvals SET extras_json = ? WHERE id = ?").run(JSON.stringify(extras), id);
   }
@@ -639,7 +645,8 @@ export class SqliteApprovalGate implements ApprovalGate {
       if (answered && call) this.unclaimed.keep(call, id, outcome, name ?? by);
       if (answered && this.options.onLateAnswer) {
         try {
-          this.options.onLateAnswer(toRequest(answered), decision, name ?? by);
+          // As it was asked: the agent is told to run it word for word, and the row has no credential in it any more.
+          this.options.onLateAnswer(toRequest({ ...answered, params: row.params, preview_json: row.preview_json }), decision, name ?? by);
         } catch (err) {
           // Never fails the answer: the row is already correct, and a wake-up that throws must not
           // make `/approve` report a failure for something that worked.
@@ -850,12 +857,13 @@ export class SqliteApprovalGate implements ApprovalGate {
 
   private finish(id: string, status: Settlement["status"], by: string, decision?: ApprovalDecision, name?: string): void {
     if (this.closed) return;
-    this.options.db
-      .prepare(
-        `UPDATE approvals SET status = ?, resolved_at = ?, resolved_by = ?, decision = ?
-         WHERE id = ?`,
-      )
-      .run(status, this.now(), by, decision ?? null, id);
+    const asked = this.row(id);
+    if (asked) {
+      const { params, preview_json, extras_json } = answeredForm(asked);
+      this.options.db
+        .prepare("UPDATE approvals SET status = ?, resolved_at = ?, resolved_by = ?, decision = ?, params = ?, preview_json = ?, extras_json = ? WHERE id = ?")
+        .run(status, this.now(), by, decision ?? null, params, preview_json, extras_json, id);
+    }
 
     clearTimeout(this.timers.get(id));
     this.timers.delete(id);
@@ -880,12 +888,7 @@ export class SqliteApprovalGate implements ApprovalGate {
       action: "approval_resolved",
       ...(row ? { agentId: row.agent_id } : {}),
       actor: by,
-      details: {
-        approval: id,
-        status,
-        ...(decision ? { decision } : {}),
-        ...(row ? { tool: row.tool } : {}),
-      },
+      details: { approval: id, status, ...(decision ? { decision } : {}), ...(row ? { tool: row.tool } : {}) },
     });
     log.info("approval resolved", { approval: id, status, by });
     try {

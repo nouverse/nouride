@@ -7,11 +7,11 @@
  * The dashboard answers it too, and its card follows.
  */
 
-import { createLogger, ownerIdentity, type ButtonPress, type ChatType, type Job, type PressAnswer } from "@nouride/shared";
+import { actsIn, createLogger, ownerIdentity, type ButtonPress, type ChatType, type Job, type JobProposal, type PressAnswer } from "@nouride/shared";
 import type { Notifier } from "@/commons/notify.ts";
 import { mayAnswer } from "@/modules/tools/approval-answerers.ts";
 import type { CronPort } from "./cron.store.ts";
-import { changeRefusal, proposalButtons, proposalCard, proposalPressed, settledCard, turnOnProposal } from "./proposals.ts";
+import { changeRefusal, leavesResults, proposalButtons, proposalCard, proposalPressed, settledCard, turnOnProposal } from "./proposals.ts";
 
 const log = createLogger("cron.proposals");
 
@@ -24,6 +24,8 @@ export interface ProposalCardsDeps {
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
   /** Whether a job's owner is this sender, by People: whose yes a change to that job takes. */
   isOwner: (who: { gatewayId: string; senderId: string }, owner: string | undefined) => boolean;
+  /** An agent's name, as its person knows it. */
+  nameOf: (agentId: string) => string;
   /** When a job runs, in words — `describeTrigger` in the daemon's zone. */
   when: (job: Job) => string;
   /** Where a job's results go when that is not the chat it reports from, in words; null for there. */
@@ -52,13 +54,19 @@ export class ProposalCards {
     return proposalPressed(data) !== null;
   }
 
+  /** The connection its card goes out on: its agent's own there; one asked for through an app, that of the person's chat, which has never heard from that agent. */
+  private heardOn({ app, by, gatewayId, chatId }: JobProposal): string {
+    return app ? gatewayId : this.deps.voice(by, gatewayId, chatId);
+  }
+
   /** Into the chat the proposal was asked in, under its agent's own name. False when it could not be said there. */
   async post(job: Job): Promise<boolean> {
     const proposal = job.proposal;
     if (!proposal) return false;
-    const target = { gatewayId: this.deps.voice(proposal.by, proposal.gatewayId, proposal.chatId), chatId: proposal.chatId };
-    const results = this.deps.results(job) ?? undefined;
-    const sent = await this.deps.notifier.ask(target, (buttons) => proposalCard(job, this.deps.when(job), { buttons, results }), proposalButtons(job.id));
+    const target = { gatewayId: this.heardOn(proposal), chatId: proposal.chatId };
+    const elsewhere = this.deps.results(job) ?? undefined;
+    const results = elsewhere && leavesResults(this.deps.store, job) ? "the chat they go to now" : elsewhere;
+    const sent = await this.deps.notifier.ask(target, (buttons) => proposalCard(job, this.deps.when(job), { buttons, nameOf: this.deps.nameOf, results }), proposalButtons(job.id));
     if (!sent) {
       log.warn("a proposal's card was not delivered: answer it from the dashboard", { job: job.id, gateway_id: target.gatewayId });
       return false;
@@ -97,8 +105,7 @@ export class ProposalCards {
     // An agent's bot posting `/schedule on` ran as a hook: one agent could record its bot as who asked, then answer
     // for it — a job turned on with no person there.
     if (who.bot) return { refused: "Only a person answers a proposal." };
-    const voice = this.deps.voice(proposal.by, proposal.gatewayId, proposal.chatId);
-    if (who.chatId !== proposal.chatId || (who.gatewayId !== proposal.gatewayId && who.gatewayId !== voice)) {
+    if (!actsIn(who, proposal.chatId) || (who.gatewayId !== proposal.gatewayId && who.gatewayId !== this.heardOn(proposal))) {
       return { refused: "That proposal was not made here." };
     }
     if (!mayAnswer({ chatType: who.chatType, senderId: who.senderId, isAdmin: () => this.deps.isAdmin(who) }, { requestedBy: proposal.for })) {

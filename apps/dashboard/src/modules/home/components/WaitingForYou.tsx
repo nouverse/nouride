@@ -8,6 +8,7 @@
 
 import { Link } from "@tanstack/react-router";
 import { Mascot, type Pose } from "@/commons/components/brand/Mascot";
+import { ErrorNote } from "@/commons/components/ui/ui";
 import { askedLine } from "../lib/home-words";
 import { HomeCard, QuietCard } from "./HomeCard";
 
@@ -33,6 +34,7 @@ export function WaitingForYou({
   answers,
   facts,
   elsewhere,
+  unread,
   resting,
 }: {
   /** The agents that asked, by name, as they came. */
@@ -42,6 +44,8 @@ export function WaitingForYou({
   facts: number;
   /** The part of `answers` that is not answered on Work, each with its page. */
   elsewhere: readonly WaitsElsewhere[];
+  /** Why a part of it could not be read, where one could not: said in place of "nothing". */
+  unread: unknown;
   /** This visit's quiet cat and its line. */
   resting: { pose: Pose; line: string };
 }) {
@@ -75,6 +79,8 @@ export function WaitingForYou({
             </div>
           ) : null}
         </>
+      ) : unread ? (
+        <ErrorNote error={unread} />
       ) : (
         <QuietCard title="Nothing is waiting for you" line={resting.line} pose={<Mascot pose={resting.pose} decorative className="w-20 shrink-0 sm:w-24" />} />
       )}

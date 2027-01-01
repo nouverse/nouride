@@ -23,13 +23,16 @@
  * draw has **Open** and opens there as the pane's `file` kind (`chat-file.ts`): a picture and an album's tile by a
  * press on it, a sound and a video by the Open beside their name, any other by its row. A file it cannot draw is a
  * row that downloads it. Without a pane (the floating chat, a room) each opens as above, full screen.
+ *
+ * What the agent wrote under a file it sent stands under that file, as in a chat app; an album's under the album.
  */
 
-import { useContext, useMemo, useState } from "react";
+import { type ReactNode, useContext, useMemo, useState } from "react";
 import { ChevronRight, Download, ImageOff, LoaderCircle, Video } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { TurnAttachment } from "@nouride/wire";
 import { fileIconFor } from "@/commons/components/ui/FileDrop";
+import { Markdown } from "@/commons/components/ui/Markdown";
 import { isMarkdownFile, MarkdownPreview } from "@/commons/components/ui/MarkdownPreview";
 import { formatBytes } from "@/commons/lib/format";
 import { Leaving } from "@/commons/components/ui/OverPage";
@@ -224,6 +227,25 @@ function FileRow({ src, file, onRead, onOpen, keeps = false }: { src: string | n
   );
 }
 
+/** A file with the words under it, in a column no wider than a file is drawn; a file with none is itself alone. */
+function Captioned({ words, children }: { words: string | undefined; children: ReactNode }) {
+  if (!words) return children;
+  return (
+    <div className="flex min-w-0 max-w-[min(20rem,100%)] flex-col items-start gap-1.5">
+      {children}
+      <Caption words={words} />
+    </div>
+  );
+}
+
+function Caption({ words }: { words: string }) {
+  return (
+    <div className="w-fit max-w-[min(20rem,100%)] text-base-content/80" data-file-caption>
+      <Markdown source={words} compact />
+    </div>
+  );
+}
+
 /**
  * "Download all": a message's files as one archive, built in the browser (`commons/lib/download-all.ts`), for a set
  * of two or more that are still on disk. It says how far it is while it fetches, and which file stopped it.
@@ -291,6 +313,15 @@ export function AttachmentList({
     const url = api.attachmentUrl(sessionId, file);
     return url ? [{ name: file.name, url }] : [];
   });
+  /** A file on its own, as what it is. */
+  const drawn = (file: TurnAttachment, src: string | null) => {
+    if (isImage(file) && src) return <ImageTile src={src} file={file} onOpen={opens(file)} />;
+    if (isAudio(file) && src) return <AudioRow src={src} file={file} onOpen={opens(file)} />;
+    if (isVideo(file) && src) return <VideoTile src={src} file={file} onOpen={opens(file)} />;
+    if (openPane) return <FileRow src={src} file={file} onOpen={opens(file)} keeps />;
+    if (isMarkdownFile(file.name, file.mimeType) && src) return <FileRow src={src} file={file} onRead={() => setReading({ src, name: file.name })} />;
+    return <FileRow src={src} file={file} />;
+  };
 
   return (
     <>
@@ -303,30 +334,18 @@ export function AttachmentList({
           onBroken={(src) => setBroken((now) => new Set(now).add(src))}
         />
       )}
+      {album && media.map(({ src, file }) => (file.caption ? <Caption key={src} words={file.caption} /> : null))}
       {below.length > 0 && (
         // Each as tall as itself: stretched to the row's height, a file's row beside a tall picture was a tall empty box.
         <div
           className={`flex flex-wrap items-start gap-2 ${align === "end" ? "justify-end" : "justify-start"} max-w-[85%] sm:max-w-[75%]`}
           data-file-rows
         >
-          {below.map(({ file, index, src }) => {
-            if (isImage(file) && src) {
-              return (
-                <ImageTile key={`${file.name}-${index}`} src={src} file={file} onOpen={opens(file)} />
-              );
-            }
-            if (isAudio(file) && src) {
-              return <AudioRow key={`${file.name}-${index}`} src={src} file={file} onOpen={opens(file)} />;
-            }
-            if (isVideo(file) && src) {
-              return <VideoTile key={`${file.name}-${index}`} src={src} file={file} onOpen={opens(file)} />;
-            }
-            if (openPane) return <FileRow key={`${file.name}-${index}`} src={src} file={file} onOpen={opens(file)} keeps />;
-            if (isMarkdownFile(file.name, file.mimeType) && src) {
-              return <FileRow key={`${file.name}-${index}`} src={src} file={file} onRead={() => setReading({ src, name: file.name })} />;
-            }
-            return <FileRow key={`${file.name}-${index}`} src={src} file={file} />;
-          })}
+          {below.map(({ file, index, src }) => (
+            <Captioned key={`${file.name}-${index}`} words={file.caption}>
+              {drawn(file, src)}
+            </Captioned>
+          ))}
         </div>
       )}
       {kept.length > 1 && <DownloadAll files={kept} align={align} />}

@@ -172,6 +172,17 @@ describe("a .env, read and imported", () => {
     expect(secrets.resolve("plain")).toBe("the-old-plain");
   });
 
+  test("two keys given one name are refused by that name, nothing stored: it holds one value, and both were said to be imported", async () => {
+    const { secrets, post } = await app();
+    const keys = ["STAGING_TOKEN", "PROD_TOKEN"];
+    const both = { fileName: ".env", content: b64("STAGING_TOKEN=first-value-1234\nPROD_TOKEN=second-value-5678\n"), keys };
+    const refused = await post("/secrets/import", { ...both, keep: [{ key: "STAGING_TOKEN", name: "token" }, { key: "PROD_TOKEN", name: "token " }] });
+    expect(refused).toMatchObject({ status: 400, body: { plain: "Two of them are named token, and a name holds one value. Give one another name, and import again." } });
+    expect(secrets.has("token")).toBe(false);
+    expect((await post("/secrets/import", { ...both, keep: [{ key: "STAGING_TOKEN", name: "staging" }, { key: "PROD_TOKEN", name: "token" }] })).status).toBe(200);
+    expect([secrets.resolve("staging"), secrets.resolve("token")]).toEqual(["first-value-1234", "second-value-5678"]);
+  });
+
   test("a file whose keys changed between the read and the import is refused, nothing stored", async () => {
     const { secrets, post } = await app();
     const done = await post("/secrets/import", { fileName: ".env", content: b64(`${ENV}\nNEW_ONE=x-1`), keys: ["API_TOKEN", "SINGLE", "DOUBLE", "PLAIN", "DATABASE_URL"], keep: [{ key: "API_TOKEN", name: "api_token" }] });

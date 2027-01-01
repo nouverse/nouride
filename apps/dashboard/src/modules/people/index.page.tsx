@@ -32,6 +32,7 @@ import { useSaved } from "@/commons/hooks/use-saved";
 import { Leaving } from "@/commons/components/ui/OverPage";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
+import { composing } from "@/commons/lib/enter-sends";
 
 export default function PeoplePage() {
   const queryClient = useQueryClient();
@@ -74,6 +75,8 @@ export default function PeoplePage() {
 
       {people.isPending ? (
         <ListLoading />
+      ) : !people.data ? (
+        <ErrorNote error={people.error} />
       ) : list.length === 0 ? (
         <Card>
           <EmptyState
@@ -263,6 +266,8 @@ function PersonForm({
    * Until 0.7.0 the first account was the person, so the form marked it "primary", would not let the
    * last original one go, and could not add somebody without one. The key is the person now.
    */
+  // As they were when the form opened: what the fields below are compared with, however the list is read meanwhile.
+  const [opened] = useState(existing);
   const [ids, setIds] = useState<string[]>(() => existing?.ids ?? []);
   const [draft, setDraft] = useState("");
   const [name, setName] = useState(existing?.name ?? "");
@@ -297,13 +302,14 @@ function PersonForm({
     mutationFn: () =>
       api.savePerson({
         key,
-        name: name.trim(),
+        // Untouched, it is theirs as it is now, not as it was: another admin's new name is not undone.
+        name: existing && name === opened?.name ? existing.name : name.trim(),
         // Always sent, including empty — the daemon reads an empty list as "no account" and an absent
         // one as "leave it". Dropping it meant an emptied list did nothing.
         ids: allIds,
         // With what it opened with: a list replaces theirs, so an account paired while this was open is
         // refused (409) rather than taken away again.
-        ...(existing ? { expectedIds: existing.ids ?? [] } : {}),
+        ...(existing ? { expectedIds: opened?.ids ?? [] } : {}),
         ...(existing ? {} : { notes: notes.trim(), create: true }),
       }),
     onSuccess: (answer) => {
@@ -323,7 +329,7 @@ function PersonForm({
       <Field label="Display Name" hint="How the agent should address this person.">
         <input
           className="input w-full text-sm rounded-xl"
-          value={name}
+          value={name} readOnly={save.isPending}
           placeholder="e.g. Kak Sam"
           onChange={(e) => setName(e.target.value)}
           required
@@ -346,7 +352,7 @@ function PersonForm({
         ) : (
           <input
             className={`input w-full font-mono text-sm rounded-xl ${problem && key ? "input-error" : ""}`}
-            value={key}
+            value={key} readOnly={save.isPending}
             placeholder="e.g. sam"
             aria-label="Person Key"
             aria-invalid={Boolean(problem && key)}
@@ -359,7 +365,7 @@ function PersonForm({
       </Field>
       {problem && key ? <p className="-mt-2 text-xs text-error">{problem}</p> : null}
 
-      <Field group label="Accounts (optional)" hint='One per account, with its platform: "whatsapp:100000000000003@lid", "telegram:5550001111", "discord:214…". Leave it empty to attach them later, and approve their account as this person in Access when they pair.'>
+      <Field group label="Accounts (optional)" hint='One per account, with its platform: "whatsapp:+62 812 3456 7890", "telegram:5550001111", "discord:214…". Leave it empty to attach them later, and approve their account as this person in Access when they pair.'>
         <div className="space-y-2">
           {ids.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -387,13 +393,13 @@ function PersonForm({
             <input
               className="input w-full font-mono text-sm rounded-xl"
               aria-label="An account to add"
-              value={draft}
-              placeholder="whatsapp:123456789@lid"
+              value={draft} readOnly={save.isPending}
+              placeholder="whatsapp:+62 812 3456 7890"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 // Enter adds an id rather than submitting: this box is inside the form, and a person
                 // halfway through a list does not mean "save now".
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !composing(e)) {
                   e.preventDefault();
                   addDraft();
                 }
@@ -422,7 +428,7 @@ function PersonForm({
           <textarea
             className="textarea w-full rounded-xl font-mono text-sm"
             rows={notes.includes("\n") ? 10 : 3}
-            value={notes}
+            value={notes} readOnly={save.isPending}
             placeholder={"e.g. Call her Kak Sam. Alex's sister; prefers short answers."}
             onChange={(e) => setNotes(e.target.value)}
           />

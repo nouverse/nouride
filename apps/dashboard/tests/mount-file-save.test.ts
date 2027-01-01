@@ -110,3 +110,103 @@ test("a file changed under an open tab is still refused with a 409, and the edit
   expect(server.disk.writes).toEqual([{ content: "mine\n", expected: "old\n", status: 409 }]);
   expect(server.disk.content).toBe("written by the agent\n");
 });
+
+/** The editor open on the file with `mine` typed in it. */
+async function typing(host: HTMLElement): Promise<void> {
+  await eventually(() => host.textContent?.includes("SOUL.md") === true, 2_000, "the file list");
+  press(host, "SOUL.md");
+  await eventually(() => host.querySelector('button[aria-pressed="true"]')?.textContent?.trim() === "Preview", 2_000, "the file opened");
+  press(host, "Edit");
+  await eventually(() => host.querySelector("textarea")?.value === "old\n", 2_000, "the file in the editor");
+  type(host.querySelector("textarea") as HTMLTextAreaElement, "mine\n");
+  await enabled(host, "Save File");
+}
+
+const asked = (host: HTMLElement) => eventually(() => host.ownerDocument.body.textContent?.includes("Discard your changes?") === true, 2_000, "the question");
+
+test("typed words stay when the file is read anew, and are saved against the text they were typed over", async () => {
+  answer(fileList);
+  const server = onDisk("old\n");
+  try {
+    await renderPage("/agents/nouva", async (host, app) => {
+      await typing(host);
+      server.disk.content = "written by the agent\n";
+      await app.queryClient.invalidateQueries({ queryKey: ["file", "nouva", "SOUL.md"] });
+      press(host, "Save File");
+      await eventually(() => server.disk.writes.length === 1, 2_000, "the save");
+      expect(host.querySelector("textarea")?.value).toBe("mine\n");
+    });
+  } finally {
+    server.restore();
+  }
+  expect(server.disk.writes).toEqual([{ content: "mine\n", expected: "old\n", status: 409 }]);
+});
+
+test("after a save, what the agent writes next is shown, not the typing that was saved", async () => {
+  answer(fileList);
+  const server = onDisk("old\n");
+  try {
+    await renderPage("/agents/nouva", async (host, app) => {
+      await typing(host);
+      press(host, "Save File");
+      await eventually(() => saveButton(host).disabled && server.disk.writes.length === 1, 2_000, "the save");
+      server.disk.content = "written by the agent\n";
+      await app.queryClient.invalidateQueries({ queryKey: ["file", "nouva", "SOUL.md"] });
+      await eventually(() => host.querySelector("textarea")?.value === "written by the agent\n", 2_000, "the agent's text");
+    });
+  } finally {
+    server.restore();
+  }
+});
+
+for (const [what, leave] of [
+  ["picking a file", (host: HTMLElement) => press(host, "SOUL.md")],
+  ["leaving the tab", (host: HTMLElement) => (host.querySelector('a[href^="/dashboard/agents/nouva/"]') as HTMLElement).click()],
+] as const) {
+  test(`${what} with unsaved typing asks first`, async () => {
+    answer(fileList);
+    const server = onDisk("old\n");
+    try {
+      await renderPage("/agents/nouva", async (host, app) => {
+        await typing(host);
+        const at = app.location();
+        leave(host);
+        await asked(host);
+        expect(app.location()).toBe(at);
+        expect(host.querySelector("textarea")?.value).toBe("mine\n");
+      });
+    } finally {
+      server.restore();
+    }
+  });
+}
+
+test("a save refused after another file was picked and the typing discarded is said, by the file's name", async () => {
+  answer(fileList);
+  const server = onDisk("old\n");
+  const through = globalThis.fetch;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    if (init?.method === "POST") await held;
+    return through(input as RequestInfo, init);
+  }) as typeof fetch;
+  try {
+    await renderPage("/agents/nouva", async (host) => {
+      await typing(host);
+      server.disk.content = "written by the agent\n";
+      press(host, "Save File");
+      await eventually(() => saveButton(host).disabled, 2_000, "the save on its way");
+      press(host, "SOUL.md");
+      await asked(host);
+      press(host.ownerDocument.body as unknown as HTMLElement, "Discard");
+      await eventually(() => host.textContent?.includes("Unsaved changes") === false, 2_000, "discarded");
+      release();
+      await eventually(() => host.ownerDocument.body.textContent?.includes("SOUL.md was not saved") === true, 2_000, "what is said");
+    });
+  } finally {
+    globalThis.fetch = through;
+    server.restore();
+  }
+  expect(server.disk.writes.map((write) => write.status)).toEqual([409]);
+});

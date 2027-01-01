@@ -13,7 +13,7 @@ import { FAMILY, GADING_DM, at, household, scripted, speaker } from "./fixture.t
 const DM_SAYS = "Develops Nouride, an AI assistant and daemon platform under Nouverse.";
 const GROUP_SAYS = "Develops the Nouride multi-agent platform for Nouverse.";
 
-const fact = (id: string, text: string, day?: string, section = "Work") => ({ id, section, text, ...(day ? { source: `${day}-0900-nouva` } : {}) });
+const fact = (id: string, text: string, day?: string, section = "Work") => ({ id, subject: "gading", section, text, ...(day ? { source: `${day}-0900-nouva` } : {}) });
 const ids = (...args: Parameters<typeof oncePerMeaning>) => oncePerMeaning(...args).map((kept) => kept.id);
 const known = (recall: Recall) => recall.profiles[0]!.facts.map((kept) => kept.text);
 
@@ -54,6 +54,12 @@ describe("by meaning, with vectors", () => {
 
   test("close vectors but few words in common: both — a model that scores everything high joins nothing", () => {
     expect(ids(facts, vectors(0.95, 0.5))).toEqual(["dm", "other", "group"]);
+  });
+
+  test("close vectors and nearly the same words, of two people: both", () => {
+    const lessons = [fact("mia", "Mia takes piano lessons on Mondays.", "2026-09-10"), fact("tom", "Tom takes piano lessons on Mondays.", "2026-10-21")];
+    expect(ids(lessons, new Map([["mia", toward(1)], ["tom", toward(0.95)]]))).toEqual(["mia", "tom"]);
+    expect(ids(lessons)).toEqual(["mia", "tom"]);
   });
 
   test("a fact with no vector yet is compared by its words", () => {

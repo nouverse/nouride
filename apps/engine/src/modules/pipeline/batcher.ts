@@ -10,8 +10,9 @@
  * a message of its own, and what the burst held goes before it.
  */
 
-import { contained, createLogger, type MessageEnvelope } from "@nouride/shared";
+import { contained, createLogger, isAppChat, type MessageEnvelope } from "@nouride/shared";
 import { commandAddressed, type HookRegistry } from "@/modules/hooks/registry.ts";
+import { mayCommand } from "./command-in.ts";
 import { BATCH_WINDOW_MS } from "./deps.ts";
 import { isEdit } from "./edit-rules.ts";
 import { mergeEnvelopes } from "./messages.ts";
@@ -42,7 +43,9 @@ export class Batcher {
     if (held && (isEdit(envelope) || !this.joins(held, envelope))) this.release(batchKey);
 
     const existing = this.buffers.get(batchKey);
-    if (isEdit(envelope) || (!existing && !hasFiles(envelope))) {
+    // An app hands a message over whole, its files with it: none of a burst is still on its way, and its next call is
+    // another message.
+    if (isEdit(envelope) || isAppChat(envelope) || (!existing && !hasFiles(envelope))) {
       this.push(envelope);
       return;
     }
@@ -72,14 +75,14 @@ export class Batcher {
   }
 
   private commandOf(envelope: MessageEnvelope): ReturnType<typeof commandAddressed> {
-    const written = commandAddressed(envelope.text);
+    const written = mayCommand(envelope) ? commandAddressed(envelope.text) : null;
     return written && this.commands.has(written.command) ? written : null;
   }
 
-  /** Push everything held, now. Called before `idle()` and `drain()` so a held burst cannot be
+  /** Push what is held, of one chat or all of it, now. Called before `idle()` and `drain()` so a held burst cannot be
    * mistaken for an empty queue. */
-  flush(): void {
-    for (const key of [...this.buffers.keys()]) this.release(key);
+  flush(chat?: Pick<MessageEnvelope, "gatewayId" | "chatId">): void {
+    for (const [key, { envelope }] of [...this.buffers]) if (!chat || (envelope.gatewayId === chat.gatewayId && envelope.chatId === chat.chatId)) this.release(key);
   }
 
   /** A burst still held whose message `match` picks — for an edit of it. The burst itself, so a change to it is what is pushed. */

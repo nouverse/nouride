@@ -21,6 +21,7 @@ afterEach(() => h.close());
 
 function app(role: "viewer" | "operator" | "admin", account = "acc-gading") {
   const audited: string[] = [];
+  const rows: { action: string; details?: unknown }[] = [];
   const hono = new Hono<{ Variables: { principal: unknown } }>();
   hono.use("*", async (c, next) => {
     c.set("principal", { kind: "user", actor: "tester", role, user: { id: account } });
@@ -30,10 +31,10 @@ function app(role: "viewer" | "operator" | "admin", account = "acc-gading") {
     ctx: { config: { ...h.config, attachments: { maxSizeMb: 1 } } },
     memory: h.memory,
     registry: { get: (id: string) => (["nouva", "nix"].includes(id) ? { config: { id } } : undefined) },
-    audit: { record: (row: { action: string }) => void audited.push(row.action) },
+    audit: { record: (row: { action: string }) => void (audited.push(row.action), rows.push(row)) },
   } as never;
   registerKnowledgeRoutes(hono as never, deps);
-  return { hono, audited };
+  return { hono, audited, rows };
 }
 const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 const read = async (response: Response) => (await response.json()) as Record<string, unknown>;
@@ -119,6 +120,40 @@ describe("documents", () => {
     expect((searched.hits as { item: string }[]).map((hit) => hit.item)).toEqual(["knowledge:ops/Runbook.md#0"]);
   });
 
+  test("a file goes by its own name in any script; a long one is cut to what a disk takes, its ending kept", async () => {
+    const { hono } = app("operator");
+    const upload = async (name: string) => {
+      const form = new FormData();
+      form.append("files", new File([`# ${name.length}\nVzdump at 02:00.\n`], name));
+      return (await read(await hono.request("/knowledge/ops/documents", { method: "POST", body: form }))).saved;
+    };
+    expect(await upload("Mum’s notes & 資料.md")).toEqual([{ path: "Mum’s notes & 資料.md", status: "indexed" }]);
+    const long = "บันทึก".repeat(20);
+    expect(await upload(`${long}.md`)).toEqual([{ path: `${long.slice(0, 49)}.md`, status: "indexed" }]);
+    expect(await upload(`${long}.md`)).toEqual([{ path: `${long.slice(0, 49)} (2).md`, status: "indexed" }]);
+    // Nothing in it that is not seen: one such mark turns the rest around.
+    expect(await upload("photo\u202Egpj.md")).toEqual([{ path: "photogpj.md", status: "indexed" }]);
+  });
+
+  test("one file refused among several: named, with what became of the others, and those added are written down", async () => {
+    const { hono, rows } = app("operator");
+    const upload = async (...names: string[]) => {
+      const form = new FormData();
+      for (const name of names) form.append("files", new File([`About ${name}.\n`], name));
+      const answer = await hono.request("/knowledge/ops/documents", { method: "POST", body: form });
+      return { status: answer.status, plain: (await read(answer)).plain };
+    };
+    const why = "was not added. That name cannot be used. Use letters, digits and spaces.";
+    expect(await upload("one.md", "two.md", ".three.md", "four.md")).toEqual({ status: 400, plain: `".three.md" ${why} The 2 files before it were added. The file after it was not.` });
+    expect(rows).toEqual([expect.objectContaining({ action: "knowledge_documents_added", details: { collection: "ops", documents: ["one.md", "two.md"] } })]);
+    const listed = (await read(await hono.request("/knowledge/ops/documents"))).documents as { path: string }[];
+    expect(listed.map((document) => document.path).toSorted()).toEqual(["one.md", "two.md"]);
+    // The first of them: none was added, and none is written down.
+    expect(await upload(".five.md", "six.md", "seven.md")).toEqual({ status: 400, plain: `".five.md" ${why} The 2 files after it were not.` });
+    expect(await upload("eight.md", ".nine.md")).toEqual({ status: 400, plain: `".nine.md" ${why} The file before it was added.` });
+    expect(rows).toHaveLength(2);
+  });
+
   test("a name that would leave the folder is refused; a file over the upload cap too", async () => {
     const { hono } = app("operator");
     expect((await hono.request("/knowledge/ops/documents", json("POST", { name: "../../etc/passwd", text: "x" }))).status).toBe(201);
@@ -147,16 +182,74 @@ describe("documents", () => {
     expect(opened.collection).toMatchObject({ archived: false, readers: { kind: "group", chat: "telegram:nouva:-100" } });
   });
 
-  test("whether it goes with its reader into a group: its own yes or no, null to follow the memory setting, in its file", async () => {
+  test("an operator does not make everybody's collection their own; readers sent back as they are change nothing", async () => {
+    const mine = { kind: "people", people: ["gading"] };
+    const { hono } = app("operator");
     const file = () => readFileSync(join(h.knowledgeRoot, "ops", "knowledge.toml"), "utf8");
-    const no = await read(await app("operator").hono.request("/knowledge/ops", json("PATCH", { inGroups: false })));
+    const before = file();
+    expect((await hono.request("/knowledge/ops", json("PATCH", { readers: mine }))).status).toBe(403);
+    expect(file()).toBe(before);
+    const saved = await hono.request("/knowledge/ops", json("PATCH", { description: "How things run", readers: { kind: "everyone" } }));
+    expect(saved.status).toBe(200);
+    expect((await read(saved)).collection).toMatchObject({ description: "How things run", readers: { kind: "everyone" } });
+    // Their own, sent back whole, is saved as well.
+    await hono.request("/knowledge", json("POST", { name: "Diary" }));
+    expect((await hono.request("/knowledge/diary", json("PATCH", { description: "Mine", readers: mine }))).status).toBe(200);
+  });
+
+  test("whether it goes with its reader into a group: its own yes or no, null to follow the memory setting, in its file", async () => {
+    // An operator's own: they made it, so it is kept for them.
+    const { hono } = app("operator");
+    await hono.request("/knowledge", json("POST", { name: "Diary" }));
+    const file = () => readFileSync(join(h.knowledgeRoot, "diary", "knowledge.toml"), "utf8");
+    const no = await read(await hono.request("/knowledge/diary", json("PATCH", { inGroups: false })));
     expect(no.collection).toMatchObject({ inGroups: false });
     expect(file()).toContain("in_groups = false");
-    const yes = await read(await app("operator").hono.request("/knowledge/ops", json("PATCH", { inGroups: true })));
+    const yes = await read(await hono.request("/knowledge/diary", json("PATCH", { inGroups: true })));
     expect(yes.collection).toMatchObject({ inGroups: true });
-    const follows = await read(await app("operator").hono.request("/knowledge/ops", json("PATCH", { inGroups: null })));
+    const follows = await read(await hono.request("/knowledge/diary", json("PATCH", { inGroups: null })));
     expect(follows.collection).not.toHaveProperty("inGroups");
     expect(file()).not.toContain("in_groups");
-    expect((await app("operator").hono.request("/knowledge/ops", json("PATCH", { inGroups: "sometimes" }))).status).toBe(400);
+    expect((await hono.request("/knowledge/diary", json("PATCH", { inGroups: "sometimes" }))).status).toBe(400);
+  });
+
+  test("and nobody else says it for them but an admin: not of another's, one they share, or the admins'", async () => {
+    const admin = app("admin").hono;
+    const operator = app("operator").hono;
+    for (const [name, readers] of [
+      ["Theirs", { kind: "people", people: ["sam"] }],
+      ["Shared", { kind: "people", people: ["gading", "sam"] }],
+      ["Office", { kind: "admins" }],
+    ] as const) {
+      const path = `/knowledge/${name.toLowerCase()}`;
+      const file = () => readFileSync(join(h.knowledgeRoot, name.toLowerCase(), "knowledge.toml"), "utf8");
+      await admin.request("/knowledge", json("POST", { name, readers, inGroups: false }));
+      for (const inGroups of [true, null]) {
+        const refused = await operator.request(path, json("PATCH", { inGroups }));
+        expect([name, inGroups, refused.status]).toEqual([name, inGroups, 403]);
+      }
+      expect(file()).toContain("in_groups = false");
+      // The rest of it is theirs to save as before, with this sent back as it stands.
+      expect((await operator.request(path, json("PATCH", { description: "Read by few", inGroups: false }))).status).toBe(200);
+      expect((await read(await admin.request(path, json("PATCH", { inGroups: true })))).collection).toMatchObject({ inGroups: true, description: "Read by few" });
+    }
+  });
+
+  test("an operator with nobody in People says it of no collection, one kept for a person with no account neither", async () => {
+    await app("admin").hono.request("/knowledge", json("POST", { name: "Theirs", readers: { kind: "people", people: ["sam"] } }));
+    expect((await app("operator", "acc-stranger").hono.request("/knowledge/theirs", json("PATCH", { inGroups: true }))).status).toBe(403);
+  });
+});
+
+describe("a removal that waits behind another file's reading", () => {
+  test("asks for its connection to be kept: with no body it is otherwise cut at the server's idle time", async () => {
+    const { hono } = app("admin");
+    await hono.request("/knowledge", json("POST", { name: "House" }));
+    await hono.request("/knowledge/house/documents", json("POST", { name: "router", text: "The router." }));
+    const kept: number[] = [];
+    const env = { keepOpen: (seconds: number) => void kept.push(seconds) };
+    expect((await hono.request("/knowledge/house/documents?path=router.md", { method: "DELETE" }, env)).status).toBe(200);
+    expect((await hono.request("/knowledge/house", { method: "DELETE" }, env)).status).toBe(200);
+    expect(kept).toEqual([0, 0]);
   });
 });

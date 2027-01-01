@@ -7,7 +7,7 @@
  * A url of another kind, a local path or a link, is read as it is.
  */
 
-import { readBytesSync, removePath } from "@nouride/runtime";
+import { readFileBytes, removePath } from "@nouride/runtime";
 import type { Attachment, Logger } from "@nouride/shared";
 import { HELD_MEDIA } from "./envelope.ts";
 
@@ -19,7 +19,7 @@ export async function fetchWhatsAppFile(attachment: Attachment, ask: (ref: strin
     if (attachment.url.startsWith(HELD_MEDIA)) {
       const path = await ask(attachment.url.slice(HELD_MEDIA.length));
       try {
-        return readBytesSync(path);
+        return await readFileBytes(path);
       } finally {
         removePath(path);
       }

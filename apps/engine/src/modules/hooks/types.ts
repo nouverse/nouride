@@ -30,6 +30,7 @@ import type { AgentRegistry } from "@nouride/persona";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { Answerer, ApprovalGate } from "@/modules/tools/approval.ts";
 import type { GrantsPort } from "@/modules/tools/grants.store.ts";
+import type { DiscardOutcome } from "@/modules/reflection/decisions.ts";
 import type { SkillDraft } from "@/modules/reflection/types.ts";
 import type { ModelOverrides } from "./model-overrides.ts";
 import type { RestartOutcome, RestartRequest } from "@/modules/update/restart.ts";
@@ -297,7 +298,7 @@ export interface HookDeps {
     /** The newest draft under a name that waits no more: what `show` reads once nothing of that name waits. */
     decidedByName(name: string): SkillDraft | null;
     approve(id: string, by: string): Promise<{ ok: true; path: string; notLoaded?: string } | { ok: false; error: string }>;
-    deny(id: string, by: string): boolean;
+    deny(id: string, by: string): DiscardOutcome;
     /** A reply went out with a draft's buttons: rewritten once the draft is decided, wherever that was. */
     posted(id: string, where: { gatewayId: string; chatId: string; messageId: string }): void;
   };

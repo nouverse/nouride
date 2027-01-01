@@ -16,11 +16,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { CircleDollarSign } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { AdminsOnlyNote } from "@/commons/components/ui/AdminsOnlyNote";
+import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useToast } from "@/commons/components/ui/toast";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { showsError } from "@/commons/lib/held-read";
 
 const MAX_CAP = 10_000;
 
@@ -63,7 +65,7 @@ export function SpendCapControl() {
   });
 
   // A daemon with no config file to write gets no control rather than a dead one.
-  if (policy.error || !policy.data) return null;
+  if (showsError(policy) || !policy.data) return null;
 
   const saved = policy.data.maxDailyCostUsd;
   const value = draft ?? (saved === 0 ? "" : String(saved));
@@ -72,9 +74,10 @@ export function SpendCapControl() {
     Number.isFinite(parsed) &&
     parsed >= 0 &&
     parsed <= MAX_CAP &&
-    Math.round(parsed * 100) === parsed * 100;
+    // Not `parsed * 100`: that is 110.00000000000001 for 1.1.
+    Number(parsed.toFixed(2)) === parsed;
   const editable = policy.data.editable !== false;
-  const writable = canWrite(me.data ?? null);
+  const writable = isAdmin(me.data ?? null);
   const dirty = valid && parsed !== saved;
 
   const spent = policy.data.spentTodayUsd;
@@ -125,6 +128,7 @@ export function SpendCapControl() {
           )}
 
           {!editable && <NoSettingsFile keys={["[llm.limits] max_daily_cost_usd"]} />}
+          <AdminsOnlyNote />
         </div>
 
         <div className="flex items-center gap-3">

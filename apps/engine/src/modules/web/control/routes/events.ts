@@ -29,7 +29,7 @@ import { contained, createLogger, EVENT_PROTOCOL_VERSION, STREAM_ROW_KEYS, type 
 import type { EventFilter, EventRow, Pulse } from "@/modules/events/events.store.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { eventsFor, readerNow, readerOf, sameReader } from "../whose.ts";
-import { atLocal } from "@/commons/clock.ts";
+import { atLocal, isRealTime } from "@/commons/clock.ts";
 
 const log = createLogger("control.events");
 
@@ -70,6 +70,7 @@ export function momentOf(from: string, now: number, timeZone: string): number | 
   const said = from.trim();
   const ago = /^(\d+)\s*([mhdw])$/i.exec(said);
   if (ago) return now - Number(ago[1]) * AGO_MS[ago[2]!.toLowerCase()]!;
+  if (!isRealTime(said)) return null;
   const local = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?$/.exec(said);
   if (local) return atLocal(local[1]!, local[2] ?? "00:00", timeZone);
   const zoned = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(said) ? Date.parse(said) : Number.NaN;
@@ -111,13 +112,14 @@ export function registerEventRoutes(control: ControlApp, deps: ControlDeps): voi
     const visible = eventsFor(deps, readerOf(c.get("principal"), deps.ctx.config.people));
     const filter = askedFilter(deps, c.req.query());
     if ("refused" in filter) return c.json({ error: FROM_WORDS }, 400);
-    const rows = store.list(filter).filter(visible);
+    const rows = store.list(filter);
     c.header("x-event-protocol", EVENT_PROTOCOL_VERSION);
     return c.json({
       version: EVENT_PROTOCOL_VERSION,
       oldest: store.oldest(),
       latest: store.latest(),
-      events: rows.map(wireRow),
+      events: rows.filter(visible).map(wireRow),
+      // After the last row read, the reader's or not: a page of nothing but other people's had them ask for it again for ever.
       next: rows.at(-1)?.seq ?? filter.since ?? 0,
     });
   });

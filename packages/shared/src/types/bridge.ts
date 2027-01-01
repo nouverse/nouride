@@ -17,12 +17,12 @@ export const BRIDGE_PROTOCOL_VERSION = 5;
 /** Engine → bridge. */
 export type BridgeCommand =
   | { type: "hello"; version: number; sessionDir: string }
-  | { type: "send"; id: string; chatId: string; text: string; replyTo?: string; mentions?: string[] }
+  | { type: "send"; id: string; chatId: string; timeoutMs: number; text: string; replyTo?: string; mentions?: string[] }
   /** `voice`: render it as a voice note, not an audio file — both are `audio/ogg`, so the mime type cannot say. */
-  | { type: "send_media"; id: string; chatId: string; path: string; mimeType: string; caption?: string; mentions?: string[]; voice?: boolean }
+  | { type: "send_media"; id: string; chatId: string; timeoutMs: number; path: string; fileName?: string; mimeType: string; caption?: string; mentions?: string[]; voice?: boolean }
   | { type: "typing"; chatId: string }
   /** Mark an inbound message read — sent only once the engine has accepted it. */
-  | { type: "read"; chatId: string; messageId: string; participant?: string }
+  | { type: "read"; chatId: string; messageId: string }
   | { type: "logout" }
   /**
    * (4) A file a message carried, fetched now: the daemon asks once it has let the sender in. Until then the message
@@ -63,9 +63,10 @@ export type BridgeEvent =
       /**
        * `path` is where it was saved, or empty where it is `held`: not downloaded until the daemon asks for it by that
        * ref (`fetch_media`). `size` is what the message says it weighs, so a file too large is refused unfetched.
-       * `fileName`: a document's name as it was sent.
+       * `fileName`: a document's name as it was sent. `recorded`: made in WhatsApp as it was sent, a voice note or a
+       * round video one, and not a file picked: what is said in it is its sender speaking.
        */
-      media?: { path: string; mimeType: string; kind: string; caption?: string; fileName?: string; held?: string; size?: number };
+      media?: { path: string; mimeType: string; kind: string; caption?: string; fileName?: string; held?: string; size?: number; recorded?: true };
       /**
        * (4) A person's edit: the id of the message it changes, and `text` what that message says now. `id` is the
        * edit's own, and an edit carries no media — it is words.
@@ -107,4 +108,5 @@ export type BridgeEvent =
   | { type: "participants"; chatId: string; action: "add" | "remove"; people: { id: string; name?: string }[] }
   /** (4) A held file, fetched: where it was saved, for the `fetch_media` of that id. The daemon reads it and removes it. */
   | { type: "media"; id: string; path: string }
-  | { type: "error"; id?: string; message: string };
+  /** `underWay`: a file whose time ran out while it was on its way. It may still arrive, so it is not sent again. */
+  | { type: "error"; id?: string; message: string; underWay?: true };

@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useRef, type RefObject } from "react";
+import { composing } from "@/commons/lib/enter-sends";
 
 /** Every dialog and menu on the screen; one put away or on its way out is `inert`, or not there. */
 const onScreen = (): Element[] => [...document.querySelectorAll('[role="dialog"], dialog[open], [role="menu"]')].filter((one) => !one.closest("[inert]"));
@@ -25,7 +26,8 @@ export function useEscape(open: boolean, panel: RefObject<HTMLElement | null>, o
       if (event.key === "Escape") covered = onScreen().some((one) => one !== panel.current && !under.has(one));
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !covered) latest.current();
+      // One that ends an input method's composition is the word's, not the panel's.
+      if (event.key === "Escape" && !event.defaultPrevented && !covered && !composing({ keyCode: event.keyCode, nativeEvent: event })) latest.current();
     };
     document.addEventListener("keydown", look, true);
     document.addEventListener("keydown", escape);

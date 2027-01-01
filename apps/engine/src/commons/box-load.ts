@@ -183,7 +183,7 @@ export class BoxLoad implements BoxBusy {
  * time a hypervisor took — as work. Guest time is already inside user and nice, so it is not added again.
  */
 function cpuTimes(text: string | null): Omit<CpuSample, "at"> | null {
-  const fields = /^cpu[ \t]+([\d \t]+)$/m.exec(text ?? "")?.[1]?.trim().split(/\s+/).map(Number);
+  const fields = /^cpu[ \t]+(\d[\d \t]*)$/m.exec(text ?? "")?.[1]?.trim().split(/\s+/).map(Number);
   if (!fields || fields.length < 4) return null;
   const [user = 0, nice = 0, system = 0, idle = 0, iowait = 0, irq = 0, softirq = 0, steal = 0] = fields;
   const work = user + nice + system + irq + softirq + steal;

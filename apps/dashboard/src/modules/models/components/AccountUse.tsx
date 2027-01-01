@@ -8,11 +8,12 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { UseLines } from "@/commons/components/models/UseLines";
+import { showsError } from "@/commons/lib/held-read";
 
 export function AccountUse({ cli, account, names }: { cli: string; account: string; names: Readonly<Record<string, string>> }) {
   const query = useQuery({ queryKey: ["cli-account-use", cli, account], queryFn: () => api.cliAccountUse(cli, account), staleTime: 5 * 60_000, retry: false });
   const agents = useAgentOrder(query.data?.agents ?? [], (agent) => agent.id);
-  if (query.isPending || query.isError) return null;
+  if (query.isPending || showsError(query) || !query.data) return null;
   if (!query.data.agents) return <UseLines seen={query.data} />;
   return (
     <div className="space-y-2" data-account-use-each>

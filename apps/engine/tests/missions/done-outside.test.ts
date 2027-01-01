@@ -18,7 +18,7 @@ import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 async function typed(h: Awaited<ReturnType<typeof missionsHarness>>, text: string): Promise<string | undefined> {
   const args = text.split(/\s+/).slice(1);
   const ctx = {
-    deps: { missions: h.missions },
+    deps: { missions: h.missions, registry: { get: () => undefined } },
     args,
     gatewayId: "telegram:nova",
     chatId: "8142",
@@ -47,6 +47,14 @@ describe("closing a mission as done outside its checks", () => {
     // Who closed it in the first line, and the note saying where as a paragraph of its own, said once.
     expect(notice).toBe(`✓ ship it (${mission.id.slice(0, 10)}) done (accepted by Gading, done outside its checks).\n\nmerged by hand in #31\n\nSomething still missing? /mission continue ${mission.id.slice(0, 10)} <what is missing>`);
     expect(notice).not.toContain("checks passed");
+  });
+
+  test("closed by an agent, it is named as people know it, never by its id", async () => {
+    const h = await missionsHarness();
+    const mission = await h.start("ship it", { checks: ["test -s out.md"] });
+    h.missions.acceptOutside(mission.id, "merged by hand in #31", "agent nova");
+    expect(h.store.get(mission.id)!.reason).toBe("accepted by Nova, done outside its checks: merged by hand in #31");
+    expect(h.told.at(-1)!.text).toStartWith(`✓ ship it (${mission.id.slice(0, 10)}) done (accepted by Nova, done outside its checks).`);
   });
 
   test("keeps the report the agent wrote: the note is why it was closed, not a replacement for what was done", async () => {

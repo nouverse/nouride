@@ -52,15 +52,22 @@ export function failureWords(error: unknown): { said: string; detail: string | n
 }
 
 /**
- * How long any call waits before it is treated as a failure.
+ * How long a read waits before it is treated as a failure.
  *
  * A daemon under enough load to stop answering leaves `fetch` pending forever, and a query with
  * `retry: false` then sits in `isPending` for as long as the tab is open — a spinner that never
  * resolves and never explains itself. That is what a wedged box looked like from the browser: a
- * loading state indistinguishable from a slow one. Fifteen seconds is far longer than any route here
- * legitimately takes, and turning a hang into an error is what lets the page say so.
+ * loading state indistinguishable from a slow one. Fifteen seconds is far longer than most reads here
+ * legitimately take, and turning a hang into an error is what lets the page say so. One that works for
+ * longer says how long where it is called.
  */
 const TIMEOUT_MS = 15_000;
+
+/**
+ * How long a change waits, where its call does not say. The daemon goes on with it whatever the page says, so one given
+ * up on early was reported as failed, pressed again and made twice: a script tried from its panel, a skill installed.
+ */
+const CHANGE_TIMEOUT_MS = 60_000;
 
 interface CustomRequestInit extends RequestInit {
   timeoutMs?: number;
@@ -111,7 +118,7 @@ const notAnswering = (status: number) => status === 0 || (status >= 502 && statu
  * (a section of the config file, a flag), it gives the page's own words as `plain` too, and those are what is said.
  */
 export async function request<T>(path: string, init?: CustomRequestInit): Promise<T> {
-  const timeout = init?.timeoutMs ?? TIMEOUT_MS;
+  const timeout = init?.timeoutMs ?? ((init?.method ?? "GET") === "GET" ? TIMEOUT_MS : CHANGE_TIMEOUT_MS);
   let res: Response;
   try {
     res = await fetch(path, {
@@ -151,7 +158,9 @@ export async function request<T>(path: string, init?: CustomRequestInit): Promis
       throw new ApiError(res.status, body.plain, undefined, [body.error, body.note].filter(Boolean).join("\n"), server);
     }
     if (body.error) throw new ApiError(res.status, body.error, body.note);
-    throw new ApiError(res.status, "the server could not do that", body.note, `${path} answered ${res.status}`);
+    // What is too long for one request is turned down before any route sees it, by the server or a proxy, with no word why.
+    const said = res.status === 413 ? "That is too much to send at once. Send fewer files, or smaller ones." : "the server could not do that";
+    throw new ApiError(res.status, said, body.note, `${path} answered ${res.status}`);
   }
   return (await res.json()) as T;
 }

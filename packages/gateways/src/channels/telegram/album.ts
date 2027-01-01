@@ -7,7 +7,7 @@
  */
 
 import { GrammyError, InputFile, InputMediaBuilder, type Api } from "grammy";
-import type { Attachment } from "@nouride/shared";
+import { startOf, type Attachment } from "@nouride/shared";
 
 /** How many files Telegram shows as one album. */
 const ALBUM_MAX = 10;
@@ -28,12 +28,13 @@ export function telegramAlbumRun(left: readonly Attachment[]): number {
 
 /**
  * One album (`sendMediaGroup`), each file under its own caption (Telegram shows the first's under the album, and each
- * one's as it is opened), and the id of each message it became.
+ * one's as it is opened), and the id of each message it became put on the caller's `ids` as it lands.
  * Telegram refuses the whole album for one picture it cannot decode, so then each file goes by itself through `one`,
  * where a picture refused as a photo goes as a document: the set arrives in order either way.
  */
 export async function sendTelegramAlbum(
   files: readonly Attachment[],
+  ids: string[],
   o: {
     api: Api;
     chatId: string;
@@ -47,10 +48,10 @@ export async function sendTelegramAlbum(
     one: (file: Attachment) => Promise<string | null>;
     log: { warn: (message: string, data?: Record<string, unknown>) => void };
   },
-): Promise<string[]> {
+): Promise<void> {
   const media = files.map((file) => {
     const input = new InputFile(file.buffer!, file.filename ?? "file");
-    const said = file.caption ? { caption: file.caption.slice(0, o.captionMax) } : {};
+    const said = file.caption ? { caption: startOf(file.caption, o.captionMax) } : {};
     if (file.type === "image") return InputMediaBuilder.photo(input, said);
     if (file.type === "video") return InputMediaBuilder.video(input, said);
     if (file.type === "audio") return InputMediaBuilder.audio(input, said);
@@ -59,15 +60,13 @@ export async function sendTelegramAlbum(
   try {
     // The builder's four kinds are one union to Telegram and four to the client's types: an album is of one family.
     const sent = await o.retry<{ message_id: number }[]>(() => o.api.sendMediaGroup(o.chatId, media as Parameters<Api["sendMediaGroup"]>[1], o.threadId ? { message_thread_id: o.threadId } : {}));
-    return sent.map((message) => String(message.message_id));
+    ids.push(...sent.map((message) => String(message.message_id)));
   } catch (err) {
     if (!(err instanceof GrammyError) || err.error_code === 429 || o.refused(err)) throw err;
     o.log.warn("telegram refused the album; sending its files one by one", { files: files.length, error: err.description });
-    const ids: string[] = [];
     for (const file of files) {
       const id = await o.one(file);
       if (id) ids.push(id);
     }
-    return ids;
   }
 }

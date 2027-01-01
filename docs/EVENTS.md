@@ -79,10 +79,10 @@ as the turn's step log. A key marked `?` may be absent.
 | `steer_reply` | What its sender was told back at once | `step` `text` |
 | `retry` | A model call asked again, said while the wait happens | `step` `text` `reason` `from?` `to?` `failure?` `attempt?` `maxAttempts?` `delayMs?` `status?` `dropped?` `via?` `by?` |
 | `compact` | The conversation made to fit | `step` `text` `phase` `turns?` `tokens?` `pruned?` `dropped?` `via?` `by?` |
-| `turn` | A turn's start, a command's answer, or its end; `editOf` on a start, a turn answering a person's edit; `via` and `by` on a start, a delegate's own turn; `quoted` (1.14) on a start and a command's answer, what the question answers | `phase` `sessionId?` `prompt?` `messageId?` `senderId?` `editOf?` `quoted?` `status?` `reply?` `replyChars?` `error?` `model?` `toolCalls?` `inputTokens?` `outputTokens?` `via?` `by?` |
+| `turn` | A turn's start, a command's answer, or its end; `senderId` is `nouride:system` on a start the daemon made itself, with words of its own; `editOf` on a start, a turn answering a person's edit; `via` and `by` on a start, a delegate's own turn; `quoted` (1.14) on a start and a command's answer, what the question answers | `phase` `sessionId?` `prompt?` `messageId?` `senderId?` `editOf?` `quoted?` `status?` `reply?` `replyChars?` `error?` `model?` `toolCalls?` `inputTokens?` `outputTokens?` `via?` `by?` |
 | `context` | What one model request of the turn carried (1.4) — not a step | `request` `estimatedTokens` `cleared` `keptAt?` `summary` `notes` `via?` `by?` |
 | `unstep` | Steps taken back off the turn | `steps` |
-| `reply` | The answer's new text since the last row | `from` `text` |
+| `reply` | The answer's new text since the last row; what was said before a step stands before that step | `from` `text` |
 | `audit` | A tool call as the audit log keeps it | `callId?` `tool` `args` `error?` `threw?` `ms` `secrets?` |
 | `usage` | A model call made on the turn's behalf, as metered | `model` `provider` `inputTokens` `outputTokens` `usd?` `estimated?` `cachedInputTokens?` `cacheCreationInputTokens?` `latencyMs?` `attempts?` `upstream?` `purpose?` `basis?` `priceAsOf?` `durationMs?` `stopReason?` |
 

@@ -214,7 +214,7 @@ export function planTidy(episodes: readonly Tagged[], qualifiedAt: number): Tidy
 
 /** The episode text with its one-line `tags:` saying these tags, nothing else touched — null when it has none. */
 export function retag(text: string, tags: readonly string[]): string | null {
-  const end = text.startsWith("---\n") ? text.indexOf("\n---", 4) : -1;
+  const end = /^---\r?\n/.test(text) ? text.indexOf("\n---", 4) : -1;
   if (end === -1) return null;
   const front = text.slice(0, end);
   const line = /^tags:[ \t]*\[.*\][ \t]*$/m;
@@ -393,7 +393,9 @@ export async function undoTidy(deps: TidyDeps): Promise<{ restored: number; skip
 export function undoBlock(text: string): Pick<TidyRecord, "episodes" | "stubs"> | null {
   let data: unknown;
   try {
-    data = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(text)?.[1] ?? "");
+    const from = text.indexOf("```json\n");
+    const to = from < 0 ? -1 : text.indexOf("\n```", from + 7);
+    data = JSON.parse(to < 0 ? "" : text.slice(from + 8, to));
   } catch {
     return null;
   }

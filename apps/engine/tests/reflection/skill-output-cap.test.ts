@@ -44,6 +44,12 @@ test("the revision is asked for at the model's own cap; triage keeps its small o
   expect(unknown.asked[1]?.maxTokens).toBe(8192);
 });
 
+test("a decision cut at its small limit, by a model that thinks in the same room, is asked for again with more: the lesson is not lost", async () => {
+  const thinks = input("claudecode:claude-sonnet-5-5", [{ text: "", cutAtLimit: true, stopReason: "max_tokens" }, TRIAGE_UPDATE, { text: "{}" }]);
+  await synthesizeSkill(thinks.input);
+  expect(thinks.asked.map((params) => params.maxTokens)).toEqual([1400, 5600, 32_000]);
+});
+
 test("an answer cut at the output limit is said to be cut — not that it did not answer with JSON", async () => {
   // Sinks cannot be removed, so this one listens only while the test does.
   const lines: string[] = [];

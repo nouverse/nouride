@@ -86,7 +86,7 @@ describe("which commands a paused agent answers", () => {
     expect(hooks.answersWhilePaused("  /status  ")).toBe(true);
     expect(hooks.answersWhilePaused("/start@nouride_bot please")).toBe(true);
     expect(hooks.answersWhilePaused("/new")).toBe(false);
-    expect(hooks.answersWhilePaused("/stop")).toBe(false);
+    expect(hooks.answersWhilePaused("/stop")).toBe(true);
     expect(hooks.answersWhilePaused("start")).toBe(false);
     expect(hooks.answersWhilePaused("")).toBe(false);
   });

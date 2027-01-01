@@ -15,10 +15,11 @@ import { buildSystemPrompt } from "@/modules/llm/prompt/index.ts";
 import { canSeeFact, followsItsPerson, type Audience } from "@/modules/memory/access.ts";
 import type { Recall } from "@/modules/memory/index.ts";
 import { factsOf } from "@/modules/memory/profile.ts";
+import { listProposals, propose } from "@/modules/memory/proposals.ts";
 import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
 import { factReadWhere } from "@/modules/tools/builtins/person-fact.ts";
 import { factTool, fakeAgent } from "../helpers.ts";
-import { FAMILY, GADING_DM, SAM_DM, TZ, at, household, speaker, type Household } from "./fixture.ts";
+import { FAMILY, GADING_DM, SAM_DM, TZ, at, household, proposedIn, scripted, speaker, type Household } from "./fixture.ts";
 
 const GADING_HERE = { ...FAMILY, senderId: "62811" };
 const SAM_HERE = { ...FAMILY, senderId: "62877" };
@@ -169,6 +170,48 @@ describe("a fact kept to direct chats", () => {
     const refused = await h.memory.noteAboutSpeaker(speaker(GADING_HERE), said("Something said in front of everyone.", true));
     expect(refused).toMatchObject({ refused: expect.stringContaining("said in a group") });
     expect(await profileOf("gading")).toBe("");
+  });
+});
+
+describe("the nightly pass and a fact kept to direct chats", () => {
+  const OLD = "The front door code at home is 1111.";
+  const NEW = "The front door code at home is 2222.";
+  const rewrites = (operation: Record<string, unknown>) => scripted([{ when: "2222", answer: { summary: "Door code changed.", importance: 3, facts: [{ person: "gading", ...operation }] } }]).ask;
+  const saidItChanged = () => h.dm(GADING_DM, "nouva", "door code sekarang 2222", "ok", at(10));
+  const keptFromGroups = async () => {
+    expect(await profileOf("gading")).toContain(`- ${NEW} ([[2026-09-25-1000-nouva]]) {gading, direct only}`);
+    expect(own(GADING_HERE)).toBeUndefined();
+  };
+
+  for (const [how, operation] of [
+    ["rewrites it", { op: "update", n: 1, text: NEW }],
+    ["hears it again, reworded", { op: "add", section: "Vehicles", text: NEW }],
+  ] as const) {
+    test(`keeps the mark when it ${how}`, async () => {
+      await h.memory.noteAboutSpeaker(speaker(GADING_DM), said(OLD, true));
+      saidItChanged();
+      await h.memory.pass(rewrites(operation));
+      await keptFromGroups();
+    });
+  }
+
+  test("keeps it through a change a person approves, the mark set after it was proposed included", async () => {
+    h.config.memory.facts = "ask";
+    await h.memory.noteAboutSpeaker(speaker(GADING_DM), said(OLD));
+    saidItChanged();
+    await h.memory.pass(rewrites({ op: "update", n: 1, text: NEW }));
+    await h.memory.noteAboutSpeaker(speaker(GADING_DM), { op: "update", current: OLD, text: OLD, direct: true });
+    const [proposal] = await proposedIn(h);
+    expect(await h.memory.approve(proposal!.id)).toMatchObject({ status: "applied" });
+    await keptFromGroups();
+  });
+
+  test("a proposal that carries the mark keeps it when a later conversation revises it", async () => {
+    const readers = { people: ["gading"] };
+    const change = { subject: "gading", operation: { op: "add" as const, section: "Vehicles", text: NEW }, why: "review" as const };
+    await propose(h.vault, { ...change, episode: "2026-09-25-0900-nouva", provenance: { readers: { ...readers, direct: true } } }, at(9));
+    await propose(h.vault, { ...change, episode: "2026-09-25-1000-nouva", provenance: { readers }, operation: { ...change.operation, text: `${NEW} It changed.` } }, at(10));
+    expect((await listProposals(h.vault)).map((one) => one.provenance.readers)).toEqual([{ people: ["gading"], direct: true }]);
   });
 });
 

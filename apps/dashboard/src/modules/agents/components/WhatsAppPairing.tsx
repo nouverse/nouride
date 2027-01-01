@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { CheckCircle2, Link2, Loader2, QrCode, Unlink } from "lucide-react";
 import { api } from "@/commons/lib/api";
+import { ApiError } from "@/commons/lib/api.client";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
@@ -28,6 +29,7 @@ export function WhatsAppPairing({ gatewayId, agentId }: { gatewayId: string; age
 }
 
 function PairingState({ gatewayId }: { gatewayId: string }) {
+  const admin = isAdmin(useMe().data ?? null);
   const pairing = useQuery({
     queryKey: ["pairing", gatewayId],
     queryFn: () => api.pairing(gatewayId),
@@ -58,7 +60,8 @@ function PairingState({ gatewayId }: { gatewayId: string }) {
 
   if (pairing.isPending) return <TextLoading lines={2} className="max-w-sm py-4" />;
 
-  if (pairing.error) {
+  // Only a connection the server does not hold is one a restart starts; any other failed ask is said as itself.
+  if (pairing.error instanceof ApiError && pairing.error.status === 404) {
     return (
       <div className="alert alert-warning bg-warning/10 border border-warning/30 text-warning text-xs rounded-xl p-3">
         <span>This WhatsApp connection is not running yet. Restart Nouride after saving to start it.</span>
@@ -66,7 +69,10 @@ function PairingState({ gatewayId }: { gatewayId: string }) {
     );
   }
 
-  if (pairing.data?.linked) {
+  // Asked again in a moment: what was last answered stays meanwhile.
+  if (!pairing.data) return <ErrorNote error={pairing.error} />;
+
+  if (pairing.data.linked) {
     return (
       <div className="border border-success/30 bg-success/10 flex items-center gap-3 rounded-2xl p-4 shadow-xs">
         <CheckCircle2 size={20} className="text-success shrink-0" />
@@ -89,6 +95,11 @@ function PairingState({ gatewayId }: { gatewayId: string }) {
         <Loader2 size={15} className="animate-spin text-primary" /> WhatsApp ended this number's link. Trying it once more…
       </div>
     );
+  }
+
+  // The server gives the code to an admin alone: anyone else would wait for it for ever.
+  if (!admin) {
+    return <p className="py-4 text-xs font-medium text-base-content/65">This number is not linked yet. The QR code to link it is shown to an admin.</p>;
   }
 
   if (!image) {

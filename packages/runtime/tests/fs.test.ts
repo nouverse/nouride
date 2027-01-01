@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyFileAtomic, linkAt, namesIn, readPlainTextFile, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
+import { copyFileAtomic, linkAt, linksIn, namesIn, nearestThere, readTextFileIfExists, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
+import { workOf } from "./wait.ts";
 
 describe("resolveWithin", () => {
   // On macOS /tmp is a symlink to /private/tmp. resolveWithin now resolves symlinks, so the
@@ -45,40 +46,41 @@ describe("resolveWithin", () => {
   });
 });
 
+describe("a path that is not there yet", () => {
+  let dir = "";
+  beforeEach(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "nr-far-")));
+    mkdirSync(join(dir, "kept", "one", "two"), { recursive: true });
+    writeFileSync(join(dir, "kept", "file"), "x");
+    symlinkSync("kept", join(dir, "link"));
+    symlinkSync("..", join(dir, "kept", "up"));
+    symlinkSync(tmpdir(), join(dir, "out"));
+    symlinkSync("nowhere", join(dir, "gone"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("is where its nearest folder that is there leads, every link over it followed", () => {
+    for (const rest of ["new", "new/a", "new/a/b/c/d/e/f"]) {
+      for (const [over, leads] of [["", ""], ["link", "kept"], ["link/one", "kept/one"], ["link/one/two", "kept/one/two"], ["link/up/link/one", "kept/one"], ["gone", "gone"], ["link/file", "kept/file"]] as const) {
+        expect(resolveWithin(dir, join(over, rest))).toBe(join(dir, leads, rest));
+      }
+      expect(() => resolveWithin(dir, join("out", rest))).toThrow(/escapes workspace/);
+    }
+    expect(["kept/one/x/y", "kept/file/x", "gone/x", "link/one/two", "nowhere"].map((path) => nearestThere(join(dir, path)))).toEqual(["kept/one", "kept/file", "", "link/one/two", ""].map((path) => join(dir, path)));
+    expect(["/", "/nowhere-at-all", "/nowhere-at-all/x/y"].map((path) => nearestThere(path))).toEqual(["/", "/", "/"]);
+  });
+
+  test("costs little however many folders it names: each was asked for, with the whole path over it", () => {
+    const rest = "a/".repeat(50_000);
+    expect(workOf(() => expect(resolveWithin(dir, `link/one/${rest}x.md`) === join(dir, "kept/one", rest, "x.md")).toBe(true))).toBeLessThan(300);
+  });
+});
+
 describe("escapes", () => {
   test("is `..` itself, `..` and a separator, or an absolute path — never a name that starts with two dots", async () => {
     const { escapes } = await import("../src/path.ts");
     expect(["..", "../x", "../../x", "/elsewhere"].map(escapes)).toEqual([true, true, true, true]);
     expect(["", "x", "..x", "..creds/token.json", "a/../b"].map(escapes)).toEqual([false, false, false, false, false]);
-  });
-});
-
-describe("readPlainTextFile", () => {
-  // A file in a folder another user writes, read with the daemon's rights (0.8.1): never through a link or from a device.
-  test("a plain file is read, and one that is not there is null", () => {
-    const dir = mkdtempSync(join(tmpdir(), "nouride-plain-"));
-    try {
-      writeFileSync(join(dir, "AGENTS.md"), "the person's lines");
-      expect(readPlainTextFile(join(dir, "AGENTS.md"), 1024)).toBe("the person's lines");
-      expect(readPlainTextFile(join(dir, "missing.md"), 1024)).toBeNull();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("a link, a pipe and a file past its size are refused, not read", () => {
-    const dir = mkdtempSync(join(tmpdir(), "nouride-plain-"));
-    try {
-      writeFileSync(join(dir, "elsewhere.txt"), "not this folder's");
-      symlinkSync(join(dir, "elsewhere.txt"), join(dir, "linked.md"));
-      expect(() => readPlainTextFile(join(dir, "linked.md"), 1024)).toThrow("is a link");
-      expect(spawnSync("mkfifo", [join(dir, "pipe.md")]).status).toBe(0);
-      expect(() => readPlainTextFile(join(dir, "pipe.md"), 1024)).toThrow("is not a plain file");
-      writeFileSync(join(dir, "big.md"), "x".repeat(2048));
-      expect(() => readPlainTextFile(join(dir, "big.md"), 1024)).toThrow("more than the 1024");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
 
@@ -98,6 +100,7 @@ describe("a look at what is in a folder", () => {
   test("names what is in it, and nothing where there is no such folder", () => {
     expect(namesIn(dir)?.toSorted()).toEqual(["link", "notes.md"]);
     expect(["missing", "notes.md", "link"].map((name) => namesIn(join(dir, name)))).toEqual([[], [], []]);
+    expect(["", "missing", "notes.md", "link"].map((name) => linksIn(join(dir, name)))).toEqual([["link"], [], [], []]);
   });
 
   test.skipIf(process.getuid?.() === 0)("tells one that may not be read from one with nothing in it", () => {
@@ -191,6 +194,24 @@ describe("an atomic write syncs the new file before the rename and its folder af
   });
 });
 
+describe("a copy of what is no plain file", () => {
+  test("is refused in words and leaves nothing: a pipe held the whole process until somebody wrote to it", () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "nr-copied-")));
+    const pipe = join(dir, "pipe");
+    expect(spawnSync("mkfifo", [pipe]).status).toBe(0);
+    // Whoever waits for the pipe all the same is let go after a moment, so that this test ends either way.
+    const opener = spawn("sh", ["-c", 'sleep 1; : > "$0"', pipe], { stdio: "ignore" });
+    try {
+      expect(() => copyFileAtomic(pipe, join(dir, "copies", "pipe"))).toThrow("pipe is not a plain file, so it is not copied");
+      expect(() => copyFileAtomic("/dev/zero", join(dir, "copies", "zero"))).toThrow("/dev/zero is not a plain file, so it is not copied");
+      expect(readdirSync(dir)).toEqual(["pipe"]);
+    } finally {
+      opener.kill();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the space on the disk a folder is on", () => {
   test("a folder that is there says its filesystem's size and what is free; one that is not says nothing, never 0", async () => {
     const { diskSpace, freeDiskBytes } = await import("../src/fs.ts");
@@ -202,5 +223,88 @@ describe("the space on the disk a folder is on", () => {
     // The same count of free bytes the boot's own check reads.
     expect(Math.abs(here!.freeBytes - freeDiskBytes(import.meta.dir)!)).toBeLessThan(here!.totalBytes * 0.05);
     expect(diskSpace("/no/such/folder/anywhere")).toBeNull();
+  });
+});
+
+describe("a text file that may not be there", () => {
+  test("is its text, through a link too, and null where there is no file of that name", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nr-optional-"));
+    try {
+      writeFileSync(join(dir, "notes.md"), "a line, é\n");
+      symlinkSync("notes.md", join(dir, "link.md"));
+      symlinkSync("gone.md", join(dir, "dangling.md"));
+      symlinkSync("/dev/zero", join(dir, "endless.md"));
+      expect([await readTextFileIfExists(join(dir, "notes.md")), await readTextFileIfExists(join(dir, "link.md"), 11)]).toEqual(["a line, é\n", "a line, é\n"]);
+      for (const name of ["missing.md", "dangling.md", "endless.md", "."]) expect([name, await readTextFileIfExists(join(dir, name))]).toEqual([name, null]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("is empty where it says so: a link to what the system has of this process shows nothing of it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nr-optional-"));
+    try {
+      writeFileSync(join(dir, "empty.md"), "");
+      writeFileSync(join(dir, "marked.md"), "\uFEFFa line");
+      symlinkSync("/proc/self/environ", join(dir, "environment.md"));
+      const there = process.platform === "linux" ? ["empty.md", "environment.md"] : ["empty.md"];
+      for (const name of there) expect([name, await readTextFileIfExists(join(dir, name))]).toEqual([name, ""]);
+      expect(await readTextFileIfExists(join(dir, "marked.md"))).toBe("a line");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("is one that is there and may not be read, where null would say there is none", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nr-optional-"));
+    try {
+      writeFileSync(join(dir, "closed.md"), "a line\n");
+      chmodSync(join(dir, "closed.md"), 0);
+      mkdirSync(join(dir, "shut"));
+      writeFileSync(join(dir, "shut", "in.md"), "a line\n");
+      chmodSync(join(dir, "shut"), 0);
+      // Root reads both.
+      const [closed, shut] = process.getuid?.() === 0 ? ["a line\n", "a line\n"] : ["EACCES", null];
+      expect(await readTextFileIfExists(join(dir, "closed.md")).catch((err) => (err as { code?: string }).code)).toBe(closed);
+      expect(await readTextFileIfExists(join(dir, "shut", "in.md"))).toBe(shut);
+    } finally {
+      chmodSync(join(dir, "shut"), 0o700);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("is not waited for where a pipe is put in its place between the look at it and the reading", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nr-optional-"));
+    writeFileSync(join(dir, "file"), "a line\n");
+    expect(spawnSync("mkfifo", [join(dir, "pipe")]).status).toBe(0);
+    // It ends by itself, also where the reading does not and this test runs out of its time.
+    const swaps = `const { linkSync, renameSync } = require("node:fs"); process.chdir(${JSON.stringify(dir)}); const until = Date.now() + 25_000; for (let n = 0; Date.now() < until; n++) for (const one of ["pipe", "file"]) { linkSync(one, "next"); renameSync("next", "notes.md"); if (n === 1) process.stdout.write("on"); }`;
+    const other = spawn(process.execPath, ["-e", swaps], { stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      await new Promise((going) => other.stdout.once("data", going));
+      const ends = new Map<string | null, number>();
+      for (let read = 0; read < 3_000; read++) {
+        const end = await readTextFileIfExists(join(dir, "notes.md")).catch((err) => (/ is a pipe and no file/.test(String(err)) ? "said to be a pipe" : String(err)));
+        ends.set(end, (ends.get(end) ?? 0) + 1);
+      }
+      expect([...ends.keys()].sort()).toEqual(["a line\n", "said to be a pipe"]);
+    } finally {
+      other.kill();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("is refused in words where it is a pipe, which was waited for, or longer than its reader takes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nr-optional-"));
+    try {
+      expect(spawnSync("mkfifo", [join(dir, "pipe.md")]).status).toBe(0);
+      await expect(readTextFileIfExists(join(dir, "pipe.md"))).rejects.toThrow("pipe.md is a pipe and no file, so it is not read");
+      writeFileSync(join(dir, "long.md"), "a line\n");
+      truncateSync(join(dir, "long.md"), 20 * 1024 * 1024);
+      await expect(readTextFileIfExists(join(dir, "long.md"), 1024 * 1024)).rejects.toThrow("long.md is 20.0MB, more than the 1.0MB read at once");
+      expect((await readTextFileIfExists(join(dir, "long.md")))?.length).toBe(20 * 1024 * 1024);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

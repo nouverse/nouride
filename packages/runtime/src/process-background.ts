@@ -16,11 +16,13 @@
 
 import { constants } from "node:os";
 import type { LeftRunning, SandboxOptions } from "@nouride/shared";
+import { openJobLog } from "./job-log.ts";
 import { commandLine, withOomKills } from "./process.ts";
 import { trackCommand, untrackCommand } from "./process-agents.ts";
 import { commandsOomKills } from "./process-cgroup.ts";
 import { leadsOwnGroup, ownGroupSpawnOptions, signalTree } from "./process-group.ts";
 import { leftRunning } from "./process-left.ts";
+import { inTurns, turnsFor, UNREAD_REST_MS } from "./process-output.ts";
 
 /**
  * How long a job is given to stop on SIGTERM before the group is killed outright.
@@ -54,6 +56,8 @@ export interface BackgroundOptions {
   env: Record<string, string>;
   /** Absolute path for stdout+stderr, interleaved as a terminal would show them. */
   logPath: string;
+  /** Of what it prints, the most its log keeps from the beginning; past that the last lines (`job-log.ts`). */
+  maxLogBytes: number;
   /** The kernel's ceilings, as a foreground command gets them (`withLimits`). None when absent. */
   limits?: SandboxOptions["limits"];
   /** The agent whose job this is: run as its own user where boot found the helper (`process-agents.ts`). */
@@ -86,7 +90,7 @@ export function startBackgroundCommand(
 ): BackgroundHandle {
   if (cmd.length === 0) throw new Error("startBackgroundCommand: empty command");
 
-  const log = Bun.file(opts.logPath).writer();
+  const log = openJobLog(opts.logPath, opts.maxLogBytes);
   const oomBefore = commandsOomKills();
 
   const line = commandLine(cmd, opts);
@@ -120,21 +124,26 @@ export function startBackgroundCommand(
   // came after.
   const pump = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
     const filter = opts.filter?.();
+    const turn = turnsFor(() => (log.full() ? UNREAD_REST_MS : 0));
+    if (!filter) {
+      for await (const chunk of stream) {
+        log.write(chunk);
+        await turn();
+      }
+      return;
+    }
     // One decoder per stream, so a character split between two reads is joined rather than mangled.
-    const decoder = filter ? new TextDecoder() : null;
-    const write = (piece: Uint8Array | string) => {
-      if (piece.length === 0) return;
-      log.write(piece);
-      log.flush();
-    };
-    for await (const chunk of stream) write(filter && decoder ? filter.push(decoder.decode(chunk, { stream: true })) : chunk);
-    if (filter && decoder) write(filter.push(decoder.decode()) + filter.end());
+    const decoder = new TextDecoder();
+    const take = inTurns((piece) => log.write(filter.push(piece)), turn);
+    for await (const chunk of stream) await take(decoder.decode(chunk, { stream: true }));
+    await take(decoder.decode());
+    log.write(filter.end());
   };
 
   const exited = (async () => {
     await Promise.all([pump(proc.stdout), pump(proc.stderr)]);
     const exitCode = await proc.exited;
-    await log.end();
+    log.end();
     // Read while its group can still be found, and only of a job that ended by itself.
     if (opts.onLeft && !stopped) {
       const left = leftRunning(proc.pid, leadsOwnGroup());

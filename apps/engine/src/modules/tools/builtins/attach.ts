@@ -23,15 +23,15 @@
  * because "how big a file this install moves" is one question and two numbers would drift.
  */
 
-import { basename, extname } from "@nouride/runtime";
-import { createLogger, formatBytes, type Attachment, type AttachmentType, type ToolContext, type ToolResult } from "@nouride/shared";
-import { readAtMost } from "@/commons/read-at-most.ts";
+import { extname } from "@nouride/runtime";
+import { createLogger, formatBytes, type Attachment, type ToolContext, type ToolResult } from "@nouride/shared";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
 import { checkBytes, checkedFile, localFile, type FileChecks } from "@/modules/tools/builtins/local-file.ts";
-import { EXTENSION_BY_MIME, MIME_BY_EXTENSION, TYPE_BY_EXTENSION } from "@/modules/tools/builtins/sent-file-types.ts";
+import { MIME_BY_EXTENSION, TYPE_BY_EXTENSION } from "@/modules/tools/builtins/sent-file-types.ts";
 import { captionWithPage, readsAsPage } from "@/modules/tools/builtins/file-page.ts";
 import { holdsCredential } from "@/modules/tools/credential-files.ts";
-import { checkUrl, judgedFetch, type UrlPolicy } from "@/modules/tools/url-safety.ts";
+import { fetchFile, nameRemote, type RemoteFileOptions } from "@/modules/tools/remote-file.ts";
+import type { UrlPolicy } from "@/modules/tools/url-safety.ts";
 
 const log = createLogger("tools.attach");
 
@@ -74,12 +74,12 @@ export interface SendFileOptions extends FileChecks {
    * gateway can tell them apart. Judging by `ids.length` reported `could not be delivered` for two
    * images that were on screen, and the agent passed that on as a broken gateway.
    */
-  send: (ctx: ToolContext, attachment: Attachment) => Promise<{ ids: string[]; delivered: boolean; refused?: string }>;
+  send: (ctx: ToolContext, attachment: Attachment) => Promise<SentFiles>;
   /**
    * Several files as one set, in order: an album where the platform has albums. Without it they go through `send`
    * one after another, which is what a platform with no albums does with a set anyway.
    */
-  sendTogether?: (ctx: ToolContext, attachments: readonly Attachment[]) => Promise<{ ids: string[]; delivered: boolean; refused?: string }>;
+  sendTogether?: (ctx: ToolContext, attachments: readonly Attachment[]) => Promise<SentFiles>;
   /**
    * A document kept in the knowledge base, as its own file: by the id a search gave it, and only one the chat this is
    * asked from may be answered from. Absent where there is no knowledge base, and `document` is then not offered. The
@@ -88,136 +88,13 @@ export interface SendFileOptions extends FileChecks {
   documentFile?: (ctx: ToolContext, item: string) => { path: string; name: string; title: string } | { refused: string };
   /** The same policy `web_fetch` uses. Absent means a URL cannot be sent, only a path. */
   urlPolicy?: UrlPolicy;
-  fetchImpl?: typeof fetch;
-  /**
-   * Injectable so a test does not need DNS.
-   *
-   * `checkUrl` resolves the hostname for real, which is the point of it — and it means a test using
-   * a made-up domain fails on the lookup rather than on the thing it is asserting. `web_fetch` takes
-   * the same override for the same reason.
-   */
-  checkUrlImpl?: typeof checkUrl;
+  fetchImpl?: RemoteFileOptions["fetchImpl"];
+  checkUrlImpl?: RemoteFileOptions["checkUrlImpl"];
   /**
    * The dashboard link that opens a file of the workspace as a page, for the person in this chat, or null where none
    * goes (`web/links.ts`). Asked of a markdown file sent alone, and written under its caption (`file-page.ts`).
    */
   pageOf?: (ctx: ToolContext, file: string) => string | null;
-}
-
-/**
- * A remote file, fetched here rather than handed to the platform.
- *
- * Telegram and Discord will both fetch a URL themselves, which is one fewer moving part and how
- * OpenClaw does it. Fetching it ourselves buys three things that turned out to matter more:
- *
- * - **The SSRF guard applies.** `checkUrl` validates every redirect hop, and the URL here came from
- *   a model reading search results — the least trustworthy source of a URL there is.
- * - **The size cap is ours.** A platform refusing a 30MB file answers with its own error, which the
- *   model cannot act on. Ours names the limit.
- * - **It works for URLs the platform cannot reach.** A self-hosted SearXNG on a private address
- *   serves thumbnails Telegram's servers will never see.
- */
-async function fetchRemote(
-  url: string,
-  options: SendFileOptions,
-): Promise<{ bytes: Uint8Array; contentType: string } | { error: string }> {
-  if (!options.urlPolicy) return { error: "Sending a file by URL is not available on this daemon." };
-
-  // From the addresses each hop's check judged, never from a second lookup of the name.
-  const doFetch = judgedFetch(options.fetchImpl);
-  const check = options.checkUrlImpl ?? checkUrl;
-  let target = url;
-
-  // Redirects followed by hand, so every hop is checked. `redirect: "follow"` hides the intermediate
-  // URLs, which makes a public URL that 302s to a private one indistinguishable from a normal fetch.
-  for (let hop = 0; hop < 5; hop++) {
-    const verdict = await check(target, options.urlPolicy);
-    if (!verdict.allowed) return { error: `Refused: ${verdict.reason ?? "blocked by the URL policy"}` };
-
-    const res = await doFetch(
-      target,
-      {
-        redirect: "manual",
-        signal: AbortSignal.timeout(30_000),
-        headers: {
-          accept: "*/*",
-          // Named, because a request without one is refused outright by a lot of the web. Wikimedia
-          // answers **HTTP 400** to a UA-less fetch, which found this the first time a real image URL
-          // was tried — the error reads like a bad URL and is not. The same reason `web_search`'s
-          // keyless sources carry one.
-          "user-agent": "nouride/0.1 (+https://github.com/nouverse/nouride)",
-        },
-      },
-      verdict.addresses ?? [],
-    );
-
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get("location");
-      if (!location) return { error: `The server redirected without saying where (HTTP ${res.status}).` };
-      target = new URL(location, target).toString();
-      continue;
-    }
-    if (!res.ok) return { error: `The server answered HTTP ${res.status} for that URL.` };
-
-    // Said with its size where the server declares it; and held to the limit while it is read either way, since the
-    // header is optional and only a claim: a file with none was read whole into memory before it was refused.
-    const declared = Number(res.headers.get("content-length") ?? "0");
-    if (declared > options.maxBytes) {
-      return {
-        error: `That file is ${formatBytes(declared)}, over the ${formatBytes(options.maxBytes)} limit for this install.`,
-      };
-    }
-
-    const bytes = await readAtMost(res, options.maxBytes);
-    if (!bytes) return { error: `That file is over the ${formatBytes(options.maxBytes)} limit for this install.` };
-    if (bytes.byteLength === 0) return { error: "That URL returned an empty file." };
-
-    return { bytes, contentType: (res.headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "" };
-  }
-
-  return { error: "That URL redirected too many times." };
-}
-
-/**
- * Name and type a remote file.
- *
- * The URL's last path segment is the filename when it looks like one, because that is what the
- * person receiving it will see. When it does not — a CDN URL ending in a hash, a query-string image
- * service — the content type decides, and the fallback is a plain `file` rather than a guess: a
- * `.jpg` extension on an HTML error page is a worse outcome than an unnamed download.
- */
-function nameRemote(url: string, contentType: string): { filename: string; type: AttachmentType; mimeType: string } {
-  let candidate = "";
-  try {
-    candidate = basename(new URL(url).pathname);
-  } catch {
-    candidate = "";
-  }
-
-  const extension = extname(candidate).toLowerCase();
-  if (extension && (TYPE_BY_EXTENSION[extension] || MIME_BY_EXTENSION[extension])) {
-    return {
-      filename: candidate,
-      type: TYPE_BY_EXTENSION[extension] ?? "file",
-      mimeType: MIME_BY_EXTENSION[extension] ?? contentType ?? "application/octet-stream",
-    };
-  }
-
-  const fromType = EXTENSION_BY_MIME[contentType];
-  const type: AttachmentType = contentType.startsWith("image/")
-    ? "image"
-    : contentType.startsWith("video/")
-      ? "video"
-      : contentType.startsWith("audio/")
-        ? "audio"
-        : "file";
-
-  const stem = candidate.replace(/\.[^.]*$/, "") || "download";
-  return {
-    filename: fromType ? `${stem}${fromType}` : stem,
-    type,
-    mimeType: contentType || "application/octet-stream",
-  };
 }
 
 /** Fetch a URL and send what came back. Kept beside the path branch so both end the same way. */
@@ -227,7 +104,10 @@ async function sendRemote(
   ctx: ToolContext,
   options: SendFileOptions,
 ): Promise<ToolResult> {
-  const fetched = await fetchRemote(url, options);
+  const { urlPolicy } = options;
+  if (!urlPolicy) return { content: "Sending a file by URL is not available on this daemon.", isError: true };
+  // Fetched here rather than handed to the platform, which would fetch the address itself (`remote-file.ts`).
+  const fetched = await fetchFile(url, { ...options, urlPolicy });
   if ("error" in fetched) return { content: fetched.error, isError: true };
 
   const named = nameRemote(url, fetched.contentType);
@@ -246,7 +126,7 @@ async function sendRemote(
     ...(captionOf(args) ? { caption: captionOf(args) } : {}),
   });
 
-  if (!sent.delivered) return { content: undelivered(named.filename, sent.refused), isError: true };
+  if (!sent.delivered) return { content: undelivered(named.filename, sent), isError: true };
 
   log.info("remote file sent to chat", {
     agent_id: ctx.agentId,
@@ -265,12 +145,51 @@ function captionOf(args: Record<string, unknown>): string | undefined {
   return typeof args.text === "string" && args.text.trim() ? args.text.trim() : undefined;
 }
 
+/** The end of a set that did not go out: refused for good, in the platform's words, or else held and tried again. */
+export interface MissedFiles {
+  files: readonly Attachment[];
+  refused?: string;
+  /** The first of them was still on its way when its time ran out (`SendAttachmentResult`). */
+  underWay?: true;
+}
+
+/** What a send of files through the port comes to (`SendAttachmentResult`). */
+interface SentFiles {
+  ids: string[];
+  delivered: boolean;
+  refused?: string;
+  underWay?: true;
+  held?: true;
+  missed?: MissedFiles;
+}
+
+/** A file that may still arrive, as the agent is told it: not a failure to make up for by sending it once more. */
+export function stillOnItsWay(files: readonly Pick<Attachment, "filename">[], why: string): string {
+  const [first, ...rest] = files.map((file) => `\`${file.filename ?? "file"}\``);
+  const others = rest.length ? ` Not sent at all: ${rest.join(", ")}.` : "";
+  return `${first}: ${why}. Do not send it again before asking whether it arrived.${others}`;
+}
+
+/** A send that arrived in part, as the agent is told it: what is there, what is not, and why. */
+export function partlyArrived(all: readonly Attachment[], missed: MissedFiles): string {
+  const named = (files: readonly Attachment[]) => files.map((file) => `\`${file.filename ?? "file"}\``).join(", ");
+  const landed = all.slice(0, all.length - missed.files.length);
+  const arrived = landed.length ? `Only ${named(landed)} arrived.` : "No file arrived.";
+  if (missed.underWay) return `${arrived} ${stillOnItsWay(missed.files, missed.refused ?? "")}`;
+  return missed.refused
+    ? `${arrived} The platform refused the rest (${named(missed.files)}): ${missed.refused}. Sending them again here will not help.`
+    : `${arrived} The rest (${named(missed.files)}) is still being sent and arrives when the connection allows. Do not send it again.`;
+}
+
 /** A set through the port for one file, in order, stopping at the first that does not arrive. */
-async function oneByOne(files: readonly Attachment[], ctx: ToolContext, options: SendFileOptions): Promise<{ ids: string[]; delivered: boolean; refused?: string }> {
+async function oneByOne(files: readonly Attachment[], ctx: ToolContext, options: SendFileOptions): Promise<SentFiles> {
   const ids: string[] = [];
-  for (const file of files) {
+  for (const [at, file] of files.entries()) {
     const sent = await options.send(ctx, file);
-    if (!sent.delivered) return { ids, delivered: false, ...(sent.refused ? { refused: sent.refused } : {}) };
+    if (!sent.delivered) {
+      const why = { ...(sent.refused ? { refused: sent.refused } : {}), ...(sent.underWay ? { underWay: true as const } : {}) };
+      return at === 0 ? { ids, delivered: false, ...why, ...(sent.held ? { held: true } : {}) } : { ids, delivered: true, missed: { files: files.slice(at), ...why } };
+    }
     ids.push(...sent.ids);
   }
   return { ids, delivered: true };
@@ -315,13 +234,17 @@ async function sendSeveral(paths: readonly string[], args: Record<string, unknow
   const sent = options.sendTogether ? await options.sendTogether(ctx, files) : await oneByOne(files, ctx, options);
   const names = files.map((file) => `\`${file.filename}\``).join(", ");
   if (!sent.delivered) {
+    if (sent.underWay) return { content: stillOnItsWay(files, sent.refused ?? ""), isError: true };
     return {
       content: sent.refused
         ? `The ${files.length} files could not be delivered, because the platform refused them: ${sent.refused}. Sending them again here will not help.`
-        : `The ${files.length} files could not be delivered: the gateway did not accept them. They may arrive when the connection recovers.`,
+        : sent.held
+          ? `The ${files.length} files are not there yet: the connection is down just now, and they go out when it is back. Do not send them again before asking whether they arrived.`
+          : `The ${files.length} files could not be delivered: this chat has no connection to go out on.`,
       isError: true,
     };
   }
+  if (sent.missed) return { content: partlyArrived(files, sent.missed), isError: true };
   const bytes = files.reduce((sum, file) => sum + (file.size ?? 0), 0);
   log.info("files sent to chat", { agent_id: ctx.agentId, chat_id: ctx.chatId, files: files.length, bytes });
   return { content: `Sent ${files.length} files (${formatBytes(bytes)}) ${wentTo(ctx)}, together and in this order: ${names}.`, isError: false };
@@ -383,7 +306,8 @@ export async function sendHere(args: Record<string, unknown>, ctx: ToolContext, 
   // A gateway that buffered instead of sending, or one that is gone. Reporting success there
   // would have the agent tell the operator a file arrived that did not — and reporting failure
   // when a transport simply has no message ids was the mirror of that, which is what shipped.
-  if (!sent.delivered) return { content: undelivered(filename, sent.refused), isError: true };
+  if (!sent.delivered) return { content: undelivered(filename, sent), isError: true };
+  if (sent.missed) return { content: partlyArrived([attachment], sent.missed), isError: true };
 
   log.info("file sent to chat", {
     agent_id: ctx.agentId,
@@ -409,7 +333,7 @@ export async function sendTextFile(options: Pick<SendFileOptions, "send"> & File
   if (holdsCredential(text, options.childEnv?.(ctx.agentId), options.daemonValues?.())) return "it holds the value of a credential, and a file sent to a chat goes as it is: nothing can mask it there.";
   const extension = extname(filename).toLowerCase();
   const sent = await options.send(ctx, { type: TYPE_BY_EXTENSION[extension] ?? "file", buffer, mimeType: MIME_BY_EXTENSION[extension] ?? "text/plain", filename, size: buffer.byteLength });
-  if (!sent.delivered) return undelivered(filename, sent.refused);
+  if (!sent.delivered) return undelivered(filename, sent);
   log.info("file sent to chat", { agent_id: ctx.agentId, chat_id: ctx.chatId, filename, bytes: buffer.byteLength });
   return null;
 }
@@ -418,8 +342,10 @@ export async function sendTextFile(options: Pick<SendFileOptions, "send"> & File
  * Why a file did not arrive, as the agent is told it. A refusal is final and says so, in the platform's words — "it
  * may arrive later" would have the agent tell someone to wait for a file the chat will never take.
  */
-function undelivered(filename: string, refused: string | undefined): string {
+function undelivered(filename: string, { refused, underWay, held }: Pick<SentFiles, "refused" | "underWay" | "held">): string {
+  if (underWay) return stillOnItsWay([{ filename }], refused ?? "");
+  if (held) return `\`${filename}\` is not there yet: the connection is down just now, and it goes out when it is back. Do not send it again before asking whether it arrived.`;
   return refused
     ? `\`${filename}\` could not be delivered, because the platform refused it: ${refused}. Sending it again here will not help.`
-    : `\`${filename}\` could not be delivered: the gateway did not accept it. It may arrive when the connection recovers.`;
+    : `\`${filename}\` could not be delivered: this chat has no connection to go out on.`;
 }

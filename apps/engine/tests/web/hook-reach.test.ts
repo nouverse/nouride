@@ -19,7 +19,7 @@ import { UserStore } from "@/modules/users/users.store.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import type { CronScheduler } from "@/modules/cron/scheduler.ts";
-import { mountHooks } from "@/modules/web/hooks.ts";
+import { mountHooks, webhookUrl } from "@/modules/web/hooks.ts";
 import { HookTests, TEST_HEADER, hookReach, sendReachTest } from "@/modules/web/hook-reach.ts";
 import { mountControlRoutes } from "@/modules/web/control/index.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
@@ -95,7 +95,7 @@ describe("the test, end to end", () => {
   /** The hook route on `hooks`, sharing `tests`; the scheduler records what it would have run. */
   function mount(tests: HookTests): void {
     const scheduler = {
-      isRunning: () => false,
+      refusal: () => null,
       runNow: async (id: string) => {
         runs.push(id);
         return { status: "success" };
@@ -219,4 +219,10 @@ describe("the test, end to end", () => {
       expect(store.get(job.id)?.reachTest).toBeUndefined();
     });
   });
+});
+
+test("a webhook's address at an IPv6 host is a URL", () => {
+  const { url } = webhookUrl({ publicUrl: "", host: "::1", port: 8080 }, "tok");
+  expect(url).toBe("http://[::1]:8080/hooks/tok");
+  expect(new URL(url).port).toBe("8080");
 });

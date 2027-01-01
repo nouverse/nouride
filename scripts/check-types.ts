@@ -17,16 +17,15 @@
  * the whole container down — and it did, repeatedly, whenever an agent was asked to check the
  * codebase.
  *
- * The numbers, measured rather than assumed: one `tsc` on `apps/engine` peaks at **694 MB**, and one
- * on a small package at **246 MB**. Twelve at once is three to four gigabytes against two, with the
+ * The numbers, measured rather than assumed: one `tsc` on `apps/engine` peaked at **694 MB** then, and one
+ * on a small package at **246 MB**. Twelve at once was three to four gigabytes against two, with the
  * daemon, six agents and nine gateway connections living in the same container. `bun test` over the
  * whole suite, by contrast, peaks at 556 MB and finishes in 28 seconds *on that box* — it was never
  * the problem, and the tests were being blamed for something the typechecker did.
  *
- * So the width of the pool is derived from the machine instead of from the project count. A laptop
- * runs as many as its cores and memory allow; the LXC runs two and survives. `NOURIDE_TYPECHECK_JOBS` overrides it for anyone
-
- * who knows better than the arithmetic.
+ * So the width of the pool is derived from the machine instead of from the project count, by what each project takes
+ * today (`typecheck-pool.ts`). A laptop runs as many as its cores and memory allow. `NOURIDE_TYPECHECK_JOBS` overrides
+ * it for anyone who knows better than the arithmetic.
  *
  * This file is itself tooling, so it is exempt from the Bun and Node rules the engine follows.
  */
@@ -36,6 +35,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { generateRouteTree } from "../apps/dashboard/scripts/routes.ts";
 import { NOT_FOR_TSC, proProjects, publicProjects } from "./lint-sources.ts";
+import { jobsThatFit, LONG_POLES, tscEnv } from "./typecheck-pool.ts";
 import { installsInTsc, notInstalled } from "./uninstalled.ts";
 
 /** Repo root — this script lives in `scripts/`. */
@@ -59,19 +59,16 @@ const PRO = proProjects(ROOT);
  * Biggest first. The pool hands out work in order, so starting the long pole early is the difference between finishing
  * with one straggler and finishing with eleven idle slots. The rest follow in path order.
  */
-const LONG_POLES = ["apps/engine", "apps/dashboard/tests", "apps/dashboard"];
+const first = Object.keys(LONG_POLES);
 
 function rank(project: string): number {
-  const at = LONG_POLES.indexOf(project);
-  return at === -1 ? LONG_POLES.length : at;
+  const at = first.indexOf(project);
+  return at === -1 ? first.length : at;
 }
 
 const PROJECTS = [...publicProjects(ROOT).filter((project) => !(project in NOT_FOR_TSC)), ...PRO.projects].sort(
   (a, b) => rank(a) - rank(b) || a.localeCompare(b),
 );
-
-/** Measured peak for the heaviest project, rounded up. The budget one slot must be able to cover. */
-const MB_PER_JOB = 700;
 
 /**
  * What this machine will actually lend us, in MB.
@@ -95,10 +92,7 @@ function availableMb(): number {
 function jobLimit(): number {
   const override = Number(process.env.NOURIDE_TYPECHECK_JOBS);
   if (Number.isInteger(override) && override > 0) return Math.min(override, PROJECTS.length);
-
-  const byCpu = Math.max(1, cpus().length);
-  const byMemory = Math.max(1, Math.floor(availableMb() / MB_PER_JOB));
-  return Math.max(1, Math.min(byCpu, byMemory, PROJECTS.length));
+  return jobsThatFit(PROJECTS, cpus().length, availableMb());
 }
 
 interface Result {
@@ -111,6 +105,7 @@ async function typecheck(project: string): Promise<Result> {
   // From the root, so the paths in its output are relative to it — `installsInTsc` reads them.
   const proc = Bun.spawn(["bun", "x", "tsc", "--noEmit", "--skipLibCheck", "-p", project], {
     cwd: ROOT,
+    env: tscEnv(process.env),
     stdout: "pipe",
     stderr: "pipe",
   });

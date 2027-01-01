@@ -19,6 +19,12 @@ export function uses(entries: readonly (readonly [use: string, does: string])[])
   return entries.map(([use, does]) => `\`${use}\`: ${does}`).join("\n");
 }
 
+/** An agent as its person knows it: by its name, or by its id where it is no longer here to say one. */
+export const agentNamed =
+  (ctx: HookContext) =>
+  (agentId: string): string =>
+    ctx.deps.registry.get(agentId)?.config.displayName || agentId;
+
 /** A list's title, in bold, with how many it holds where that is worth a glance. */
 export function titled(title: string, count?: number): string {
   return `**${title}**${count === undefined ? "" : ` (${count})`}`;

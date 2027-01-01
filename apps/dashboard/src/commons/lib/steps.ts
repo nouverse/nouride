@@ -72,10 +72,12 @@ export function turnTokens(input: number | undefined, output: number | undefined
 /** `480ms`, `12s`, `3m 44s`. Whole seconds: a tenth of a second is noise at this scale. */
 export function formatDuration(ms: number | undefined): string {
   if (ms === undefined) return "";
-  if (ms < 1000) return `${Math.max(0, Math.round(ms))}ms`;
-  if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
-  const minutes = Math.floor(ms / 60_000);
-  const seconds = Math.round((ms % 60_000) / 1000);
+  if (Math.round(ms) < 1000) return `${Math.max(0, Math.round(ms))}ms`;
+  // Rounded once, then split: rounding the remainder alone said "1m 60s".
+  const total = Math.round(ms / 1000);
+  if (total < 60) return `${total}s`;
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
   return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
 }
 

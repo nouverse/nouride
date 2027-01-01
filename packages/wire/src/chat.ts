@@ -76,6 +76,8 @@ export interface SessionSummary {
   kind?: "private" | "group" | "room" | "job";
   /** The person a private chat is with, by People: what an admin's Everyone sets it apart under. Absent for nobody's. */
   person?: { key: string; name: string };
+  /** The connected app that began it, by name: its messages are the app's, for the person it is connected for. */
+  app?: string;
 }
 
 /**
@@ -314,6 +316,8 @@ export interface TurnAttachment {
   kind: string;
   bytes?: number;
   direction: "in" | "out";
+  /** What the agent wrote under a file it sent, in Markdown. Absent where it wrote nothing. */
+  caption?: string;
   url?: string;
   /**
    * For a file an agent sent from one of its artifact's pages: that page, as a step's `page` names one
@@ -436,10 +440,12 @@ export interface ChatSession {
   chatId: string;
   gatewayId: string;
   updatedAt: number;
-  /** False for a conversation that happened on Telegram or Discord: readable here, answered there. */
+  /** False for a conversation that happened on Telegram, on Discord or in a connected app: readable here, answered there. */
   writable: boolean;
   /** Its name as the lists show it, where it is one a person can change (`PUT /sessions/:id/title`): not a room's, a group's or a mission's. */
   title?: string;
+  /** The connected app that began it, by name (`SessionSummary.app`). */
+  app?: string;
 }
 
 /**

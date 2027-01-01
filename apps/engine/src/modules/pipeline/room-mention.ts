@@ -23,8 +23,8 @@ import type { AgentRegistry } from "@nouride/persona";
 import type { GlobalConfig, LoadedAgent, MessageEnvelope } from "@nouride/shared";
 import type { HookRegistry } from "@/modules/hooks/registry.ts";
 import type { GroupMentionHookPort, MentionSource } from "@/modules/hooks/types.ts";
-import { isPlatformMention, parseCommand } from "@/modules/hooks/parse.ts";
-import { isEdit } from "./edit-rules.ts";
+import { isPlatformMention } from "@/modules/hooks/parse.ts";
+import { commandIn } from "./command-in.ts";
 import { isSystemEvent } from "./deps.ts";
 import type { RoomsPort } from "@/modules/rooms/rooms.store.ts";
 import type { RoomMentionPort } from "./room-mention.store.ts";
@@ -143,8 +143,8 @@ export async function answerGroupCommand(
   },
   envelope: MessageEnvelope,
 ): Promise<boolean> {
-  if (isEdit(envelope) || envelope.senderIsBot || isSystemEvent(envelope)) return false;
-  const command = parseCommand(envelope.text);
+  if (envelope.senderIsBot || isSystemEvent(envelope)) return false;
+  const command = commandIn(envelope);
   if (!command || !o.hooks.aboutTheGroup(command.command, envelope.chatType)) return false;
   if (envelope.text.trim().split(/\s+/)[0]!.includes("@")) return false;
   const named = o.config.daemon.orchestrator;

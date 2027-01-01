@@ -349,7 +349,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     cwd: options.installDir,
     // An install takes longer than a command's 30 seconds: `npm i -g` of a coding CLI was cut off at them on the live
     // box, reported as failed, and finished all the same (0.8.1). The longest a foreground command may have, unless asked.
-    ...(typeof args.timeout_ms === "number" ? { timeout_ms: args.timeout_ms } : installs(cliArgv(args) ?? []) ? { timeout_ms: INSTALL_TIMEOUT_MS } : {}),
+    ...(typeof args.timeout_ms === "number" && args.timeout_ms > 0 ? { timeout_ms: args.timeout_ms } : installs(cliArgv(args) ?? []) ? { timeout_ms: INSTALL_TIMEOUT_MS } : {}),
     ...(onOwnCli(args, ctx) ? { background: true } : typeof args.background === "boolean" ? { background: args.background } : updatesCli(cliArgv(args) ?? []) ? { background: true } : {}),
     ...(typeof args.on_complete === "string" ? { on_complete: args.on_complete } : {}),
     /**

@@ -14,9 +14,9 @@
  * local time is at each — is correct but formats a date on every minute of the search, and
  * `0 0 29 2 *` then means four million `Intl` calls before it answers.
  *
- * DST is handled by construction: the wall clock is what the expression talks about, and
- * `epochFromZoned` resolves it against the offset in force on that day. A repeated hour fires
- * twice and a skipped hour does not fire — the same behaviour as the wall clock on the wall.
+ * DST: an expression whose hour field holds every hour (`*\/5 * * * *`, `0 * * * *`) runs by instants, so the hour the
+ * clock repeats has its runs twice and nothing is silent for that hour. One at set hours (`30 1 * * *`) names a time of
+ * day and runs once on such a day; one whose time spring skips is resolved by `epochFromZoned`.
  *
  * ## Day-of-month and day-of-week are OR, not AND
  *
@@ -162,9 +162,11 @@ function zonedWall(epochMs: number, tz: string): Wall {
 
 /** The zone's offset from UTC at an instant, in milliseconds. */
 function offsetAt(epochMs: number, tz: string): number {
-  const w = zonedWall(epochMs, tz);
-  return Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute) - Math.floor(epochMs / 60_000) * 60_000;
+  return asUtc(zonedWall(epochMs, tz)) - Math.floor(epochMs / 60_000) * 60_000;
 }
+
+/** These fields read as if they were UTC's. */
+const asUtc = (wall: Wall): number => Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute);
 
 /**
  * The instant at which `tz`'s wall clock reads these fields.
@@ -175,9 +177,27 @@ function offsetAt(epochMs: number, tz: string): number {
  * the clock jumps to.
  */
 function epochFromZoned(wall: Wall, tz: string): number {
-  const naive = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute);
+  const naive = asUtc(wall);
   const first = naive - offsetAt(naive, tz);
   return naive - offsetAt(first, tz);
+}
+
+/** The most any zone's clock is set back at once. */
+const MOST_SET_BACK_MS = 2 * 3_600_000;
+
+/** Every instant at which `tz`'s wall clock reads these fields, the first before the second: two in an hour it repeats, none in one it skips. */
+function instantsOf(wall: Wall, tz: string): number[] {
+  const naive = asUtc(wall);
+  const found = [-86_400_000, 86_400_000].map((aside) => naive - offsetAt(naive + aside, tz));
+  return [...new Set(found)].filter((at) => {
+    const read = zonedWall(at, tz);
+    return read.day === wall.day && read.hour === wall.hour && read.minute === wall.minute;
+  });
+}
+
+function nextMinute(wall: Wall): Wall {
+  const d = new Date(Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute + 1));
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes() };
 }
 
 /** Calendar arithmetic on wall-clock fields. No timezone involved — this is a date, not an instant. */
@@ -215,6 +235,27 @@ function dayMatches(parsed: ParsedCron, wall: Wall): boolean {
  */
 const SEARCH_LIMIT = 5000;
 
+/** The first reading of a clock from this one on that the expression names, in the order a calendar has them. */
+function nextReading(parsed: ParsedCron, from: Wall): Wall {
+  let wall = from;
+  for (let guard = 0; guard < SEARCH_LIMIT; guard++) {
+    if (!parsed.month.values.has(wall.month)) {
+      // Skip the whole month rather than 30 days one at a time.
+      const first: Wall = { year: wall.year, month: wall.month, day: 1, hour: 0, minute: 0 };
+      const next = addDays(first, 32);
+      wall = { year: next.year, month: next.month, day: 1, hour: 0, minute: 0 };
+    } else if (!dayMatches(parsed, wall)) wall = { ...addDays(wall, 1), hour: 0, minute: 0 };
+    else if (!parsed.hour.values.has(wall.hour)) wall = wall.hour === 23 ? { ...addDays(wall, 1), hour: 0, minute: 0 } : { ...wall, hour: wall.hour + 1, minute: 0 };
+    else if (!parsed.minute.values.has(wall.minute)) wall = nextMinute(wall);
+    else return wall;
+  }
+
+  throw new CronParseError(
+    "cron",
+    "no occurrence within the next several years: check the day-of-month and month fields",
+  );
+}
+
 /**
  * The first instant strictly after `after` at which `expr` is due.
  *
@@ -224,46 +265,30 @@ const SEARCH_LIMIT = 5000;
  */
 export function nextCronOccurrence(parsed: ParsedCron, after: number, tz: string): number {
   // Start at the next whole minute: cron has minute resolution, and `after` is usually "now".
-  let wall = zonedWall(Math.floor(after / 60_000) * 60_000 + 60_000, tz);
+  const start = Math.floor(after / 60_000) * 60_000 + 60_000;
+  let wall = nextReading(parsed, zonedWall(start, tz));
 
-  for (let guard = 0; guard < SEARCH_LIMIT; guard++) {
-    if (!parsed.month.values.has(wall.month)) {
-      // Skip the whole month rather than 30 days one at a time.
-      const first: Wall = { year: wall.year, month: wall.month, day: 1, hour: 0, minute: 0 };
-      const next = addDays(first, 32);
-      wall = { year: next.year, month: next.month, day: 1, hour: 0, minute: 0 };
-      continue;
+  if (parsed.hour.values.size < 24) {
+    for (;;) {
+      const epoch = epochFromZoned(wall, tz);
+      // A DST spring-forward can map a wall time to an instant at or before where we started.
+      // Stepping past it is right: that minute did not exist on that day.
+      if (epoch > after) return epoch;
+      wall = nextReading(parsed, nextMinute(wall));
     }
-    if (!dayMatches(parsed, wall)) {
-      wall = { ...addDays(wall, 1), hour: 0, minute: 0 };
-      continue;
-    }
-    if (!parsed.hour.values.has(wall.hour)) {
-      wall = wall.hour === 23
-        ? { ...addDays(wall, 1), hour: 0, minute: 0 }
-        : { ...wall, hour: wall.hour + 1, minute: 0 };
-      continue;
-    }
-    if (!parsed.minute.values.has(wall.minute)) {
-      wall = wall.minute === 59
-        ? (wall.hour === 23
-            ? { ...addDays(wall, 1), hour: 0, minute: 0 }
-            : { ...wall, hour: wall.hour + 1, minute: 0 })
-        : { ...wall, minute: wall.minute + 1 };
-      continue;
-    }
-
-    const epoch = epochFromZoned(wall, tz);
-    // A DST spring-forward can map a wall time to an instant at or before where we started.
-    // Stepping past it is right: that minute did not exist on that day.
-    if (epoch > after) return epoch;
-    wall = { ...wall, minute: wall.minute + 1 };
   }
 
-  throw new CronParseError(
-    "cron",
-    "no occurrence within the next several years: check the day-of-month and month fields",
-  );
+  // By instants. Where the clock is not changed on the way to the next reading, that is the one.
+  const offset = offsetAt(start, tz);
+  const next = asUtc(wall) - offset;
+  if (next - start < MOST_SET_BACK_MS && offsetAt(next, tz) === offset) return next;
+  // Where it may be, a reading that has been comes once more: looked for from as far back as a clock is set.
+  wall = nextReading(parsed, zonedWall(start - MOST_SET_BACK_MS, tz));
+  for (;;) {
+    const at = instantsOf(wall, tz).find((one) => one > after);
+    if (at !== undefined) return at;
+    wall = nextReading(parsed, nextMinute(wall));
+  }
 }
 
 /** Rejects an unknown zone at creation, rather than at 3am on the first run. */

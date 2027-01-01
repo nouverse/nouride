@@ -7,6 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import { JOB_QUIET_MINUTES_MAX } from "@nouride/shared";
 import { settingField } from "@/modules/config/by-key/fields.ts";
+import { dailyCostRefusal } from "@/modules/config/settings/policy.ts";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
 import { readConfigText } from "@/modules/config/global/index.ts";
 import { describeConfig } from "@/modules/config/schema.ts";
@@ -63,5 +64,12 @@ describe("the ends a save keeps", () => {
       const days = within(path)[1]!;
       expect({ path, over: await ok(settings.setRetentionDays({ scope, days: days + 1, actor: "test" })), at: await ok(settings.setRetentionDays({ scope, days, actor: "test" })) }).toEqual({ path, over: false, at: true });
     }
+  });
+
+  test("a daily cap takes every amount of dollars and cents, and nothing finer", () => {
+    const refused = [];
+    for (let cents = 1; cents <= 100_000; cents += 1) if (dailyCostRefusal(Number((cents / 100).toFixed(2))) !== null) refused.push(cents);
+    expect(refused).toEqual([]);
+    for (const usd of [0.005, 1.234, 1e-7]) expect(dailyCostRefusal(usd)).toContain("two decimal places");
   });
 });

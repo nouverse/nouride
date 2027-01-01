@@ -13,7 +13,7 @@
  * cannot update.
  */
 
-import { ensureDir, join, readTextFileSync, removePath, renamePath, statFile } from "@nouride/runtime";
+import { ensureDir, join, readTextFileSync, removePath, renamePath, standsAt } from "@nouride/runtime";
 import { FAILED_SUFFIX, PENDING_FILE, ROLLED_BACK_FILE, SWAPPED } from "@/service/update-guard.ts";
 import { keptBuild, recordKeptBuild } from "./rollback.ts";
 
@@ -28,11 +28,9 @@ export interface PutAside {
   replaced: string | null;
 }
 
-const exists = (path: string) => statFile(path) !== null;
-
 /** What the guard left of the build it took out, or null where it left none. */
 export function putAside(installDir: string): PutAside | null {
-  const names = SWAPPED.filter((name) => exists(join(installDir, `${name}${FAILED_SUFFIX}`)));
+  const names = SWAPPED.filter((name) => standsAt(join(installDir, `${name}${FAILED_SUFFIX}`)));
   if (names.length === 0) return null;
   let marker: { from?: unknown; to?: unknown } = {};
   try {
@@ -74,7 +72,7 @@ export function takeAgain(installDir: string, aside: PutAside, current: { versio
     for (const name of aside.names) {
       const live = join(installDir, name);
       removePath(join(previous, name));
-      if (exists(live)) renamePath(live, join(previous, name));
+      if (standsAt(live)) renamePath(live, join(previous, name));
       moved.push(name);
       renamePath(join(installDir, `${name}${FAILED_SUFFIX}`), live);
     }
@@ -82,8 +80,8 @@ export function takeAgain(installDir: string, aside: PutAside, current: { versio
     for (const name of moved.toReversed()) {
       const live = join(installDir, name);
       try {
-        if (exists(live) && !exists(join(installDir, `${name}${FAILED_SUFFIX}`))) renamePath(live, join(installDir, `${name}${FAILED_SUFFIX}`));
-        if (exists(join(previous, name))) renamePath(join(previous, name), live);
+        if (standsAt(live) && !standsAt(join(installDir, `${name}${FAILED_SUFFIX}`))) renamePath(live, join(installDir, `${name}${FAILED_SUFFIX}`));
+        if (standsAt(join(previous, name))) renamePath(join(previous, name), live);
       } catch {
         // The error being reported is the one that started this.
       }

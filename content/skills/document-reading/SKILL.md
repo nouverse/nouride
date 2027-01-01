@@ -24,8 +24,9 @@ The SKILLS list gave you this file's path, ending in `document-reading/SKILL.md`
 command, e.g. `python3 /opt/nouride/skills/document-reading/scripts/doc.py inspect report.xlsx`.
 
 It needs only `python3`. It uses pypdf, poppler (`pdftotext`) or LibreOffice when a format needs them and tells you
-what to install when they are missing. It never prints a traceback. Exit codes: `0` done, `1` bad arguments,
-`2` the file cannot be read as it is (the message says why), `3` a program is missing (the message says which).
+what to install when they are missing. It never prints a traceback. Exit codes: `0` done, `1` bad arguments or a
+fault beside the document (a full disk), `2` the file cannot be read as it is (the message says why), `3` a program is
+missing (the message says which).
 
 ## Which command
 

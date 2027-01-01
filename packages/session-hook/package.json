@@ -1,0 +1,14 @@
+{
+  "name": "@nouride/session-hook",
+  "description": "What a coding app runs as its sessions start and end, on a computer without Nouride: it saves them to a Nouride elsewhere, and opens them with what that one remembers.",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@nouride/secrets": "workspace:*",
+    "@nouride/shared": "workspace:*"
+  }
+}

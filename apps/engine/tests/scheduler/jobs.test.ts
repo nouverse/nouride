@@ -9,10 +9,11 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { dirname, join } from "node:path";
-import { readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { ensureDir, removePath, statFile, type SqliteDb } from "@nouride/runtime";
 import { openAndMigrate } from "@/db/index.ts";
-import { jobLimits } from "@/modules/jobs/job-spawn.ts";
+import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
+import { jobLimits, jobSettings } from "@/modules/jobs/job-spawn.ts";
 import { JobStore, type JobCompletion } from "@/modules/jobs/jobs.store.ts";
 import { jobWakeMessage } from "@/modules/jobs/wake-text.ts";
 import { tempDir } from "../helpers.ts";
@@ -215,6 +216,34 @@ describe("finishing", () => {
 
     expect(await s.tail(job.id)).toContain("persisted");
     expect(s.get(job.id)?.logPath).toContain(job.id);
+  });
+
+  test("and that file takes no more than `tool_max_output_bytes` lets one command write, as it says when the job starts", async () => {
+    const config = { security: { ...DEFAULT_CONFIG.security, toolMaxOutputBytes: 5_000 } };
+    const s = new JobStore({ db, logDir: join(dir, "logs"), maxConcurrentPerAgent: 4, ...jobSettings(config) });
+    const sizeOf = async (argv: string[]) => {
+      const woken = waitForCompletion(s);
+      const job = run(s, argv);
+      await woken;
+      return statFile(s.get(job.id)!.logPath)!.size;
+    };
+    expect(await sizeOf(["seq", "1", "300000"])).toBeLessThan(80_000);
+    config.security.toolMaxOutputBytes = 3_000_000;
+    expect(await sizeOf(["seq", "1", "300000"])).toBe(1_988_895);
+  });
+
+  test("the end of a log is read as the end alone, however long the log is", async () => {
+    const s = store();
+    const woken = waitForCompletion(s);
+    const job = run(s, ["echo", "began"]);
+    await woken;
+    const { logPath } = s.get(job.id)!;
+    // Three gigabytes on paper: read whole, it was the daemon's memory.
+    truncateSync(logPath, 3_000_000_000);
+    appendFileSync(logPath, "\nit ended like this: é\n");
+    const began = performance.now();
+    expect(await s.tail(job.id, 22)).toBe("…\nit ended like this: é\n");
+    expect(performance.now() - began).toBeLessThan(1_000);
   });
 
   test("a credential the command prints never reaches the file — not even split across two writes (S5)", async () => {

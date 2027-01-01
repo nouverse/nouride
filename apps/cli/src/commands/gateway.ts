@@ -20,7 +20,8 @@ export async function gateway(client: Client, args: string[]): Promise<void> {
   }
 
   if (action === "restart") {
-    if (!id) usageError("Which gateway?", `Try one of: ${status.gateways.map((g) => g.id).join(", ")}`);
+    const ids = status.gateways.map((g) => g.id).join(", ");
+    if (!id) usageError("Which gateway?", `Try one of: ${ids}`);
     /**
      * Same rule as `nouride restart`, for the same reason.
      *
@@ -38,8 +39,14 @@ export async function gateway(client: Client, args: string[]): Promise<void> {
         ),
       );
     }
-    if (wake) await scheduleWakeUp(client, wake);
-    const result = await client.post<AckResponse>(`/gateways/${id}/restart`);
+    // Before the follow-up: a mistyped id left one behind that woke the agent about a restart that never was.
+    if (!status.gateways.some((g) => g.id === id)) fail(`no gateway "${id}"`, `Try one of: ${ids}`);
+    const job = wake ? await scheduleWakeUp(client, { ...wake, since: `A restart of the connection ${id} was asked for` }) : undefined;
+    const result = await client.softPost<AckResponse>(`/gateways/${id}/restart`).catch(async (err: Error & { hint?: string; status?: number }) => {
+      // Refused, so nothing restarted. A request that got no answer may have, and keeps its follow-up.
+      if (job && err.status !== undefined && err.status < 500) await client.del(`/cron/${job}`);
+      return fail(err.message, err.hint);
+    });
     return say(`${GREEN}✓${RESET} restarted ${id}, now ${result.status}`);
   }
 
@@ -74,28 +81,26 @@ export async function gateway(client: Client, args: string[]): Promise<void> {
       if (!token) return fail("--stdin was given but nothing arrived on stdin");
     }
     const tokenSecret = flag("token-secret");
-    if (tokenSecret && !token) {
-      /**
-       * A stored secret is referenced by writing the config without a token.
-       *
-       * `saveGateway` derives the secret name from the instance, so the honest way to reuse an
-       * existing one is to store it under that name first. Said rather than silently ignored.
-       */
-      say(`${DIM}  using the stored secret: make sure it is named for this instance${RESET}`);
-    }
+    if (has("enabled") && has("disabled")) usageError("Give --enabled or --disabled, not both.");
+    // `set` says nothing about it unless asked, or a change of agent switches a bot that was turned off back on.
+    const enabled = has("disabled") ? false : has("enabled") || action === "add" ? true : undefined;
 
     const result = await client.post<AckResponse>("/gateways", {
       platform,
       name: instance,
-      enabled: !has("disabled"),
+      ...(enabled === undefined ? {} : { enabled }),
       ...(token ? { token } : {}),
+      ...(tokenSecret ? { tokenSecret } : {}),
       ...(flag("agent") ? { agent: flag("agent") } : {}),
       ...(flag("session-dir") ? { sessionDir: flag("session-dir") } : {}),
     });
     // A gateway is a socket opened at boot: the config is written, and nothing listens on it until the restart.
     saidSaved(`${BOLD}${platform}:${instance}${RESET}`, result, `nouride restart --then "confirm ${platform}:${instance} connected"`);
+    // As the connection now is: `set` may have left one that was off, off.
+    const off = action === "set" ? (await client.get<{ gateways: { id: string; enabled: boolean }[] }>("/gateways")).gateways.some((g) => g.id === `${platform}:${instance.toLowerCase()}` && !g.enabled) : has("disabled");
+    if (action === "set" && off) say(`${DIM}  it is off: --enabled switches it on${RESET}`);
     // A number is linked by a scan, not by this command: where its code is, said once, since nothing else on a terminal does.
-    if (platform === "whatsapp" && !has("disabled")) {
+    if (platform === "whatsapp" && !off) {
       say(`${DIM}  This number's code to scan is on ${flag("agent") ? `${flag("agent")}'s` : "its agent's"} Connections page in the dashboard once it has started. Scan it from the phone that holds the number.${RESET}`);
     }
     return;
@@ -105,7 +110,9 @@ export async function gateway(client: Client, args: string[]): Promise<void> {
     if (!id) usageError("Which gateway?", "nouride gateway rm <platform:instance>");
     // Applied when the daemon could take the connection down itself; a restart otherwise (`removeGateway`).
     const removed = await client.del<AckResponse>(`/gateways/${encodeURIComponent(id)}`);
-    return saidSaved(`removed ${BOLD}${id}${RESET} ${DIM}(its sessions and history stay)${RESET}`, removed);
+    saidSaved(`removed ${BOLD}${id}${RESET} ${DIM}(its sessions and history stay)${RESET}`, removed);
+    if (removed.stillNamed) say(`${YELLOW}Take ${id} out of [channels] in the config.toml of ${removed.stillNamed.join(", ")}: it could not be changed, and an agent that names it does not load.${RESET}`);
+    return;
   }
 
   usageError(

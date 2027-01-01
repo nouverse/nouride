@@ -15,7 +15,7 @@
  * The places an install names for itself stay this machine's: where its folders are, and where its dashboard listens.
  */
 
-import { databaseVersion, dirExists, ensureDir, extractTarGz, fileExistsSync, join, dirname, openWithPassphrase, parseToml, readBytesSync, readTextFileSync, removePath, renamePath, restrictDatabaseFiles, statFile, writeBytesSync } from "@nouride/runtime";
+import { databaseVersion, dirExists, ensureDir, extractTarGz, fileExistsSync, join, dirname, openWithPassphrase, parseToml, readBytesSync, readTextFileSync, removePath, renamePath, restrictDatabaseFiles, standsAt, statFile, WHOLE, writeBytesSync } from "@nouride/runtime";
 import { SecretStore, secretsOf, type StoredSecret } from "@nouride/secrets";
 import { createLogger, type GlobalConfig } from "@nouride/shared";
 import type { ImportReport } from "@nouride/wire";
@@ -27,15 +27,19 @@ import { openAndMigrate } from "@/db/index.ts";
 import { FLOOR_SCHEMA, MIGRATIONS } from "@/db/migrations.ts";
 import { removeTomlKey, upsertTomlTable } from "@/modules/config/edit.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
+import type { Mission } from "@/modules/missions/types.ts";
 import { EXPORT_FORMAT, placesOf, type ExportManifest } from "./archive.ts";
 import { recordImport } from "./held.ts";
 import { automationsOn, endEverySignIn } from "./transfer.store.ts";
 
 const log = createLogger("transfer");
 
+/** A write that failed for want of room: the disk, the account's share of it, or the largest file it may make. */
+const NO_ROOM = new Set(["ENOSPC", "EDQUOT", "EFBIG"]);
+
 export type ImportRefusal = {
   ok: false;
-  why: "not-an-export" | "cut-short" | "damaged" | "newer" | "older" | "passphrase";
+  why: "not-an-export" | "cut-short" | "no-room" | "damaged" | "newer" | "older" | "passphrase";
   /** For the log. */
   error: string;
   /** In everyday words, as the terminal says it; the page's are written at its route, from `why`. */
@@ -52,6 +56,13 @@ export interface OpenedImport {
   /** Its secrets, opened; null where it holds none. */
   secrets: Record<string, StoredSecret> | null;
 }
+
+/**
+ * Whether a mission goes on with no person's word: one at work or queued, and one that waits to try its model again or
+ * for approvals, which run out while an install is moved. Left as it waited, it was at work here within a minute of the
+ * daemon's start, before anyone said "Go live".
+ */
+const goesOnAlone = (mission: Pick<Mission, "status" | "waitKind">): boolean => mission.status !== "waiting" || mission.waitKind === "retry" || mission.waitKind === "approval";
 
 const refusal = (why: ImportRefusal["why"], error: string, plain: string, from?: string): ImportRefusal => ({ ok: false, why, error, plain, ...(from ? { from } : {}) });
 
@@ -81,6 +92,9 @@ export async function openImport(input: { file: string; staging: string; passphr
   try {
     await extractTarGz(input.file, input.staging);
   } catch (err) {
+    if (NO_ROOM.has((err as NodeJS.ErrnoException).code ?? "")) {
+      return refuse("no-room", `${input.file} could not be unpacked: ${String(err)}`, "There is not enough room on this machine's disk to open the file. Free some, then try again: the file itself may be fine.");
+    }
     return refuse("cut-short", `${input.file} could not be unpacked: ${err instanceof Error ? err.message : String(err)}`, "This file could not be read to its end. It may not be an export of Nouride, or it was cut short on its way here.");
   }
   let manifest: ExportManifest;
@@ -108,7 +122,7 @@ export async function openImport(input: { file: string; staging: string; passphr
     const sealed = join(input.staging, "secrets.sealed");
     try {
       if (!input.passphrase) throw new Error("no passphrase was given");
-      secrets = secretsOf(JSON.parse(new TextDecoder().decode(openWithPassphrase(input.passphrase, readBytesSync(sealed)))) as unknown, sealed);
+      secrets = secretsOf(JSON.parse(new TextDecoder().decode(openWithPassphrase(input.passphrase, readBytesSync(sealed, WHOLE)))) as unknown, sealed);
     } catch (err) {
       return refuse("passphrase", `the secrets in ${input.file} did not open: ${err instanceof Error ? err.message : String(err)}`, "That password does not open this file's secrets. It is the one typed when the file was made.");
     }
@@ -190,11 +204,13 @@ export async function applyImport(input: {
   /** What is at `path` moved into `kept`, and remembered: whatever is put at `path` after this is undone with it. */
   const aside = (path: string, name: string): void => {
     const kept = join(input.kept, name);
-    const had = statFile(path) !== null;
+    const had = standsAt(path);
+    if (had) {
+      ensureDir(dirname(kept));
+      renamePath(path, kept);
+    }
+    // Once it is moved: putting back removes what is at `path`, and of a rename refused that is the only copy.
     moved.push({ path, kept, had });
-    if (!had) return;
-    ensureDir(dirname(kept));
-    renamePath(path, kept);
   };
   const putBack = (): boolean => {
     let whole = true;
@@ -250,9 +266,12 @@ export async function applyImport(input: {
       const missions = new MissionStore(db);
       let paused = 0;
       for (const mission of missions.open()) {
-        if (mission.status === "waiting") continue;
-        // As a person's pause is kept (`person.ts`): it goes on from its checklist when someone says to.
-        Object.assign(mission, { status: "waiting", waitKind: "paused", pausedBy: "the import", pausedByAgent: null, reason: "paused by the import: this install was moved to another machine", updatedAt: now });
+        if (!goesOnAlone(mission)) continue;
+        // As a person's pause is kept (`person.ts`): it goes on from its checklist when someone says to. Nothing worked on
+        // it since the export was made, so its hours stand still from then: counted, a mission gone on with the next
+        // morning was at its time limit within a minute.
+        const waitingSince = mission.waitingSince ?? manifest.madeAt;
+        Object.assign(mission, { status: "waiting", waitKind: "paused", pausedBy: "the import", pausedByAgent: null, reason: "paused by the import: this install was moved to another machine", waitingSince, updatedAt: now });
         missions.save(mission);
         paused += 1;
       }
@@ -276,7 +295,10 @@ export async function applyImport(input: {
         kept: input.kept,
         live: false,
       };
-      recordImport(new DaemonStateStore(db), report);
+      const state = new DaemonStateStore(db);
+      // Commands a coding CLI had left running are the other machine's: no agent is told here that a restart stopped them.
+      state.set("cli-left-running", "{}");
+      recordImport(state, report);
     } finally {
       db.close();
     }

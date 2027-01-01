@@ -148,7 +148,7 @@ export function readToml(text: string): TomlDocument {
       i += 1;
     }
   };
-  /** Between the values of an array: whitespace, newlines and comments. */
+  /** Between the values of an array or an inline table: whitespace, newlines and comments. */
   const filler = () => {
     for (;;) {
       if (text[i] === " " || text[i] === "\t" || text[i] === "\n" || text[i] === "\r") i += 1;
@@ -175,28 +175,22 @@ export function readToml(text: string): TomlDocument {
       }
     }
     if (ch === "{") {
+      // On several lines, with comments and a last comma too, as TOML 1.1 has it and the daemon's own reader takes it.
       i += 1;
-      spaces();
-      if (text[i] === "}") {
-        i += 1;
-        return;
-      }
       for (;;) {
-        keyPath("=");
-        i += 1;
-        spaces();
-        skipValue();
-        spaces();
-        if (text[i] === ",") {
-          i += 1;
-          spaces();
-          continue;
-        }
+        filler();
         if (text[i] === "}") {
           i += 1;
           return;
         }
-        fail("expected \",\" or \"}\" in an inline table");
+        if (i >= text.length) fail("an inline table is not closed");
+        keyPath("=");
+        i += 1;
+        spaces();
+        skipValue();
+        filler();
+        if (text[i] === ",") i += 1;
+        else if (text[i] !== "}") fail("expected \",\" or \"}\" in an inline table");
       }
     }
     // A number, a boolean, a date: up to what ends a value. A date may hold one space, before its time.

@@ -4,7 +4,7 @@
  * store (`store.ts`) holds what this reads and writes it back.
  */
 
-import { fileExistsSync, join, readBytesSync, readTextFileSync, statFile } from "@nouride/runtime";
+import { fileExistsSync, join, readBytesSync, readTextFileSync, statFile, WHOLE } from "@nouride/runtime";
 import { SecretError } from "./store-error.ts";
 import { decodeStore, ENCRYPTED_FILE, fingerprintNeeded, PLAIN_FILE, secretsOf, type StoredSecret } from "./store-file.ts";
 import type { StoreKey } from "./store-key.ts";
@@ -29,14 +29,14 @@ export function readDisk(dataDir: string, keys: StoreKey[], lookAgain: () => Sto
   // `nouride secret decrypt` for an older version, and changed there, perhaps. The move encrypts it again.
   const plainIsNewer = (statFile(plain)?.mtimeMs ?? -1) > (statFile(enc)?.mtimeMs ?? Number.POSITIVE_INFINITY);
   if (fileExistsSync(enc) && !plainIsNewer) {
-    const bytes = readBytesSync(enc);
+    const bytes = readBytesSync(enc, WHOLE);
     const needed = fingerprintNeeded(bytes, enc);
     const key = keys.find((candidate) => candidate.fingerprint === needed) ?? lookAgain().find((candidate) => candidate.fingerprint === needed);
     if (!key) throw lockedOut(enc, needed, lookAgain());
     return { secrets: decodeStore(bytes, key, enc), format: "encrypted", lockedWith: key };
   }
   if (fileExistsSync(plain)) {
-    const secrets = Object.fromEntries(Object.entries(parseStored(readTextFileSync(plain), plain)).map(([name, value]) => [name, { value, fields: {} }]));
+    const secrets = Object.fromEntries(Object.entries(parseStored(readTextFileSync(plain, WHOLE), plain)).map(([name, value]) => [name, { value, fields: {} }]));
     return { secrets, format: "plain", lockedWith: null };
   }
   return { secrets: {}, format: "encrypted", lockedWith: null };
@@ -53,8 +53,8 @@ function lockedOut(path: string, needed: string, found: StoreKey[]): SecretError
 }
 
 /**
- * `secrets.json` as names and values. Refused, never read as empty, when it is not JSON: silently losing every stored
- * credential would look like an auth outage with no cause. Zero bytes are refused by name, for every read (`open`, and
+ * `secrets.json` as names and values. Refused, never read as empty, when it is not JSON or holds something else than
+ * names: silently losing every stored credential would look like an auth outage with no cause. Zero bytes are refused by name, for every read (`open`, and
  * `onDisk` under a write and `catchUp`): it is what a write cut off by a power cut leaves.
  */
 export function parseStored(raw: string, path: string): Record<string, string> {
@@ -70,7 +70,6 @@ export function parseStored(raw: string, path: string): Record<string, string> {
   } catch (err) {
     throw new SecretError(`${path} is not valid JSON: ${String(err)}`);
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
   return Object.fromEntries(Object.entries(secretsOf(parsed, path)).map(([name, entry]) => [name, entry.value]));
 }
 

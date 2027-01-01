@@ -1,6 +1,8 @@
 import type { AckResponse, SenderRow, Client } from "@nouride/cli-kit";
+import type { SenderAnswered } from "@nouride/wire";
 import { BOLD, DIM, GREEN, RED, RESET, say, usageError, usageLines, YELLOW, flagValue, hasFlag, knownAction } from "@nouride/cli-kit";
 import { saidSaved } from "../saved.ts";
+import { seen } from "../seen.ts";
 import { allowFrom } from "./access-list.ts";
 
 /**
@@ -18,7 +20,7 @@ export async function access(client: Client, args: string[]): Promise<void> {
     // Who they are, so an agent knows them by name everywhere — yourself, somebody known, or new.
     const as = hasFlag(args, "--me") ? "me" : flagValue(args, "--as") ? `person:${flagValue(args, "--as")}` : flagValue(args, "--new") ? "new" : "";
     const query = new URLSearchParams({ code: target, ...(as ? { as } : {}), ...(as === "new" ? { name: flagValue(args, "--new")! } : {}) });
-    const result = await client.post<AckResponse & { person?: { name: string } | null; warning?: string }>(`/access/approve?${query}`);
+    const result = seen(await client.post<AckResponse & { person?: { name: string } | null; warning?: string }>(`/access/approve?${query}`));
     const sender = result.sender;
     say(
       `${GREEN}✓${RESET} approved ${BOLD}${sender?.senderName ?? sender?.senderId}${RESET} ` +
@@ -55,13 +57,17 @@ export async function access(client: Client, args: string[]): Promise<void> {
     const from = flagValue(args, "--from");
     if (from !== undefined || hasFlag(args, "--from")) return allowFrom(client, { from, gateway: flagValue(args, "--gateway"), dryRun: hasFlag(args, "--dry-run") });
     if (!target || !target.includes(":")) {
-      usageLines(`nouride access allow <gateway:sender> [--name "<name>"]\ne.g. telegram:nouva:123456789`);
+      usageLines(`nouride access allow <gateway:sender> [--name "<name>"]\ne.g. whatsapp:main:+6281234567890, telegram:nouva:123456789 or telegram:nouva:@sam_lee`);
     }
-    const at = target.lastIndexOf(":");
+    const at = partsAt(target);
     const name = flagValue(args, "--name");
     const query = new URLSearchParams({ gateway: target.slice(0, at), sender: target.slice(at + 1), ...(name ? { name } : {}) });
-    await client.post(`/access/allow?${query}`);
-    return say(`${GREEN}✓${RESET} allowed ${target} ${DIM}(approved without a code; revoke or block it like any other)${RESET}`);
+    const { who, sender } = seen(await client.post<SenderAnswered>(`/access/allow?${query}`));
+    const called = sender?.senderName ? (who.endsWith(")") ? `${sender.senderName}, ${who}` : `${sender.senderName} (${who})`) : who;
+    say(`${GREEN}✓${RESET} allowed ${BOLD}${called}${RESET} on ${sender?.gatewayId}`);
+    // What their messages are matched by, where that is not what was just said: a number is WhatsApp's address of it.
+    const by = sender && !who.includes(sender.senderId) ? `Their messages are matched by ${sender.senderId}. ` : "";
+    return say(`${DIM}  ${by}Approved without a code; revoke or block them like anybody else.${RESET}`);
   }
 
   const done = action ? ANSWERED[action] : undefined;
@@ -71,24 +77,28 @@ export async function access(client: Client, args: string[]): Promise<void> {
     if (!target || !target.includes(":")) {
       usageError(`usage: nouride access ${action} <gateway:sender>`, "e.g. telegram:nouva:123456789");
     }
-    const at = target.lastIndexOf(":");
+    const at = partsAt(target);
     const query = `gateway=${encodeURIComponent(target.slice(0, at))}&sender=${encodeURIComponent(target.slice(at + 1))}`;
-    await client.post(`/access/${action}?${query}`);
-    return say(`${GREEN}✓${RESET} ${done} ${target}`);
+    const { who } = seen(await client.post<SenderAnswered>(`/access/${action}?${query}`));
+    return say(`${GREEN}✓${RESET} ${done} ${BOLD}${who}${RESET} on ${target.slice(0, at)}`);
   }
 
   const status = action && ["pending", "approved", "denied", "blocked"].includes(action) ? action : "";
   const find = flagValue(args, "--find");
   const query = new URLSearchParams({ ...(status ? { status } : {}), ...(find ? { q: find } : {}) }).toString();
-  const { senders, approvedTotal } = await client.get<{ senders: SenderRow[]; approvedTotal?: number }>(`/access${query ? `?${query}` : ""}`);
+  const { senders, approvedTotal } = seen(await client.get<{ senders: SenderRow[]; approvedTotal?: number }>(`/access${query ? `?${query}` : ""}`));
   if (!senders || senders.length === 0) return say(`${DIM}${find ? `nobody approved matches "${find}"` : "nobody has asked, and nobody is paired"}${RESET}`);
 
   for (const sender of senders) {
     const mark = MARK[sender.status];
-    const who = sender.senderName ? `${sender.senderName} ${DIM}(${sender.senderId})${RESET}` : sender.senderId;
+    // The username or number they were let in or kept out by, beside the account that turned out to be theirs.
+    const known = sender.knownAs ? `, known as ${sender.knownAs}` : "";
+    const who = sender.senderName ? `${sender.senderName} ${DIM}(${sender.senderId}${known})${RESET}` : `${sender.senderId}${DIM}${known}${RESET}`;
     say(`${mark} ${who} ${DIM}· ${sender.gatewayId}${sender.status === "blocked" ? " · blocked" : ""}${RESET}`);
     const left = sender.expiresAt ? Math.max(0, sender.expiresAt - Date.now()) : 0;
-    if (sender.status === "pending" && sender.code) {
+    if (sender.status === "pending" && sender.code && !sender.told) {
+      say(`    ${DIM}wrote, and got no answer: only who is let in is · nouride access approve ${sender.code}${RESET}`);
+    } else if (sender.status === "pending" && sender.code) {
       say(`    ${BOLD}${sender.code}${RESET} ${DIM}· expires in ${Math.round(left / 60000)}m · nouride access approve ${sender.code}${RESET}`);
     }
     if (sender.status === "denied") {
@@ -106,6 +116,16 @@ export async function access(client: Client, args: string[]): Promise<void> {
   say(`${DIM}nouride access allow --from <file> --gateway <connection> [--dry-run]${RESET}`);
   say(`${DIM}nouride access deny|block|revoke|reset|unblock <gateway:sender>${RESET}`);
   say(`${DIM}nouride access mode [allowlist|pair]${RESET}`);
+}
+
+/**
+ * Where `gateway:sender` parts: behind the connection's `platform:name`. The rest is the sender's, colons and all, as in
+ * a pasted `https://t.me/…`.
+ */
+function partsAt(target: string): number {
+  const first = target.indexOf(":");
+  const second = target.indexOf(":", first + 1);
+  return second < 0 ? first : second;
 }
 
 const MARK: Record<SenderRow["status"], string> = {

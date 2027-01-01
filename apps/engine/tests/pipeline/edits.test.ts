@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { MessageEnvelope, Tool } from "@nouride/shared";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
-import { EDIT_WINDOW_MS, recentEdit, sameWords } from "@/modules/pipeline/edit-rules.ts";
+import { EDIT_WINDOW_MS, editedPart, recentEdit, reviseWaiting, sameWords } from "@/modules/pipeline/edit-rules.ts";
 import { mergeEnvelopes } from "@/modules/pipeline/messages.ts";
 import { STEER_ACK_EDIT } from "@/modules/pipeline/steering.ts";
 import { envelope, eventually, FakeGateway, type scriptedOpenAI } from "../helpers.ts";
@@ -135,6 +135,83 @@ describe("an edit of a message still waiting for its turn", () => {
     const lines = b.records()[0]!.steps.filter((step) => step.kind === "steer");
     expect(lines.map((step) => step.text)).toEqual(["✎ use the staging DB"]);
     expect(lines[0]!.editOf).toBe("m2");
+  });
+});
+
+/**
+ * A picture and the words sent right after it are one message to the agent (`batcher.ts`), each with a row of its own in
+ * the inbox. An edit names one of the two: put in the place of both, a correction of the last lost the picture's caption;
+ * and one of the picture, which the burst does not go by, was answered with the old words and then again as an edit.
+ */
+describe("an edit of one message of a burst folded into one", () => {
+  const PICTURE = { type: "image", url: "file_1", mimeType: "image/jpeg" } as const;
+  /** The turn at work held, and behind it a picture with a caption and the words after it, still held together or in the queue as one. */
+  async function burst(at: "held" | "queued" = "held") {
+    const b = await bench([{ toolCalls: [{ id: "c1", name: "hold", args: {} }] }, { text: "done" }, { text: "Two eggs." }, { text: "again" }], { steer: false });
+    b.say("m1", "deploy it");
+    await b.hold.started();
+    b.say("m2", "the shoping list", { attachments: [PICTURE] });
+    b.say("m3", "how many eggs is taht?");
+    if (at === "queued") {
+      void b.pipeline.idle();
+      await eventually(() => b.pipeline.stats().waiting === 1, 4_000, "the burst queued");
+    }
+    return b;
+  }
+
+  test.each(["held", "queued"] as const)("the last of it, %s: its own words change, and the picture's caption stays", async (at) => {
+    const b = await burst(at);
+    b.edit("m3", "how many eggs is that?");
+    b.hold.release();
+    await b.pipeline.idle();
+    expect(b.prompts()).toEqual(["deploy it", "the shoping list\n\nhow many eggs is that?"]);
+    expect(b.requests).toHaveLength(3);
+  });
+
+  test.each(["held", "queued"] as const)("an earlier one, the picture itself, %s: its caption changes in place, and there is one answer", async (at) => {
+    const b = await burst(at);
+    b.edit("m2", "the shopping list");
+    b.hold.release();
+    await b.pipeline.idle();
+    expect(b.prompts()).toEqual(["deploy it", "the shopping list\n\nhow many eggs is taht?"]);
+    expect(b.requests).toHaveLength(3);
+  });
+
+  test("both, one after the other, and one of them again with the words it has", async () => {
+    const b = await burst();
+    b.edit("m2", "the shopping list");
+    b.edit("m3", "how many eggs is that?");
+    b.edit("m2", "the shopping  list");
+    b.hold.release();
+    await b.pipeline.idle();
+    expect(b.prompts()).toEqual(["deploy it", "the shopping list\n\nhow many eggs is that?"]);
+    expect(b.requests).toHaveLength(3);
+  });
+
+  test("each keeps a row with its own words, so a restart before the answer folds them together once", async () => {
+    const b = await burst();
+    b.edit("m3", "how many eggs is that?");
+    const row = (id: string) => b.inbox.find(`telegram:nouva:814:${id}`)!.envelope;
+    expect(row("m2")).toMatchObject({ text: "the shoping list", attachments: [PICTURE] });
+    expect(row("m3").text).toBe("how many eggs is that?");
+    expect(row("m3")).not.toHaveProperty("mergedIds");
+    expect(row("m3")).not.toHaveProperty("attachments");
+    const again = mergeEnvelopes(row("m2"), row("m3"));
+    expect(again.text).toBe("the shoping list\n\nhow many eggs is that?");
+    expect(again.attachments).toHaveLength(1);
+    b.hold.release();
+    await b.pipeline.idle();
+  });
+
+  test("words that answered another message are still looked for where they now stand", () => {
+    const picture = envelope({ id: "m2", text: "look" });
+    const reply = envelope({ id: "m3", text: "is it teh same?", replyTo: "q1", quotedText: "The old one" });
+    const waiting = mergeEnvelopes(picture, reply);
+    const change = envelope({ id: "m3:edited", text: "is it the same?", edit: { of: "m3" } });
+    reviseWaiting(waiting, editedPart(waiting, change)!, change);
+    expect(waiting.text).toBe("look\n\nis it the same?");
+    expect(waiting.alsoReplied).toEqual([expect.objectContaining({ replyTo: "q1", words: "is it the same?" })]);
+    expect(waiting.edit).toBeUndefined();
   });
 });
 

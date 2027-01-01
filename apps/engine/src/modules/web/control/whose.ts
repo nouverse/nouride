@@ -12,7 +12,8 @@
  * An automation and a mission are a person's too (`Job.owner`, `Mission.owner`): every account read and changed every
  * one. Each is **seen** by its owner's person and by whoever may open the chat it reports to, since it writes there,
  * and **changed** by its owner's person alone. One nobody owns (made from the command line, a proposal nobody turned
- * on, one from before whose maker cannot be read) is seen by whoever its chat is, and changed by an admin.
+ * on, one from before whose maker cannot be read) is seen by whoever its chat is, and changed by an admin. A proposal
+ * is seen by whom it was asked for as well, whether or not they ever wrote in the chat its card went to.
  *
  * An admin and the control token open every one. Everyone else is answered, for a chat that is not theirs, as for a
  * chat that is not there: a refusal would say it exists. One question, asked by every route that names a
@@ -20,15 +21,18 @@
  */
 
 import { ownerIdentity, type Job, type Person } from "@nouride/shared";
+import type { McpStanding } from "@nouride/wire";
 import { chatPlace } from "@/modules/chat-events/room-messages.store.ts";
+import type { CronPort } from "@/modules/cron/cron.store.ts";
 import { deliveryTarget } from "@/modules/cron/addressing.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
 import { LOCAL_GATEWAY_ID, TERMINAL_SENDER } from "@/modules/gateways/local.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { MayNot, Mission } from "@/modules/missions/types.ts";
-import { idsOf, personIdMatches, senderIsAdmin } from "@/modules/people/match.ts";
+import { adminKeys, idsOf, personIdMatches, senderIsAdmin } from "@/modules/people/match.ts";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
+import type { UsersPort } from "@/modules/users/users.store.ts";
 import type { ControlDeps } from "./types.ts";
 
 /** Who is asking, as far as reading conversations goes. */
@@ -60,7 +64,7 @@ export type ConversationKind = "private" | "group" | "room" | "job" | "mission";
  * And, for an automation's own conversation and a mission's, the automation and the mission: who sees those reads it.
  */
 export type KindSources = Pick<ControlDeps, "rooms" | "roomMessages"> &
-  Partial<Pick<ControlDeps, "cron" | "missions" | "sessions">> & { pipeline?: Partial<Pick<ControlDeps["pipeline"], "chatTypeOf">> };
+  Partial<Pick<ControlDeps, "missions" | "sessions">> & { cron?: { store: Pick<CronPort, "get"> }; pipeline?: Partial<Pick<ControlDeps["pipeline"], "chatTypeOf">> };
 
 export function kindOf(deps: KindSources, gatewayId: string, chatId: string): ConversationKind {
   if (gatewayId === MISSION_GATEWAY_ID) return "mission";
@@ -128,6 +132,19 @@ export function mayOpen(deps: KindSources, reader: Reader, where: Where, spoke: 
   return isMine(deps, reader, where, spoke);
 }
 
+/**
+ * Whether a question waiting for a yes is this reader's to see and to answer: it was asked in a chat they may open. An
+ * admin and the control token see every one. Another person's is not there for an operator: not in the list, not by its
+ * id, and not to answer.
+ */
+export function mayAnswerHere(deps: KindSources, reader: Reader, { gateway: gatewayId, chatId }: { gateway: string; chatId: string }): boolean {
+  if (reader.everyone) return true;
+  // The chat says who opened it, whichever agent asks there: one that the chat's own agent asked for help has no word of
+  // that person's in its own conversation. An automation's chat and a mission's are read by their id alone, so one with
+  // no row yet is still its owner's.
+  return mayOpen(deps, reader, { gatewayId, chatId, openedBy: deps.sessions?.openerOfChat(gatewayId, chatId) });
+}
+
 /** An automation or a mission, as far as who sees it and who changes it goes. */
 export interface Thing {
   /** Whose it is, as People writes an id. None is nobody's. */
@@ -139,13 +156,30 @@ export interface Thing {
    * not started. Whoever may open its chat answers it, and it becomes theirs.
    */
   proposed?: boolean;
+  /** Whom a proposal was asked for, as People writes an id: its card may wait in a chat they never wrote in. */
+  askedFor?: string | undefined;
   /** A proposed change: the id of the job it would rewrite. Answered by whoever may change that job. */
   replaces?: string;
 }
 
 export function thingOfJob(job: Pick<Job, "owner" | "proposal" | "target" | "delivery">): Thing {
-  const reportsTo = job.proposal ? { gatewayId: job.proposal.gatewayId, chatId: job.proposal.chatId } : deliveryTarget(job as Job);
-  return { owner: job.owner, reportsTo, ...(job.proposal ? { proposed: true } : {}), ...(job.proposal?.replaces ? { replaces: job.proposal.replaces } : {}) };
+  const asked = job.proposal;
+  if (!asked) return { owner: job.owner, reportsTo: deliveryTarget(job as Job) };
+  return { owner: job.owner, reportsTo: { gatewayId: asked.gatewayId, chatId: asked.chatId }, proposed: true, askedFor: ownerIdentity(asked.gatewayId, asked.for), ...(asked.replaces ? { replaces: asked.replaces } : {}) };
+}
+
+/**
+ * A job's own fields as its reader gets them: never the id its owner is kept under. The way to call it, and the address its
+ * results are sent to, which can hold another app's key, are for whoever may change it: a proposed change carries those
+ * of the job it would rewrite, into a chat whose person may not open that job. So is the chat such a change reports to,
+ * another person's number for all its reader knows: they are told that it is another chat, and no more.
+ */
+export function shownJob(job: Job, changeable: boolean): Omit<Job, "owner"> & { delivery: { elsewhere?: true } } {
+  const { owner: _owner, webhookToken, delivery, ...shown } = job;
+  if (changeable) return { ...shown, ...(webhookToken ? { webhookToken } : {}), delivery };
+  const { webhookUrl: _url, gatewayId, chatId, ...sent } = delivery;
+  const to = !gatewayId || !chatId ? {} : job.proposal?.replaces ? { elsewhere: true as const } : { gatewayId, chatId };
+  return { ...shown, delivery: { ...sent, ...to } };
 }
 
 export function thingOfMission(mission: Pick<Mission, "owner" | "gatewayId" | "chatId" | "status" | "waitKind" | "startedAt">): Thing {
@@ -164,12 +198,12 @@ function thingBehind(deps: KindSources, kind: "job" | "mission", chatId: string)
 }
 
 /**
- * Whether an automation or a mission is the reader's: they own it, or it reports to a chat that is theirs (`isMine`),
- * since what writes to a person's chat is theirs to read. What Mine lists, for an admin as for anyone. Another
- * automation's or mission's own conversation is no person's chat.
+ * Whether an automation or a mission is the reader's: they own it, it was proposed to them, or it reports to a chat that
+ * is theirs (`isMine`), since what writes to a person's chat is theirs to read. What Mine lists, for an admin as for
+ * anyone. Another automation's or mission's own conversation is no person's chat.
  */
 function isMineThing(deps: KindSources, reader: Reader, thing: Thing, spoke: Spoke): boolean {
-  if (thing.owner && reader.ids.includes(thing.owner)) return true;
+  if ([thing.owner, thing.askedFor].some((who) => who && reader.ids.includes(who))) return true;
   const to = thing.reportsTo;
   if (!to) return false;
   const kind = kindOf(deps, to.gatewayId, to.chatId);
@@ -298,7 +332,7 @@ export function actorOf(principal: Principal, people: readonly Person[]): Actor 
  * host's operator, as its token is there. A name a caller of the API gives is no account, and acts on nothing. On a chat
  * app it is whoever People says writes from that id, or the id alone; an admin is one by the account People links to it.
  */
-export function actorInChat(deps: Pick<ControlDeps, "users" | "ctx">, who: { gatewayId: string; senderId: string }): Actor {
+export function actorInChat(deps: { users?: Pick<UsersPort, "byId" | "comesIn"> | undefined; ctx: { config: { people: Person[] } } }, who: { gatewayId: string; senderId: string }): Actor {
   const people = deps.ctx.config.people;
   if (who.gatewayId === LOCAL_GATEWAY_ID) {
     if (who.senderId === TERMINAL_SENDER) return { reader: { everyone: true, ids: [] }, acts: true };
@@ -310,6 +344,28 @@ export function actorInChat(deps: Pick<ControlDeps, "users" | "ctx">, who: { gat
   const alone = ownerIdentity(who.gatewayId, who.senderId);
   const everyone = senderIsAdmin(people, who, (id) => deps.users?.byId(id)?.role);
   return { reader: { everyone, ids: person ? idsOf(person) : alone ? [alone] : [] }, acts: true };
+}
+
+/**
+ * How far an app goes for the person it acts for, by the dashboard account it acts by (`McpToken.account`): as far as they
+ * do there. Somebody known by a chat alone acts there as they are. One whose account was taken off them, or removed, is
+ * let in by no other account of theirs, which may be allowed more.
+ */
+export function standingOf({ users, ctx }: Parameters<typeof actorInChat>[0], { person: key, account }: { person: string; account: string | null }): McpStanding {
+  const person = ctx.config.people.find((one) => one.key === key);
+  if (person && account === null) return "acts";
+  const user = person && account && idsOf(person).includes(account) ? users?.byId(account.slice("web:".length)) : null;
+  if (!user) return "gone";
+  if (!users!.comesIn(user)) return "out";
+  return actorOf({ kind: "user", actor: user.username, role: user.role, user }, ctx.config.people).acts ? "acts" : "reads";
+}
+
+/**
+ * The people who are an admin here, by their key: whose app may be given what only an admin does. By an account that is
+ * let in now, so not one that Pro keeps out.
+ */
+export function adminsHere(users: Pick<UsersPort, "byId" | "comesIn"> | undefined, people: readonly Person[]): string[] {
+  return adminKeys(people, (id) => ((user) => (user && users?.comesIn(user) ? user.role : undefined))(users?.byId(id)));
 }
 
 /**

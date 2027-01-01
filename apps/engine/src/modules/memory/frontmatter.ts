@@ -13,7 +13,7 @@
 export type FrontValue = string | number | string[];
 export type Front = Record<string, FrontValue>;
 
-const FENCE = /^---\s*\n([\s\S]*?)\n---\s*(?:\n|$)/;
+const FENCE = /^---[^\S\n]*\n([\s\S]*?)\n---[^\S\n]*(?:\n|$)/;
 
 /** A string YAML reads back as the same string without quotes — anything else is quoted. */
 function bare(value: string): boolean {
@@ -85,7 +85,9 @@ function scalar(raw: string): string | number {
 
 /** The frontmatter and the body, or null when the text has no frontmatter. */
 export function parseFront(text: string): { front: Front; body: string } | null {
-  const match = FENCE.exec(text);
+  // With its `\r` left on, no line read as a key: the file lost its front matter at the next write, or was not read at all.
+  const plain = text.replace(/\r\n/g, "\n");
+  const match = FENCE.exec(plain);
   if (!match) return null;
   const front: Front = {};
   let list: string | null = null;
@@ -109,7 +111,10 @@ export function parseFront(text: string): { front: Front; body: string } | null 
       list = null;
     }
   }
-  return { front, body: text.slice(match[0].length).replace(/^\n/, "") };
+  const rest = plain.slice(match[0].length);
+  const words = rest.search(/\S/);
+  // The empty lines in front of it are no part of the body; the indent of its first line is.
+  return { front, body: words < 0 ? "" : rest.slice(rest.lastIndexOf("\n", words) + 1) };
 }
 
 /** A field as text, whatever shape a hand edit left it in. */

@@ -50,7 +50,7 @@ function app(role: "admin" | "operator" | "viewer" = "operator") {
     registry: { get: (id: string) => (id === "nova" ? { config: { enabled: true } } : undefined) },
     secrets: { knownValues: () => ({ shop_key: KEY }) },
     audit: { record: (row: Record<string, unknown>) => audited.push(row) },
-    ctx: { configSource: join(root, "config.toml"), config: { people: [], daemon: { dataDir: join(root, "data") }, dashboard: {} } },
+    ctx: { configSource: join(root, "config.toml"), config: { people: [], daemon: { dataDir: join(root, "data"), workspaceDir: join(root, "workspace") }, dashboard: {} } },
   };
   registerArtifactTextRoutes(control as never, deps as never);
   const post = async (body: unknown) => {
@@ -114,13 +114,15 @@ describe("a markdown page's text, saved", () => {
 
   test("a member's save writes the file and leaves the changed lines in changes.jsonl, with who and when", async () => {
     const saved = await app().post({ agent: "nova", path: "artifacts/note/index.md", text: EDITED, sha256: hash(NOTE) });
-    expect(saved).toMatchObject({ status: 200, body: { ok: true, sha256: hash(EDITED), logged: true, plain: "Saved." } });
+    expect(saved).toMatchObject({ status: 200, body: { ok: true, sha256: hash(EDITED), logged: true, note: "3 lines from line 3", plain: "Saved." } });
     expect(onDisk("artifacts/note/index.md")).toBe(EDITED);
     const lines = onDisk("artifacts/note/changes.jsonl").trim().split("\n").map((line) => JSON.parse(line));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ file: "index.md", line: 3, before: ["Senin jam 9.", "Ruang A."], after: ["Selasa jam 10.", "Ruang B.", "Bawa laptop."], who: "Mira" });
     expect(Number.isNaN(Date.parse(lines[0].when))).toBe(false);
     expect(audited).toEqual([{ action: "artifact_edited", actor: "operator", details: { agent: "nova", path: "artifacts/note/index.md", line: 3, logged: true } }]);
+    const one = EDITED.replace("Ruang B.", "Ruang C.");
+    expect((await app().post({ agent: "nova", path: "artifacts/note/index.md", text: one, sha256: hash(EDITED) })).body.note).toBe("1 line from line 4");
   });
 
   test("a second save adds its line under the first, and one that changes nothing writes nothing", async () => {

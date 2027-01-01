@@ -478,6 +478,25 @@ describe("a note", () => {
     expect(seen).toMatchObject({ held: 10, over: "10 go with one note at most. What was over that is not in it." });
   });
 
+  test("cells copied into its box, which carry a picture of them too, are left to it as words; a screenshot goes with the note", async () => {
+    answer(record());
+    const seen = { cells: true, shot: false, chips: [] as string[] };
+    await renderPage(`${PAGE}?tab=follow-up`, async (host) => {
+      await drawn(host);
+      const paste = (words: string) => {
+        const event = new (dom as unknown as { Event: typeof Event }).Event("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "clipboardData", { value: { files: [new File(["png"], "image.png", { type: "image/png" })], getData: () => words } });
+        one(host, "[data-tell] textarea")!.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      seen.cells = paste("Q3 total: 1,200");
+      seen.shot = paste("");
+      await eventually(() => all(host, '[aria-label="Goes with it"] button').length > 0, 2_000, "the screenshot");
+      seen.chips = all(host, '[aria-label="Goes with it"] button').map((chip) => chip.textContent ?? "");
+    });
+    expect(seen).toEqual({ cells: false, shot: true, chips: ["image.png"] });
+  });
+
   test("only an admin is offered a place on Nouride's machine", async () => {
     const me = WIRE["/auth/me"] as { user: object };
     answer({ ...record(), "/auth/me": ok({ ...me, role: "operator", user: { ...me.user, role: "operator" } }) });

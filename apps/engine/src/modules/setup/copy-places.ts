@@ -9,7 +9,7 @@
  * and coding CLI read where they work, and what they read in any folder stays behind.
  */
 
-import { dirname, isAbsolute, join, relative, resolve } from "@nouride/runtime";
+import { dirname, escapes, isAbsolute, join, relative, resolve } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 
 /**
@@ -70,7 +70,7 @@ export function placeIn(workspaceDir: string, agentId: string, given: string): s
   // eslint-disable-next-line no-control-regex
   if (/[\\\u0000-\u001f\u007f]/.test(given)) return null;
   const place = relative(root, resolve(root, given.trim().replace(/^~\//, "")));
-  return place === "" || place.startsWith("..") || isAbsolute(place) ? null : place;
+  return place === "" || escapes(place) ? null : place;
 }
 
 /** Whether a question can show a place as it is, in quotes: nothing in it that is not seen or ends them, and not too long to read. */

@@ -188,7 +188,7 @@ function embeddedIPv4(groups: readonly number[]): string | null {
  * An address that carries an IPv4 one is that IPv4 address; any other IPv6 address is its eight groups
  * in plain hex. IPv4 already arrives in one spelling: `new URL` and the resolver both normalise it.
  */
-function canonicalAddress(address: string): string {
+export function canonicalAddress(address: string): string {
   if (isIP(address) !== 6) return address;
   const groups = ipv6Groups(address);
   if (!groups) return address.toLowerCase();

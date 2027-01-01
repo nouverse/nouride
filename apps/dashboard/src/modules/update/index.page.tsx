@@ -208,7 +208,7 @@ export default function UpdatePage() {
 
       {data.check?.newer && data.check.plan && !data.check.plan.can && <BlockedCard plan={data.check.plan} />}
 
-      <ErrorNote error={start.error ?? pause.error ?? install.error ?? discard.error} />
+      <ErrorNote error={recheck.error ?? start.error ?? pause.error ?? install.error ?? discard.error} />
       {install.isSuccess && (
         <RestartingCard note={install.data.plain ?? install.data.note} expected={install.data.to} before={install.data.before} />
       )}

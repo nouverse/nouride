@@ -115,6 +115,18 @@ describe("a number removed", () => {
   });
 });
 
+describe("a number whose state could not be asked", () => {
+  test("is told to restart only where the server does not hold the connection", async () => {
+    answers("pair");
+    answer({ ...current(), "/gateways/whatsapp%3Ashop/pairing": { status: 500, body: { error: "boom" } }, "/gateways/whatsapp%3Apromo/pairing": { status: 404, body: { error: "no such gateway" } } });
+    await renderPage("/agents/nora/gateways", async (host) => {
+      await eventually(() => cardOf(host, "whatsapp:promo")?.textContent?.includes("Restart Nouride") === true, 3_000, "the one not running");
+      await eventually(() => cardOf(host, "whatsapp:shop")?.querySelector('[role="alert"], .alert') != null, 3_000, "the failed ask said");
+      expect(cardOf(host, "whatsapp:shop")!.textContent).not.toContain("Restart Nouride");
+    });
+  });
+});
+
 describe("a number logged out from its phone", () => {
   test("says so, with no code awaited, and is linked again on the person's word: the daemon asked, and the new code shown", async () => {
     answers("pair");
@@ -174,6 +186,20 @@ describe("a number logged out from its phone", () => {
       expect(card.textContent).toContain("WhatsApp ended this number's link. Trying it once more");
       expect(card.textContent).not.toContain("Getting the QR code");
       expect([...card.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Link again")).toBe(false);
+    });
+  });
+
+  test("for someone who is not an admin: a number waiting for its scan says an admin has the code, and nothing is awaited", async () => {
+    answers("pair");
+    const me = WIRE["/auth/me"] as { role: string; user: { role: string } };
+    answer({
+      ...current(),
+      "/gateways/whatsapp%3Apromo/pairing": { status: 200, body: { status: "connecting", linked: false, loggedOut: false, tryingAgain: false, qr: null } },
+      "/auth/me": { status: 200, body: { ...me, role: "operator", user: { ...me.user, role: "operator" } } },
+    });
+    await renderPage("/agents/nora/gateways", async (host) => {
+      await eventually(() => cardOf(host, "whatsapp:promo")?.textContent?.includes("shown to an admin") === true, 3_000, "the admin's code said");
+      expect(cardOf(host, "whatsapp:promo")?.textContent).not.toContain("Getting the QR code");
     });
   });
 

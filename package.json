@@ -1,7 +1,7 @@
 {
   "name": "@nouverse/nouride",
   "description": "Ultra-lightweight, zero-bloat multi-agent AI engine in a single daemon. Homelab-friendly and built for mini devices (Raspberry Pi, Orange Pi, Geekom, NUC, LXC).",
-  "version": "0.8.73",
+  "version": "0.8.74",
   "license": "FSL-1.1-ALv2",
   "private": true,
   "type": "module",
@@ -23,6 +23,7 @@
     "packages/rate-limit",
     "packages/runtime",
     "packages/secrets",
+    "packages/session-hook",
     "packages/shared",
     "packages/system-packages",
     "packages/update",
@@ -67,7 +68,7 @@
     "lint:cli": "bun run scripts/check-cli-help.ts",
     "lint:public": "bun run scripts/check-public.ts",
     "lint:pointers": "bun run scripts/check-pointers.ts",
-    "lint:site": "bun run --cwd apps/site astro check",
+    "lint:site": "bun run --cwd apps/site check",
     "symbolize": "bun run scripts/symbolize.ts",
     "mutate:helper": "bun run scripts/mutate-helper.ts",
     "dev:gateway": "sh scripts/dev-gateway.sh"

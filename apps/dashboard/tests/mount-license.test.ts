@@ -11,6 +11,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import type { LicenseEdition, LicenseShown, LicenseStatus } from "@nouride/wire";
 import { DOCS_URL } from "@/commons/lib/docs";
+import { dollars, rupiah } from "@/modules/license/nou";
 import { CARRIED } from "@/modules/license/release-copy";
 import { answer, dom, enabled, press, recordPosts, renderPage, RESPONSES, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { READ_AT, STATES, type StateName } from "./license-states.ts";
@@ -37,6 +38,8 @@ const drawnAt = (host: HTMLElement) => pictures(host).map((one) => [one.getAttri
 /** What the Vault says of one, in `community`'s answer. */
 const inVault = (shown: LicenseShown | null) => (shown as { edition: LicenseEdition }).edition;
 const [COMMUNITY, PRO] = [inVault(STATES.community.community), inVault(STATES.community.pro)];
+/** An amount by the release's own copy of what a NOU costs. */
+const [dollarsBy, rupiahBy] = [(credits: string) => dollars(credits, CARRIED.rate), (credits: string) => rupiah(credits, CARRIED.rate)];
 /** A Community whose Vault has Pro so now. */
 const withPro = (over: Partial<LicenseEdition>): LicenseStatus => ({ ...STATES.community, pro: { from: "vault", edition: { ...PRO, ...over } } });
 
@@ -183,6 +186,22 @@ describe("the two editions", () => {
       expect(said(card(host, "pro").querySelector("s"))).toBe("Before: 2,000,000");
     });
     await drawnAs(withPro({ price: null }), (host) => expect(said(card(host, "pro"))).toContain("FreeFor one machine"));
+  });
+
+  test("what a NOU costs is Nouverse's to say, beside the price and where NOU is explained, and the release's where it was never read", async () => {
+    const costs = async (status: LicenseStatus, [dollars, rupiah]: [string, string], [ten, sepuluh]: [string, string]) =>
+      drawnAs(status, async (host) => {
+        expect(said(card(host, "pro"))).toContain(`500 NOU · ${dollars} or ${rupiah}Pay once`);
+        press(host, "NOU");
+        const explained = () => said(dom.document.querySelector("[role='dialog']") as unknown as Element);
+        await eventually(() => explained().includes("What is NOU?"), 3_000, "what NOU is");
+        expect(explained()).toContain(`10 NOU costsUS dollar${ten}Indonesian rupiah${sepuluh}`);
+      });
+    await costs(STATES.community, ["$50", "Rp500.000"], ["$1", "Rp10.000"]);
+    await costs({ ...STATES.community, rate: { USD: "12", IDR: "1500" } }, ["$60", "Rp750.000"], ["$1.20", "Rp15.000"]);
+    // Kept from before Nouverse went away, it is still the one there.
+    await costs({ ...STATES.unreachableNow, rate: { USD: "12", IDR: "1500" } }, ["$60", "Rp750.000"], ["$1.20", "Rp15.000"]);
+    await costs({ ...STATES.community, rate: null }, [dollarsBy("500"), rupiahBy("500")], [dollarsBy("10"), rupiahBy("10")]);
   });
 
   test("its picture is asked of this Nouride, by the name the Vault's has now, and one that does not come leaves no hole", () =>

@@ -89,6 +89,12 @@ describe("exa", () => {
     expect(request!.body).toEqual({ query: "bun javascript runtime", numResults: 8, contents: { highlights: { maxCharacters: 400 } } });
   });
 
+  test("is asked in whole characters alone, where a model's query was cut through an emoji", async () => {
+    const exa = fakeExa(EXA_BODY);
+    await createWebSearchTool({ searchKind: "exa", searchApiKey: KEY, fetchImpl: exa.impl })!.execute({ query: "cut \ud83e" }, ctx);
+    expect(exa.seen[0]!.body).toMatchObject({ query: "cut \ufffd" });
+  });
+
   test("reads titles, links and highlights out of Exa's answer, each result one line of text", async () => {
     const exa = fakeExa(EXA_BODY);
     const tool = createWebSearchTool({ searchKind: "exa", searchApiKey: KEY, fetchImpl: exa.impl });

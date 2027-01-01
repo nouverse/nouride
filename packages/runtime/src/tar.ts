@@ -12,13 +12,15 @@
  * So this reads only what a release tarball holds: directories and regular files, in ustar, GNU or
  * pax form, with long names either way. A link, a device, or a path that leaves `into` is refused
  * rather than skipped — an updater that quietly drops part of a release is worse than one that
- * says it could not install it. Streamed, so an 88 MB binary is never one buffer: the smallest
+ * says it could not install it. A caller reading somebody's repository may ask for links to be left out instead: they
+ * are never made nor followed, and their paths are handed back. Streamed, so an 88 MB binary is never one buffer: the smallest
  * box this ships to has 512 MB.
  */
 
-import { chmodSync, closeSync, createReadStream, mkdirSync, openSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, createReadStream, mkdirSync, openSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import { createGunzip } from "node:zlib";
+import { writeWhole } from "./write-whole.ts";
 
 const BLOCK = 512;
 
@@ -35,7 +37,7 @@ type Body =
   | { kind: "meta"; type: string; remaining: number; padding: number; chunks: Buffer[] }
   | { kind: "skip"; remaining: number; padding: number };
 
-export async function extractTarGz(tarball: string, into: string): Promise<{ files: number; directories: number }> {
+export async function extractTarGz(tarball: string, into: string, options: { skipLinks?: boolean } = {}): Promise<{ files: number; directories: number; links?: string[] }> {
   let buffer: Buffer = Buffer.alloc(0);
   let body: Body | null = null;
   let ended = false;
@@ -43,9 +45,10 @@ export async function extractTarGz(tarball: string, into: string): Promise<{ fil
   let next: { path?: string; size?: number } = {};
   let files = 0;
   let directories = 0;
+  const links: string[] = [];
 
   const target = (path: string): string => {
-    const clean = normalize(path.replace(/^\.\/+/, "")).replace(/\/+$/, "");
+    const clean = normalize(path.replace(/^\.\/+/, "")).replace(/(?<!\/)\/+$/, "");
     if (!clean || clean === ".") return into;
     if (isAbsolute(clean) || clean === ".." || clean.startsWith("../")) {
       throw new Error(`refusing "${path}": it is outside the directory being unpacked into`);
@@ -94,6 +97,11 @@ export async function extractTarGz(tarball: string, into: string): Promise<{ fil
       case "K":
         return header.size ? { kind: "skip", remaining: header.size, padding } : null;
       default:
+        // "1" is a hard link and "2" a symbolic one.
+        if (options.skipLinks && (header.type === "1" || header.type === "2")) {
+          links.push(header.path);
+          return header.size ? { kind: "skip", remaining: header.size, padding } : null;
+        }
         throw new Error(
           `refusing "${header.path}": entry type "${header.type}" (a link or a device) is not something a release contains`,
         );
@@ -107,7 +115,7 @@ export async function extractTarGz(tarball: string, into: string): Promise<{ fil
           if (buffer.length === 0) return;
           const take = Math.min(body.remaining, buffer.length);
           const slice = buffer.subarray(0, take);
-          if (body.kind === "file") writeSync(body.fd, slice);
+          if (body.kind === "file") writeWhole(body.fd, slice);
           if (body.kind === "meta") body.chunks.push(Buffer.from(slice));
           body.remaining -= take;
           buffer = buffer.subarray(take);
@@ -167,7 +175,7 @@ export async function extractTarGz(tarball: string, into: string): Promise<{ fil
     await closed;
   }
   if (!ended && (body || buffer.length)) throw new Error("the archive ends in the middle of an entry");
-  return { files, directories };
+  return { files, directories, ...(links.length ? { links } : {}) };
 }
 
 function parseHeader(block: Buffer): Header {

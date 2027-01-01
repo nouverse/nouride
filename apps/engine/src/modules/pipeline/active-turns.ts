@@ -11,7 +11,7 @@ import { createLogger, type ChatMessage, type MessageEnvelope, type SessionKey }
 import type { PipelineDeps } from "./deps.ts";
 import { isTell, STEER_CAP, steerMessage } from "./steering.ts";
 import { inboxIds } from "./inbox.store.ts";
-import { mergeEnvelopes, type HandleTools } from "./messages.ts";
+import { mergeEnvelopes, outsideOf, type HandleTools } from "./messages.ts";
 import { giveBack } from "./given-back.ts";
 import { GoingOn } from "./going-on.ts";
 import type { AgentMessageVerdict } from "@/modules/router/agent-mentions.ts";
@@ -58,6 +58,8 @@ export interface ActiveTurn {
   steers?: MessageEnvelope[];
   /** How many it has read: past `STEER_CAP` the next waits for it to finish. */
   steered?: number;
+  /** What each message `takeSteers` handed out was made of, for one nothing read (`unsteer`). */
+  handed?: Map<ChatMessage, MessageEnvelope[]>;
   /**
    * Past its last step: the answer is written, and what is left is sending it and tidying up — compacting
    * the conversation can take half a minute. A message sent now is the next turn's, taken without the
@@ -114,6 +116,9 @@ export interface HandedOver {
   hops: number;
 }
 
+/** Every message id `envelope` answers to once a turn read it. */
+const readIds = (envelope: MessageEnvelope): string[] => [envelope.id, ...(envelope.mergedIds ?? []), ...(envelope.edit ? [envelope.edit.of] : [])];
+
 export class ActiveTurns {
   /** Turn key (`<agent>:<chat>:<gateway>`) → the turn it identifies. */
   readonly activeTurns = new Map<string, ActiveTurn>();
@@ -125,7 +130,7 @@ export class ActiveTurns {
   /** The first message waiting there that `match` picks. Set by the pipeline. */
   queued?: (match: (waiting: MessageEnvelope) => boolean) => MessageEnvelope | undefined;
   /** A person's `tell` its mission's turn was handed (0.8.10): marked read on the mission. Set where missions run. */
-  toldRead?: (missionId: string, tellIds: string[]) => void;
+  toldRead?: (missionId: string, tellIds: string[], read: boolean) => void;
   /**
    * Those messages, and the agent each was for: its next turn, not a message to route again. A room's has been
    * routed already — a second pass would ask every agent it named, and meet the claim it took the first time —
@@ -246,6 +251,19 @@ export class ActiveTurns {
   }
 
   /**
+   * What a button somebody pressed asks of an agent: its next turn, as a message handed back is (`returned`). Written to
+   * the inbox first, as a typed one is, and with its agent named on it, for the router to read after a restart: whose it
+   * is stands here in memory alone, and a pick the daemon stopped on was lost under a question that said it was taken.
+   */
+  pressed(envelope: MessageEnvelope, agentId: string, handed?: HandedOver): void {
+    const named: MessageEnvelope = { ...envelope, mentions: [agentId] };
+    this.deps.inbox?.pressed(named);
+    if (handed) this.handed.set(named, handed);
+    this.returned.set(named, agentId);
+    this.requeue?.(named);
+  }
+
+  /**
    * Off the turn's record, what was drawn there for messages it never read: each is the next turn's question now,
    * and drawn in both it would read as sent twice. "Got it" goes with it — it was said of a step that never came.
    */
@@ -269,8 +287,11 @@ export class ActiveTurns {
   /**
    * The messages sent to this turn since its last step, as one for the model — `steering.ts`. Each is
    * handled as far as the inbox is concerned the moment it is read, so a restart does not answer it twice.
+   *
+   * What one carried from outside joins `outside`, the turn's own list, as if its question had carried it
+   * (`TurnRequest.outsideContent`): a forward sent while the agent worked was read as the person's own words.
    */
-  takeSteers(turnKey: string): ChatMessage | null {
+  takeSteers(turnKey: string, outside: string[] = []): ChatMessage | null {
     const turn = this.activeTurns.get(turnKey);
     const read = turn?.steers?.splice(0) ?? [];
     if (!turn || read.length === 0) return null;
@@ -281,12 +302,37 @@ export class ActiveTurns {
     const agent = this.deps.registry.get(turn.agentId);
     const message = steerMessage(read, [turn.agentId, agent?.config.displayName ?? ""], turn.replied?.splice(0), own, { ownShell: agent?.config.external !== undefined, ...turn.handles });
     for (const envelope of read) {
+      outside.push(...(outsideOf(envelope).outsideContent ?? []).filter((what) => !outside.includes(what)));
       this.deps.inbox?.settle(inboxIds(envelope), "done");
-      for (const id of [envelope.id, ...(envelope.mergedIds ?? []), ...(envelope.edit ? [envelope.edit.of] : [])]) (turn.read ??= new Map()).set(id, envelope.text);
+      for (const id of readIds(envelope)) (turn.read ??= new Map()).set(id, envelope.text);
     }
-    const told = read.filter(isTell);
-    if (told.length > 0) this.toldRead?.(turn.chatId, told.map((envelope) => (envelope.raw as { tell: string }).tell));
+    this.markTold(turn, read, true);
+    (turn.handed ??= new Map()).set(message, read);
     return message;
+  }
+
+  /** A person's `tell`s among `envelopes`, marked on their mission as read by this turn, or as not read after all. */
+  private markTold(turn: ActiveTurn, envelopes: readonly MessageEnvelope[], read: boolean): void {
+    const told = envelopes.filter(isTell).map((envelope) => (envelope.raw as { tell: string }).tell);
+    if (told.length > 0) this.toldRead?.(turn.chatId, told, read);
+  }
+
+  /**
+   * What `takeSteers` handed out and nothing read, back in front of the turn as it was: its rows open, uncounted, and at
+   * the turn's end its next one's question (`releaseTurn`). A coding CLI reads no history of Nouride's, so kept in the
+   * conversation alone it would never reach it.
+   */
+  unsteer(turnKey: string, messages: readonly ChatMessage[]): void {
+    const turn = this.activeTurns.get(turnKey);
+    const back = messages.flatMap((message) => turn?.handed?.get(message) ?? []);
+    if (!turn || back.length === 0) return;
+    turn.steers?.unshift(...back);
+    turn.steered = (turn.steered ?? 0) - back.length;
+    for (const envelope of back) {
+      this.deps.inbox?.reopen(inboxIds(envelope));
+      for (const id of readIds(envelope)) turn.read?.delete(id);
+    }
+    this.markTold(turn, back, false);
   }
 
   /**

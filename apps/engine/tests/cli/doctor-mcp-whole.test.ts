@@ -21,6 +21,8 @@ test("tools sent whole past the limit are said with their count and size, and th
   expect(check?.hint).toContain("`core`");
   expect(check?.hint).toContain("`core_tools`");
   expect(check?.hint).toContain("--only");
+  const [one] = mcpWholeChecks([{ agentId: "nox", server: "notion", connected: true, tools: 1, schemaBytes: big, wholeTools: 1, wholeBytes: big }]);
+  expect(one?.message).toContain("(nox): its one tool is sent whole, ");
 });
 
 test("tools sent whole under the limit are not said", () => {

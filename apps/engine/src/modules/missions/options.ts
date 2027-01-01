@@ -93,6 +93,12 @@ export interface OptionPressDeps {
 /** How much of an answered question stays above its answer in the chat: enough to know which it was. */
 const ASKED_CHARS = 300;
 
+/** What stands in a question's place: a line, or the card it was, with what was asked and what came of it. */
+export function questionOver(page: { link?: string } | null, mission: Mission, state: string, line: string, asked?: Pick<Answered, "question"> & Partial<Answered>): Pick<PressAnswer, "settled" | "links"> {
+  const words = asked ? clip(questionAlone({ question: asked.question, ...(asked.options ? { options: asked.options } : {}) }).trim(), ASKED_CHARS) : "";
+  return settledIn(page, line, pressedCard(mission, "❓", state, words));
+}
+
 /** A press on an option's button — `gateways/presses.ts` routes `mission:answer:…` here. */
 export class OptionPresses {
   constructor(private readonly deps: OptionPressDeps) {}
@@ -137,9 +143,7 @@ export class OptionPresses {
     return { notice: acted.said ?? `Answered ${option.key}.`, ...this.settled(mission, `Answered by ${who}: ${option.text}`, `❓ ${name}, answered by ${who}: ${option.key}) ${option.text}`, asked) };
   }
 
-  /** What stands in the question's place: a line, or the card it was, with what was asked and what came of it. */
   private settled(mission: Mission, state: string, line: string, asked?: Pick<Answered, "question"> & Partial<Answered>): Pick<PressAnswer, "settled" | "links"> {
-    const words = asked ? clip(questionAlone({ question: asked.question, ...(asked.options ? { options: asked.options } : {}) }).trim(), ASKED_CHARS) : "";
-    return settledIn(this.deps.pageOf?.(mission) ?? null, line, pressedCard(mission, "❓", state, words));
+    return questionOver(this.deps.pageOf?.(mission) ?? null, mission, state, line, asked);
   }
 }

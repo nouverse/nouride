@@ -8,6 +8,7 @@
 import { join } from "node:path";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import type { NouRate } from "@nouride/wire";
 import type { Edition } from "@/modules/license/client.ts";
 
 export const ID = "NRD-SERV-TEST-0002";
@@ -49,10 +50,12 @@ export const PRO = {
   price: { credits: "500", was: null, unit: "NOU" as const },
   moves: { limit: 3, months: 3 },
 } satisfies Edition;
+/** What a NOU costs there: ten US cents, or a thousand rupiah. */
+export const RATE = { USD: "10", IDR: "1000" } satisfies NouRate;
 /** The smallest picture there is: its format's own mark, and nothing after it. */
 export const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
 
-/** What an offer says beside the two editions, and all it said before a service that has them. */
+/** What an offer says beside the two editions and the rate, and all it said before a service that has them. */
 const BESIDE = {
   product: { name: "Nouride Pro", url: PRO.url },
   build: { state: "none", tag: null },
@@ -62,7 +65,7 @@ const BESIDE = {
 };
 
 export const ANSWERS = {
-  offer: said({ community: { name: "Nouride Community", ...COMMUNITY }, pro: { name: "Nouride Pro", ...PRO, price: { ...PRO.price, fiat: "≈ $50" } }, ...BESIDE }),
+  offer: said({ rate: { unit: "NOU", ...RATE }, community: { name: "Nouride Community", ...COMMUNITY }, pro: { name: "Nouride Pro", ...PRO, price: { ...PRO.price, fiat: "≈ $50" } }, ...BESIDE }),
   offerWithoutEditions: said(BESIDE),
   offerRefused: refused(422, "Validation failed", { version: "Invalid input: expected string, received undefined" }),
   taken: said(TAKEN, "License taken"),

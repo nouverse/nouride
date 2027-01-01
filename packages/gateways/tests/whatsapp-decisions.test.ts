@@ -6,9 +6,10 @@
  */
 
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import type { Attachment, BridgeCommand, BridgeEvent, GatewayEvent, MessageEnvelope, OutboundMessage } from "@nouride/shared";
 import { BRIDGE_PROTOCOL_VERSION } from "@nouride/shared";
+import { whatsappEnvelope } from "../src/channels/whatsapp/envelope.ts";
 import { maskedNumber, WhatsAppGateway, type BridgeChannel } from "../src/channels/whatsapp/gateway.ts";
 import { eventually } from "./wait.ts";
 
@@ -103,12 +104,13 @@ async function connected(options: { linked?: boolean; refuse?: (command: BridgeC
 const statusErrors = (events: GatewayEvent[]) => events.flatMap((e) => (e.type === "status" && e.error ? [e.error] : []));
 
 /** Acknowledge every command the fake was sent that has an id, as they arrive. */
-function ackAll(fake: ReturnType<typeof fakeChannel>): () => void {
+function ackAll(fake: ReturnType<typeof fakeChannel>, read: (command: BridgeCommand) => void = () => {}): () => void {
   const acked = new Set<string>();
   const timer = setInterval(() => {
     for (const command of fake.written) {
       if ("id" in command && !acked.has(command.id)) {
         acked.add(command.id);
+        read(command);
         fake.push({ type: "ack", id: command.id });
       }
     }
@@ -125,7 +127,7 @@ describe("the connection", () => {
 
   test("a bridge that exits is a reconnect, said as such, and what was waiting is failed with why", async () => {
     const { gateway, fake, events, inner } = await connected();
-    const waiting = inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "x" }));
+    const waiting = inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "x" }));
     fake.end();
     await expect(waiting).rejects.toThrow("the bridge process exited");
     await eventually(() => gateway.status === "reconnecting", 2_000, "the exit to reconnect");
@@ -157,7 +159,7 @@ describe("the connection", () => {
 
   test("stopping tells the bridge to shut down, fails what was waiting, and lets go of the bridge", async () => {
     const { gateway, fake, inner } = await connected();
-    const waiting = inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "x" }));
+    const waiting = inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "x" }));
     await gateway.stop();
     await expect(waiting).rejects.toThrow("the gateway is shutting down");
     expect(fake.written.at(-1)).toEqual({ type: "shutdown" });
@@ -241,8 +243,8 @@ describe("the connection", () => {
 describe("requests and their acks", () => {
   test("two sends in flight have their own ids, and each ack settles only its own", async () => {
     const { fake, inner } = await connected();
-    const first = inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "a" }));
-    const second = inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "b" }));
+    const first = inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "a" }));
+    const second = inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "b" }));
     const ids = fake.written.flatMap((c) => ("id" in c ? [c.id] : []));
     expect(new Set(ids).size).toBe(2);
     fake.push({ type: "ack", id: ids[1]! });
@@ -254,7 +256,7 @@ describe("requests and their acks", () => {
 
   test("a command the bridge cannot be written is failed at once and forgotten", async () => {
     const { inner } = await connected({ refuse: (command) => command.type === "send" });
-    await expect(inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "a" }))).rejects.toThrow("pipe closed (send)");
+    await expect(inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "a" }))).rejects.toThrow("pipe closed (send)");
     expect(inner.pending.size).toBe(0);
   });
 
@@ -262,9 +264,9 @@ describe("requests and their acks", () => {
     const { inner } = await connected();
     const realSetTimeout = globalThis.setTimeout;
     const quick = spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) =>
-      realSetTimeout(fn, ms === 30_000 ? 0 : ms)) as typeof setTimeout);
+      realSetTimeout(fn, ms === 70_000 ? 0 : ms)) as typeof setTimeout);
     try {
-      await expect(inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "a" }))).rejects.toThrow("did not acknowledge within 30000ms");
+      await expect(inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "a" }))).rejects.toThrow("did not acknowledge within 70000ms");
     } finally {
       quick.mockRestore();
     }
@@ -315,7 +317,7 @@ describe("what goes to the bridge", () => {
     const stop = ackAll(fake);
     cleanup.push(stop);
     await inner.deliver({ gatewayId: "whatsapp:main", chatId: CHAT, text: "hai", mentions: ["628777@s.whatsapp.net"] });
-    expect(fake.written.find((c) => c.type === "send")).toEqual({ type: "send", id: expect.any(String), chatId: CHAT, text: "hai" });
+    expect(fake.written.find((c) => c.type === "send")).toEqual({ type: "send", id: expect.any(String), chatId: CHAT, timeoutMs: 60_000, text: "hai" });
   });
 
   test("a local file goes as itself; a voice note says so; an unnamed type is octet-stream", async () => {
@@ -333,8 +335,8 @@ describe("what goes to the bridge", () => {
     });
     const media = fake.written.filter((c) => c.type === "send_media");
     expect(media).toEqual([
-      { type: "send_media", id: expect.any(String), chatId: CHAT, path: "/tmp/v.ogg", mimeType: "audio/ogg", voice: true },
-      { type: "send_media", id: expect.any(String), chatId: CHAT, path: "/tmp/blob", mimeType: "application/octet-stream" },
+      { type: "send_media", id: expect.any(String), chatId: CHAT, timeoutMs: 60_000, path: "/tmp/v.ogg", mimeType: "audio/ogg", voice: true },
+      { type: "send_media", id: expect.any(String), chatId: CHAT, timeoutMs: 60_000, path: "/tmp/blob", mimeType: "application/octet-stream" },
     ]);
   });
 
@@ -346,19 +348,20 @@ describe("what goes to the bridge", () => {
     expect(fake.written.filter((c) => c.type === "send_media")).toEqual([]);
   });
 
-  test("a buffer is written to a temp file named after it, or `file` when it has no name", async () => {
+  test("a buffer is written to a temp file for the bridge to read, and the command names no file it was not given", async () => {
     const { fake, inner } = await connected();
-    const stop = ackAll(fake);
+    const sent: { fileName?: string; bytes: string }[] = [];
+    // Read as the bridge does, before it acknowledges: the copy is gone once the send is over.
+    const stop = ackAll(fake, (command) => {
+      if (command.type === "send_media") sent.push({ fileName: command.fileName, bytes: readFileSync(command.path, "utf8") });
+    });
     cleanup.push(stop);
     await inner.deliver({ gatewayId: "whatsapp:main", chatId: CHAT, text: "", attachments: [{ type: "file", buffer: new Uint8Array([104, 105]), mimeType: "text/plain" }] });
-    const media = fake.written.find((c) => c.type === "send_media") as { path: string };
-    cleanup.push(() => rmSync(media.path, { force: true }));
-    expect(media.path.endsWith("_file")).toBe(true);
-    expect(existsSync(media.path) && readFileSync(media.path, "utf8")).toBe("hi");
+    expect(sent).toEqual([{ fileName: undefined, bytes: "hi" }]);
   });
 
   test("a reply of exactly WhatsApp's ceiling goes as one message; one character more as two", async () => {
-    for (const [length, parts] of [[65_536, 1], [65_537, 2]] as const) {
+    for (const [length, parts] of [[4096, 1], [4097, 2]] as const) {
       const { fake, inner, gateway } = await connected();
       const stop = ackAll(fake);
       await inner.deliver({ gatewayId: "whatsapp:main", chatId: CHAT, text: "a".repeat(length) });
@@ -479,5 +482,21 @@ describe("what kind an inbound file is", () => {
     }
     await eventually(() => envelopes.length === cases.length, 2_000, "every message");
     expect(envelopes.map((e) => e.attachments![0]!.type)).toEqual(["image", "video", "audio", "image", "video", "audio", "file"]);
+  });
+
+  test("a voice note and a round video note are their sender speaking; a file they picked is not, nor is one passed on", () => {
+    const heard = (media: { kind: string; mimeType: string; recorded?: true }, forwarded?: true) => {
+      const event = { type: "message" as const, id: "m1", chatId: CHAT, chatType: "dm" as const, senderId: CHAT, senderName: "A", text: "", timestamp: 1, media: { path: "", held: "ref-1", ...media }, ...(forwarded ? { forwarded } : {}) };
+      const { url: _url, mimeType: _mimeType, ...said } = whatsappEnvelope(event, { gatewayId: "whatsapp:main" })!.attachments![0]!;
+      return said;
+    };
+    const voice = { kind: "audio", mimeType: "audio/ogg; codecs=opus", recorded: true as const };
+    const round = { kind: "video", mimeType: "video/mp4", recorded: true as const };
+    expect(heard(voice)).toEqual({ type: "voice" });
+    expect(heard(voice, true)).toEqual({ type: "voice", forwarded: true });
+    expect(heard({ kind: "audio", mimeType: "audio/mpeg" })).toEqual({ type: "audio" });
+    expect(heard(round)).toEqual({ type: "video", recordedBySender: true });
+    expect(heard(round, true)).toEqual({ type: "video", recordedBySender: true, forwarded: true });
+    expect(heard({ kind: "video", mimeType: "video/mp4" })).toEqual({ type: "video" });
   });
 });

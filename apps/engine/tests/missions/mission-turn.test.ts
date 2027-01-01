@@ -20,6 +20,7 @@ import { envelope, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 import { eventually } from "../wait.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
+import { UsageStore } from "@/modules/llm/usage.store.ts";
 import type { ExternalBrains } from "@/modules/pipeline/brain.ts";
 
 const benches: Bench[] = [];
@@ -72,9 +73,11 @@ async function missionDaemon(turns = PARKS, pack = PACK, extraTools: Tool[] = []
     config: { security: { approvals: "careful", ...security } },
     gateways: [gateway, new MissionGateway()],
     deps: ({ db, dataDir }) => {
+      const usage = new UsageStore(db);
       const notes = new NotesStore(join(dataDir, "notes"));
       missions = new Missions({
         store: new MissionStore(db),
+        runsOnCli: () => pack.includes("[external]"),
         settings: () => ({ perAgent: 1, maxRunning: 2, limitHours: 8, limitTurns: 50, limitTokens: 50_000_000 }),
         agents: { exists: () => true, asleep: () => false, privateDir: () => join(dataDir, "private", "nouva") },
         notes,
@@ -87,7 +90,7 @@ async function missionDaemon(turns = PARKS, pack = PACK, extraTools: Tool[] = []
         check: async () => ({ passed: true, failed: null }),
         review: async () => ({ pass: true, findings: "", tokens: 0 }),
       });
-      return { approvals: gate, notes, shaper: missions, missionTools: createMissionTools(missions), ...(externalAgents ? { externalAgents } : {}) };
+      return { approvals: gate, usage, notes, shaper: missions, missionTools: createMissionTools(missions), ...(externalAgents ? { externalAgents } : {}) };
     },
   });
   benches.push(bench);
@@ -264,6 +267,17 @@ describe("a mission's turn", () => {
     expect(ended[1]).toMatchObject({ failed: false, worked: 0 });
   });
 
+  test("a turn whose replies were cut off while the model still thought: the next one starts from the page told so", async () => {
+    const d = await missionDaemon([{ cut: true }, { cut: true }, { text: "Smaller steps, then." }, { text: "Nothing left." }]);
+    const started = d.missions().start({ agentId: "nouva", goal: "look once", startedBy: "u1", gatewayId: "telegram:main", chatId: "chat-1" });
+    if ("refused" in started) throw new Error(started.refused);
+    await eventually(() => d.bench.requests.length >= 4, 6_000, "the mission's third turn");
+    // Two requests of the first turn, one of the second: that one is told, and the one after it is not.
+    expect(lastUser(d.bench.requests[2])).toContain("your last turn ended because your replies reached the output limit while you were still thinking");
+    expect(lastUser(d.bench.requests[3])).toContain("continue with the next step.");
+    expect(lastUser(d.bench.requests[3])).not.toContain("your last turn ended because your replies reached");
+  });
+
   test("after a call is parked, three more rounds — then the turn ends, and with no step moved the mission waits", async () => {
     // On the live box a mission read its pending approval every five seconds for minutes, told not to.
     const reads = Array.from({ length: 6 }, (_, i) => ({ toolCalls: [{ id: `r${i}`, name: "read", args: { path: `poll-${i}.txt` } }] }));
@@ -365,5 +379,29 @@ describe("a mission's turn", () => {
     if ("refused" in started) throw new Error(started.refused);
     // The second turn inside the same minute: refused as the second message of one sender, it was never run.
     await eventually(() => d.missions().get(started.mission.id)?.status === "failed", 6_000, "the mission's second turn");
+  });
+});
+
+describe("a mission's turn that threw", () => {
+  const look: Tool = { definition: { name: "look", description: "Looks.", parameters: { type: "object", properties: {} } }, requiresApproval: false, execute: async () => ({ content: "seen", isError: false }) };
+  const LOOKS = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["look", "notes", "mission"]\n';
+
+  async function heldUp(d: Awaited<ReturnType<typeof missionDaemon>>) {
+    const started = d.missions().start({ agentId: "nouva", goal: "look once", startedBy: "u1", gatewayId: "telegram:main", chatId: "chat-1" });
+    if ("refused" in started) throw new Error(started.refused);
+    await eventually(() => d.missions().get(started.mission.id)?.status === "waiting", 6_000, "the mission held up");
+    return d.missions().get(started.mission.id)!;
+  }
+
+  test("counts the tokens its requests had spent", async () => {
+    const d = await missionDaemon([{ toolCalls: [{ id: "l1", name: "look", args: {} }], promptTokens: 40_000 }, { refuse: 401 }], LOOKS, [look]);
+    expect((await heldUp(d)).tokensUsed).toBe(40_005);
+  });
+
+  test("on a coding CLI that reported none, leaves them unknown", async () => {
+    // Dies with a step taken, so that no model of ours answers in its place.
+    const dies: ExternalBrains = { runnerFor: (_agent, deps) => ({ run: async () => (deps.onActivity?.("tool", "ls"), Promise.reject(new Error("the CLI ended"))) }) };
+    const d = await missionDaemon([], `${PACK}\n[external]\ncli = "claude-code"\n`.replace('[llm]\nprovider = "test"\n', ""), [], dies);
+    expect(await heldUp(d)).toMatchObject({ tokensUsed: 0, cliTurns: 1, cliUnreported: 1 });
   });
 });

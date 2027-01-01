@@ -98,7 +98,7 @@ export function createMcpCatalog(
     now?: () => number;
   } = {},
 ): McpCatalog {
-  const base = (deps.url ?? CATALOG_URL).replace(/\/+$/, "");
+  const base = (deps.url ?? CATALOG_URL).replace(/(?<!\/)\/+$/, "");
   const now = deps.now ?? Date.now;
   const can = deps.can ?? machineCan();
 

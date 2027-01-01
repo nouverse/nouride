@@ -12,13 +12,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { messageText, type ButtonPress, type LoadedAgent, type MessageEnvelope, type Tool } from "@nouride/shared";
 import { routePresses } from "@/modules/gateways/presses.ts";
-import type { HandedOver } from "@/modules/pipeline/active-turns.ts";
+import { ActiveTurns, type HandedOver } from "@/modules/pipeline/active-turns.ts";
 import { continueEndedButton, continuePresses } from "@/modules/pipeline/resume-ask.ts";
 import { restartResumeEnvelope } from "@/modules/pipeline/restart-resume.ts";
 import { HAND_TO_SHOWN, handedOnText, handToButtons, wayOnPresses, WaysOn } from "@/modules/pipeline/way-on.ts";
 import type { TurnRecord } from "@/modules/turns/turns.store.ts";
 import { AutoApprovalGate, conversationOf, envelope, eventually, FakeGateway, type scriptedOpenAI } from "../helpers.ts";
-import { pipelineBench } from "../pipeline-bench.ts";
+import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
 const agentOf = (id: string, displayName = id): LoadedAgent => ({ config: { id, displayName } }) as LoadedAgent;
 const press = (data: string, overrides: Partial<ButtonPress> = {}): ButtonPress => ({
@@ -36,7 +36,9 @@ const failed = { id: "turn_1", agentId: "nox", gatewayId: "telegram:second", cha
 
 function owner(overrides: { mayAsk?: boolean; agents?: string[]; turn?: Partial<TurnRecord> } = {}) {
   const back: MessageEnvelope[] = [];
-  const ctx = { waysOn: new WaysOn(), returned: new WeakMap<MessageEnvelope, string>(), handed: new WeakMap<MessageEnvelope, HandedOver>(), requeue: (one: MessageEnvelope) => void back.push(one) };
+  /** Whose each is, and how a hand-over among them came in. */
+  const to: [string, HandedOver | undefined][] = [];
+  const ctx = { waysOn: new WaysOn(), pressed: (one: MessageEnvelope, agentId: string, handed?: HandedOver) => void (back.push(one), to.push([agentId, handed])) };
   const live = overrides.agents ?? ["nouva", "nox"];
   const presses = wayOnPresses({
     ctx,
@@ -47,7 +49,7 @@ function owner(overrides: { mayAsk?: boolean; agents?: string[]; turn?: Partial<
     platform: () => "telegram",
     now: () => 5_000,
   });
-  return { ctx, back, presses };
+  return { ctx, back, to, presses };
 }
 
 describe("the buttons", () => {
@@ -72,14 +74,13 @@ describe("the buttons", () => {
 
 describe("Continue under a chain that reached its budget", () => {
   test("delivers what was stopped to the agent it was for: an agent's hand-over, its count begun again, and once", async () => {
-    const { ctx, back, presses } = owner();
+    const { ctx, back, to, presses } = owner();
     const button = ctx.waysOn.keepChain({ envelope: stopped, to: "nouva", from: "nox", notice: "(nox and I have gone back and forth 5 times.)" });
     expect(presses.owns(button.data)).toBe(true);
 
     const answer = await presses.press(press(button.data, { gatewayId: "telegram:main" }));
     expect(back).toEqual([stopped]);
-    expect(ctx.returned.get(stopped)).toBe("nouva");
-    expect(ctx.handed.get(stopped)).toEqual({ from: "nox", hops: 1 });
+    expect(to).toEqual([["nouva", { from: "nox", hops: 1 }]]);
     expect(answer.notice).toBe("Carrying on.");
     expect(answer.settled).toBe("(nox and I have gone back and forth 5 times.)\n\nContinued by Gading.");
 
@@ -105,21 +106,32 @@ describe("Continue under a chain that reached its budget", () => {
   });
 });
 
+test("pressed, each is its agent's next turn with that agent named on it: a hand-over an agent's still, at its depth, and what a person handed on theirs", () => {
+  const back: MessageEnvelope[] = [];
+  const turns = new ActiveTurns({} as never);
+  turns.requeue = (one) => void back.push(one);
+  turns.pressed(stopped, "nouva", { from: "nox", hops: 1 });
+  turns.pressed(envelope({ id: "handed:turn_1", text: "restart the cache" }), "nox");
+  expect(back.map((one) => [one.id, one.mentions, turns.returned.get(one), turns.verdictOf(one)])).toEqual([
+    ["h1", ["nouva"], "nouva", { kind: "agent", from: "nox", hops: 1 }],
+    ["handed:turn_1", ["nox"], "nox", { kind: "human" }],
+  ]);
+});
+
 describe("Hand to under handed-over work that ended early", () => {
   test("gives the agent picked what the other was asked, as the person's who chose, through its own connection, once", async () => {
-    const { ctx, back, presses } = owner();
+    const { ctx, back, to, presses } = owner();
     ctx.waysOn.offer(failed.id);
     const data = handToButtons(failed.id, [{ id: "nouva", name: "Nouva" }])[0]!.data;
 
-    const answer = await presses.press(press(data));
+    const answer = await presses.press(press(data, { senderAlso: ["@mira_k"] }));
     expect(back).toHaveLength(1);
     const handed = back[0]!;
-    expect(handed).toMatchObject({ gatewayId: "telegram:main", gateway: "telegram", chatId: "814", chatType: "group", senderId: "100", senderName: "Gading" });
+    expect(handed).toMatchObject({ gatewayId: "telegram:main", gateway: "telegram", chatId: "814", chatType: "group", senderId: "100", senderName: "Gading", senderAlso: ["@mira_k"] });
     expect(handed.text).toBe(handedOnText("nox", "nox: restart the cache"));
     expect(handed.text).toContain("nox could not finish this");
-    expect(ctx.returned.get(handed)).toBe("nouva");
     // A person's word, not an agent's hand-over: the turn is theirs to steer and approve.
-    expect(ctx.handed.get(handed)).toBeUndefined();
+    expect(to).toEqual([["nouva", undefined]]);
     expect(answer).toEqual({ notice: "Handed to Nouva.", settled: "The model refused the request. What I did so far is kept.\n\nHanded to Nouva by Gading." });
 
     expect((await presses.press(press(data))).notice).toContain("not waiting any more");
@@ -300,7 +312,8 @@ afterEach(() => {
 });
 
 interface Room {
-  pipeline: Awaited<ReturnType<typeof pipelineBench>>["pipeline"];
+  bench: Bench;
+  pipeline: Bench["pipeline"];
   /** Nouva's own connection, and Nox's. */
   gateway: FakeGateway;
   second: FakeGateway;
@@ -371,7 +384,7 @@ async function room(turns: Parameters<typeof scriptedOpenAI>[0], maxHops = 3, bu
     continuePresses({ turns: bench.turns, resume: (turn, why) => bench.pipeline.resumeTurn(turn, why), isAdmin: () => false, handedOver: waysOn.handedOver }),
     waysOn.presses,
   ]);
-  return { pipeline: bench.pipeline, gateway, second, requests: bench.requests, refuseNext: () => void (refuse = true), downNext: () => void (down = true) };
+  return { bench, pipeline: bench.pipeline, gateway, second, requests: bench.requests, refuseNext: () => void (refuse = true), downNext: () => void (down = true) };
 }
 
 const inRoom = (id: string, text: string, gatewayId = "telegram:main", overrides: Partial<MessageEnvelope> = {}) =>
@@ -381,6 +394,16 @@ const echo = (from: FakeGateway, to: FakeGateway) => to.receive(inRoom(`${from.i
 const lastAsked = (h: Room) => messageText((conversationOf(h.requests.at(-1)!.messages).filter((message) => message.role === "user").at(-1)?.content ?? "") as never);
 const pressOn = (gateway: FakeGateway, index: number, data: string) =>
   gateway.press({ chatId: "814", chatType: "group", messageId: `${gateway.id}#${index + 1}`, data, senderId: "user-1", senderName: "Gading" });
+/** The next process over the same install, with what the last one left waiting put back and answered. */
+async function restarted(h: Room, turns: Parameters<typeof scriptedOpenAI>[0]) {
+  const [gateway, second] = [new FakeGateway("telegram:main"), new FakeGateway("telegram:second", "telegram")];
+  const next = await h.bench.reboot({ turns, gateway, gateways: [gateway, second] });
+  next.pipeline.attach();
+  const back = next.pipeline.inbox.reopen(next.inbox.open(Date.now() + 1));
+  await next.pipeline.idle();
+  const asked = next.requests.map((request) => messageText((conversationOf(request.messages).filter((message) => message.role === "user").at(-1)?.content ?? "") as never));
+  return { back, asked, said: [gateway, second].map((one) => one.sent.map((message) => message.text)) };
+}
 const lineWith = (gateway: FakeGateway, prefix: string) => gateway.sent.findIndex((message) => message.buttons?.some((button) => button.data.startsWith(prefix)));
 
 describe("in a room, through the pipeline", () => {
@@ -407,6 +430,38 @@ describe("in a room, through the pipeline", () => {
     // Settled: who chose, and no button left to press.
     expect(h.gateway.sent[at]?.text).toContain("Continued by Gading.");
     expect(h.gateway.sent[at]?.buttons).toBeUndefined();
+  });
+
+  test("a press as the daemon stops: Continue and Hand to are both carried out by the next process, which knows neither line", async () => {
+    // Each line already says who chose what; the work itself was in memory alone.
+    const chain = await room([{ text: "nox: one" }, { text: "nouva: two" }], 1);
+    chain.gateway.receive(inRoom("m1", "nouva: start"));
+    await chain.pipeline.idle();
+    echo(chain.gateway, chain.second);
+    await chain.pipeline.idle();
+    // Said a while ago, near what a restart still answers: what is fresh is the press.
+    chain.gateway.receive(inRoom(`telegram:second#${chain.second.sent.length}`, chain.second.sent.at(-1)!.text, "telegram:main", { senderIsBot: true, timestamp: Date.now() - 14 * 60_000 }));
+    await chain.pipeline.idle();
+    const stop = lineWith(chain.gateway, "chain:go:");
+    chain.pipeline.pause();
+    expect((await pressOn(chain.gateway, stop, chain.gateway.sent[stop]!.buttons![0]!.data)).notice).toBe("Carrying on.");
+    const continued = await restarted(chain, [{ text: "three" }]);
+    expect(continued.back.redelivered).toBe(1);
+    expect(continued.asked).toEqual([expect.stringContaining("two")]);
+    expect(continued.said).toEqual([["three"], []]);
+
+    const work = await room([{ text: "nox: restart the cache" }]);
+    work.gateway.receive(inRoom("m1", "nouva: have nox restart the cache"));
+    await work.pipeline.idle();
+    work.refuseNext();
+    echo(work.gateway, work.second);
+    await work.pipeline.idle();
+    const ended = lineWith(work.second, "hand:to:");
+    work.pipeline.pause();
+    expect((await pressOn(work.second, ended, work.second.sent[ended]!.buttons!.find((button) => button.data.startsWith("hand:to:"))!.data)).notice).toBe("Handed to Nouva.");
+    const handed = await restarted(work, [{ text: "Restarted it myself." }]);
+    expect(handed.asked).toEqual([expect.stringContaining("nox could not finish this")]);
+    expect(handed.said).toEqual([["Restarted it myself."], []]);
   });
 
   test("handed-over work that fails offers Continue and Hand to; Hand to gives it to the agent picked", async () => {
@@ -532,6 +587,19 @@ describe("in a room, through the pipeline", () => {
     expect((await pressOn(h.second, at, data!)).notice).toBe("I have carried on with that already.");
     await h.pipeline.idle();
     expect(h.requests).toHaveLength(before);
+  });
+
+  test("pressed twice before its turn comes, the work is carried on, once", async () => {
+    const h = await endedWithWork();
+    const at = lineWith(h.second, "go-on:");
+    const data = h.second.sent[at]!.buttons![0]!.data;
+    const before = h.requests.length;
+
+    const pressed = await Promise.all([pressOn(h.second, at, data), pressOn(h.second, at, data)]);
+    await eventually(() => h.second.sent.at(-1)?.text === "Cache restarted.", 4_000, "Nox's answer");
+    await h.pipeline.idle();
+    expect(h.requests).toHaveLength(before + 1);
+    expect(pressed.map((answer) => answer.notice)).toEqual(["Carrying on.", "Carrying on."]);
   });
 
   test("somebody else in the room is told it is not theirs, and nothing runs", async () => {

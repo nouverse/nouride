@@ -11,6 +11,7 @@ import { clip, type MessageEnvelope, oneLine } from "@nouride/shared";
 import type { TurnCause } from "@nouride/wire";
 import { EDITED } from "@/modules/turns/turns.store.ts";
 import { INBOX_FRESH_MS } from "./inbox.store.ts";
+import { madeOf, mergeEnvelopes } from "./messages.ts";
 
 /**
  * How recently the edited message must have been sent for its edit to start a turn of its own: a quarter of an hour.
@@ -58,19 +59,37 @@ export function recentEdit(sentAt: number | undefined, editedAt: number): boolea
   return sentAt === undefined || editedAt - sentAt <= EDIT_WINDOW_MS;
 }
 
+/** The message `edit` changes, in `waiting`: itself, or one of those folded into it. Undefined where it is neither. */
+export function editedPart(waiting: MessageEnvelope, edit: MessageEnvelope): MessageEnvelope | undefined {
+  return madeOf(waiting).find((one) => one.id === edit.edit?.of);
+}
+
 /**
  * A waiting message, rewritten to what its edit says — in place, because the queue, the media batcher, a turn's unread
  * messages and the inbox desk each know a message by this object, and a copy would be a second message to them. Marked
  * edited, with `of` its own id, so the turn that answers it says it answered an edit.
+ *
+ * Of several folded into one, `part` alone changes: put in the place of them all, a correction of the last took a
+ * picture's caption with it. They are not marked, being no edit of one message (`mergeEnvelopes`).
  */
-export function reviseWaiting(waiting: MessageEnvelope, edit: MessageEnvelope): void {
-  const was = waiting.edit?.was ?? waiting.text;
-  waiting.text = edit.text;
-  if (edit.mentions) waiting.mentions = edit.mentions;
-  else delete waiting.mentions;
-  if (edit.mentionsSelf) waiting.mentionsSelf = true;
-  else delete waiting.mentionsSelf;
-  waiting.edit = { of: waiting.id, was };
+export function reviseWaiting(waiting: MessageEnvelope, part: MessageEnvelope, edit: MessageEnvelope): void {
+  const was = part.edit?.was ?? part.text;
+  part.text = edit.text;
+  tagged(part, edit);
+  part.edit = { of: part.id, was };
+  if (part === waiting) return;
+  const again = madeOf(waiting).reduce(mergeEnvelopes);
+  waiting.text = again.text;
+  tagged(waiting, again);
+  if (again.alsoReplied) waiting.alsoReplied = again.alsoReplied;
+}
+
+/** Whom `said` addresses is whom `message` does now. */
+function tagged(message: MessageEnvelope, said: MessageEnvelope): void {
+  if (said.mentions) message.mentions = said.mentions;
+  else delete message.mentions;
+  if (said.mentionsSelf) message.mentionsSelf = true;
+  else delete message.mentionsSelf;
 }
 
 /** What the message said before, short and on one line, for the line that frames its edit. */

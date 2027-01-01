@@ -55,7 +55,7 @@ function app(role: "admin" | "viewer" = "admin") {
     registry: { get: (id: string) => agents[id] },
     secrets: { knownValues: () => ({ API_TOKEN: SECRET }) },
     audit: { record: () => {} },
-    ctx: { configSource: join(root, "config.toml"), config: { people: [], dashboard: { publicUrl: "" }, daemon: { dataDir: join(root, "data") } } },
+    ctx: { configSource: join(root, "config.toml"), config: { people: [], dashboard: { publicUrl: "" }, daemon: { dataDir: join(root, "data"), workspaceDir: join(root, "workspace") } } },
   } as never;
   registerArtifactSourcesRoutes(control as never, deps);
   registerArtifactAgentRoutes(control as never, deps);

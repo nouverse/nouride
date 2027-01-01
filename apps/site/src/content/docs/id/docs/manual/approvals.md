@@ -38,6 +38,10 @@ harus datang dari chat tempat request itu diminta, apa pun id yang diketik.
 Kalau agent yang kamu ajak bicara di DM minta bantuan agent lain, dan agent itu butuh izin, pertanyaannya
 muncul di DM yang sama, dari bot yang sedang kamu ajak bicara, dan menyebut agent mana yang bertanya (0.8.73).
 
+Kalau pekerjaan yang diberikan [aplikasi terhubung](/id/docs/manual/connected-apps/) ke agent butuh izin, pertanyaannya
+muncul di chat kamu dan di **Work**, dengan nama aplikasinya. Aplikasi itu menjawab menggantikan kamu cuma kalau
+**Answer approvals** kamu nyalakan untuknya.
+
 **Pertanyaan yang cuma bisa dijawab admin** (perubahan persona agent, agent yang dihapus, perubahan siapa seseorang menurut People,
 program yang dipasang untuk semua agent, folder mesin ini yang diberikan ke agent, konektor atau secret tersimpan yang
 diminta agent, seseorang yang diizinkan masuk, [setelan](#saat-agent-minta-mengubah-setelan) yang bukan setelan
@@ -69,6 +73,13 @@ restart menunggu pertanyaan yang sama itu, bukan bertanya dua kali; yang tersisa
 kedaluwarsa, dan chat-nya diberi tahu. Crash atau listrik mati juga begitu: siapa yang bertanya dan apa
 yang akan diingat `/approve always` disimpan bersama pertanyaannya sejak ia ditanyakan, jadi di grup orang
 yang bertanya tetap bisa menjawabnya, dan `always` tetap mengingatnya.
+
+Pertanyaan yang sudah dijawab tetap tercatat selama audit log disimpan (`[retention] audit_days`), bersama
+panggilan yang ditanyakannya. Kredensial di panggilan itu terlihat selama pertanyaannya menunggu, supaya
+kamu tahu apa yang kamu jawab, dan sejak 0.8.74 gak disimpan setelahnya: begitu dijawab atau kedaluwarsa,
+yang tertulis di sana jadi `[redacted:…]`. Ia dikenali dari bentuknya atau dari nama di depannya
+(`PGPASSWORD=…`), sama seperti di audit log, jadi password yang diterima program sebagai opsi (`mysql -p…`,
+`curl -u nama:…`) tetap tertulis apa adanya.
 
 ## Seberapa banyak yang ditanyakan sama sekali
 
@@ -170,8 +181,16 @@ hilang: guard-nya menyala di semua tingkat kecuali `trusted`.
 direktori itu. Perintah yang menjalankan script juga terikat ke isi script-nya, jadi mengubah script
 berarti ditanya lagi: script yang diberikan ke interpreter (`bash deploy.sh`), yang dijalankan lewat
 path-nya (`./deploy.sh`), dan tiap script yang dijalankan satu baris perintah, setelah `cd` apa pun di
-dalamnya. Untuk `write`, `edit` dan tool lain yang ditahan, grant berlaku untuk tool itu di
-mana pun di dalam workspace agent sendiri; path di luarnya selalu bertanya.
+dalamnya. Sejak 0.8.74 itu juga berlaku di belakang program lain (`timeout 60 bash deploy.sh`,
+`bash -c './deploy.sh'`, `bun run deploy.ts`, `uv run deploy.py`), di folder home (`cd ~ && ./deploy.sh`), untuk
+program yang disimpan di folder itu, dan untuk modul Python beserta paketnya (`python3 -m tools.deploy`), jadi
+izin lama untuk perintah seperti itu ditanyakan sekali lagi. Yang dijalankan sebuah script sendiri, atau dibaca
+sebuah tool dari file-nya (`npm run build`, `make`), gak ikut dilihat: izin untuk perintah itu mencakup apa pun yang
+dijalankannya. Begitu juga script yang tempatnya baru diketahui saat barisnya jalan (`bash "$DIR/deploy.sh"`).
+Script yang gak boleh dibaca Nouride selalu ditanyakan. Izin sekali jalan juga untuk script seperti
+saat dilihat: kalau isinya berubah selagi pertanyaannya menunggu, script itu gak dijalankan dan agent-nya bertanya
+lagi. Untuk `write`, `edit` dan tool lain yang ditahan, grant berlaku untuk tool itu di mana pun di dalam workspace
+agent sendiri; path di luarnya selalu bertanya.
 
 Tinjau dan cabut:
 
@@ -339,10 +358,15 @@ dan `xargs` bisa mengubah lewat `-delete` dan `-exec`, `sed` dan `awk` menulis u
 serta `git push --force` punya basename yang sama.
 
 `blocked`, di bawah `[security.exec]`, adalah daftar veto kamu sendiri, ditolak sebelum apa pun. Ia mengalahkan
-izin permanen dan semua tingkat approval. Sebuah pola cocok
-dengan program dan flag-nya bagaimanapun ditulis (`rm -rf` juga menangkap `rm -fr`), atau dengan baris
-perintah mana pun yang memuatnya sebagai teks, jadi buat polanya spesifik: `rm` saja juga akan menolak
-`npm run format`.
+izin permanen dan semua tingkat approval.
+
+Pola satu kata cocok dengan kata itu di mana pun dalam perintah, sendirian atau sebagai bagian dari sebuah nama: `rm`
+menolak `rm x`, `/bin/rm x`, `git rm x`, dan `bash -c "rm x"`, dan `prod` menolak
+`docker compose -f compose.prod.yml up`. Sejak 0.8.74 kata yang lebih panjang adalah kata lain: `rm` gak lagi menolak
+`npm run format` atau `terraform plan`, juga `docker run --rm`, yang gak menjalankan `rm` apa pun. Kalau yang lebih
+panjang juga kamu maksud, tulis dua-duanya: `blocked = ["prod", "production"]`. Pola lain cocok dengan program dan
+flag-nya bagaimanapun ditulis (`rm -rf` juga menangkap `rm -fr`), atau dengan baris perintah mana pun yang memuatnya
+sebagai teks.
 
 ## Penahanan per tool
 
@@ -379,7 +403,12 @@ twit_auth_token = ["*"]                                            # semua perin
 
 Model gak pernah melihat nilainya, jadi gak ada yang mendarat di prompt, di hasil tool, atau di
 transkrip. Kalau sebuah perintah tetap mencetaknya, ia kembali sebagai `[REDACTED:TWIT_AUTH_TOKEN]`,
-begitu juga kalau yang dicetak cuma beberapa karakter pertamanya. Berlaku per agent. Secret yang
+begitu juga kalau yang dicetak cuma beberapa karakter pertamanya. Sejak 0.8.74 begitu juga bagian lain dari sebuah
+key yang cukup panjang, dan nilainya yang di-encode: di base64, seperti header `Authorization: Basic` yang
+ditampilkan `curl -v`, di hex, dan di URL. Itu menangkap keteledoran. Perintah yang sengaja ditulis untuk
+mencetaknya terbalik tetap bisa.
+
+Berlaku per agent. Secret yang
 disimpan dari chat sebuah agent (lewat `secret_save` milik agent, atau `/secret set` dari admin)
 ditambahkan ke pack agent itu sebagai `<nama> = ["*"]`, jadi langsung bisa dipakai; persempit barisnya
 ke perintah yang butuh. Nama yang sudah diikat di pack dibiarkan seperti adanya.
@@ -431,8 +460,13 @@ mencetak file kredensial (di mesin ini atau mesin lain, `ssh box "cat /srv/app/.
 `kubectl exec`) atau mencetak environment (`env`, `printenv`, `docker inspect`, `kubectl get secret -o yaml`)
 mendapati tiap nilai di outputnya ditukar dengan handle `$TMP_SECRET_…` sebelum apa pun menyimpannya:
 `DB_URL=$TMP_SECRET_…`, satu handle per nilai, berlabel key dan file-nya (`DB_URL in box:/srv/app/.env`).
+Sejak 0.8.74 pola dihitung sebagai namanya (`cat .env*`), dan baris yang ditemukan pencarian di dalam `.env`
+diperlakukan sama (`grep -rn DB_ .`). Yang diambil sebuah program dari seluruh folder tanpa menyebut
+file-nya (`find . -type f | xargs cat`) gak ketahuan, begitu juga nilai yang dipotong sendirian di mesin lain
+(`cut -d= -f2`).
 Key, komentar, dan nilai yang jelas bukan rahasia (angka, `true`, `production`, `$OTHER`) tetap seperti
-aslinya. Handle-nya dipegang untuk percakapan itu selama satu jam, persis seperti
+aslinya, dan sejak 0.8.74 begitu juga yang dikatakan sebuah program tentang file itu, misalnya bahwa
+file-nya gak ada. Handle-nya dipegang untuk percakapan itu selama satu jam, persis seperti
 [kredensial yang dikirim lewat chat](/id/docs/manual/chatting/#mengirim-kata-sandi-atau-kunci): agent memakainya di
 perintah, `psql "$TMP_SECRET_…"`, tanpa pernah melihat nilainya; `/secret` menampilkannya, dan `secret_save`
 menyimpannya dengan nama key-nya. Dicetak lagi, nilai yang sama tetap handle yang sama. Kalau tidak ada
@@ -440,12 +474,22 @@ percakapan untuk memegangnya (job tanpa chat), nilainya disamarkan jadi `[REDACT
 `set -a; . ./.env; set +a` tetap jalan.
 `git add`, `git commit` atau `git push` yang akan membawa file kredensial ditolak, di semua tingkat,
 dengan menyebut file-nya: tambahkan ke `.gitignore`, atau stage file yang dimaksud satu per satu; orang
-tetap bisa meng-commit-nya sendiri. Dan perintah yang mengirim file kredensial keluar mesin ini (`scp`,
+tetap bisa meng-commit-nya sendiri. Yang dilihat perintah git di barisnya sendiri, bukan yang ada di dalam
+script yang dijalankan baris itu. Sejak 0.8.74 baris itu diikuti dari folder ke folder, dan ditolak kalau git
+butuh lebih dari 30 detik untuk bilang apa yang akan dibawanya: sebutkan file yang lebih sedikit. Dan perintah yang mengirim file kredensial keluar mesin ini (`scp`,
 upload dengan `curl`, gist) bertanya dulu, di bawah [secret guard](#secret-guard).
 
+Sejak 0.8.74 nama yang juga dipakai daftar kata atau warna, `auth.json`, `tokens.json` atau `authors.yaml`, gak
+cukup jadi alasan: isi file-nya yang menentukan. Kata-kata di halaman login dan warna sebuah desain dibaca,
+di-commit dan dikirim seperti file lain, dan data login dengan nama yang sama tetap ditahan seperti sebelumnya.
+Kalau satu baris menulis file seperti itu lalu langsung menambahkannya ke git, isinya belum diketahui, jadi agent
+diminta menjalankan perintah git-nya sendiri setelahnya. Nama yang sudah jelas (`credentials.json`,
+`secrets.yaml`, `.env`), dan login di folder milik sebuah tool (`~/.codex/auth.json`), gak perlu dilihat isinya.
+
 Secret milik Nouride sendiri dijaga lebih ketat. Perintah (atau baris yang diketik ke sebuah session)
-yang menyebut secret store, salinannya, atau control token ditolak di semua tingkat approval, termasuk
-`trusted`; gak ada yang dibutuhkan sebuah tugas di keduanya. Database, log, dan direktori kredensial gak
+yang akan membaca secret store, salinannya, kuncinya, atau control token ditolak di semua tingkat
+approval, termasuk `trusted`: lewat namanya, dan sejak 0.8.74 juga lewat pola seperti `*` atau bersama
+seluruh folder tempatnya. Gak ada yang dibutuhkan sebuah tugas di sana. Database, log, dan direktori kredensial gak
 ditolak: agent tetap bisa menelusuri riwayat dan log-nya sendiri, dan perintah tetap memakai file di
 direktori kredensial lewat path-nya. Sebagai gantinya, isi store, control token, dan file-file itu
 disamarkan dari setiap hasil tool, dan dari semua yang keluar dari daemon, bagaimanapun sebuah perintah

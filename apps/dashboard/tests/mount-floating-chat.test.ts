@@ -268,8 +268,28 @@ describe("the conversation in it", () => {
     }
   });
 
+  test("a choice pressed under a question there goes with the page that is open, as a typed answer does", async () => {
+    const transcript = WIRE["/sessions/ses_1/turns"] as { turns: Record<string, unknown>[] } & Record<string, unknown>;
+    const asking = { ...transcript.turns[0], id: "turn_q", question: { text: "Which?", choices: ["Blue", "Green"] } };
+    answer({ ...AT_REST, "/sessions/ses_1/turns": { status: 200, body: { ...transcript, turns: [asking] } } });
+    const posted = recordPosts({ "/chat/send": { status: 200, body: { sessionId: "ses_1", chatId: "web-1", messageId: "msg_9", agentId: "nouva" } } });
+    const choice = () => card()?.querySelector<HTMLButtonElement>("button[data-choice]");
+    try {
+      await renderPage("/agents", async (host) => {
+        await eventually(() => floatButton(host) !== null, 3_000, "the button");
+        floatButton(host)!.click();
+        await eventually(() => Boolean(choice() && !choice()!.disabled), 3_000, "the choices");
+        choice()!.click();
+        await eventually(() => posted.posts.some((post) => post.path === "/chat/send"), 3_000, "the choice sent");
+      });
+      expect(posted.posts.find((post) => post.path === "/chat/send")!.body).toMatchObject({ text: "Blue", page: { path: "/dashboard/agents" } });
+    } finally {
+      posted.restore();
+    }
+  });
+
   test("a turn at work is there as on Chats: its steps, its plan, the approval it waits on answered there, and Stop", async () => {
-    const approval = { id: "ap_1", agentId: "nouva", chatId: "web-1", tool: "exec", params: { command: "rm -rf build/cache" }, grantable: false, requestedAt: Date.now(), timeoutMs: 60_000 };
+    const approval = { id: "ap_1", agentId: "nouva", chatId: "web-1", gateway: "web:dashboard", tool: "exec", params: { command: "rm -rf build/cache" }, grantable: false, requestedAt: Date.now(), timeoutMs: 60_000 };
     // The conversation as the daemon's own fixture has it: a turn at work, a step of it waiting on an approval.
     answer({ "/status": AT_REST["/status"], "/approvals": { status: 200, body: { pending: [approval] } } });
     const posted = recordPosts({ "/approvals/ap_1/deny": { status: 200, body: { ok: true, id: "ap_1", decision: "deny" } }, "/stop": { status: 200, body: { stopped: 1 } } });

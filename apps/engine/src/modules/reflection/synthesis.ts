@@ -15,6 +15,7 @@
 
 import { createLogger, cutAtWord, type ChatMessage, type LLMProvider, oneLine, type ToolDefinition } from "@nouride/shared";
 import { extractJson } from "@/modules/llm/json-answer.ts";
+import { withMoreRoom } from "@/modules/llm/more-room.ts";
 import { outputCap } from "@/modules/llm/output-cap.ts";
 import { parseFrontmatter, skillBodyIsEnglish, VALID_SKILL_NAME } from "@nouride/persona";
 import { BODY_CHARS } from "./draft-lint.ts";
@@ -620,6 +621,7 @@ async function askWithFiles(
     { role: "user", content, timestamp: Date.now() },
   ];
   const messages = [...asked];
+  const provider = withMoreRoom(input.provider);
   /** What it read, in order: said again as words on the last round. */
   const reads: { name: string; body: string }[] = [];
 
@@ -627,7 +629,7 @@ async function askWithFiles(
     const last = round === MAX_READ_ROUNDS;
     let response;
     try {
-      response = await input.provider.chat({
+      response = await provider.chat({
         model,
         maxTokens,
         temperature: 0,

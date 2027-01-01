@@ -205,7 +205,12 @@ describe("the sizes a headline gives", () => {
     );
     expect(previewHeadline(preview)).toBe("dump.sql · replaces 2.0GB with 1536 lines (3KB)");
     const created = buildApprovalPreview("write", { path: "a.txt", content: "hello\n" }, noFiles);
-    expect(previewHeadline(created)).toBe("a.txt · new file · 1 lines, 6B");
+    expect(previewHeadline(created)).toBe("a.txt · new file · 1 line, 6B");
+  });
+
+  test("count a file of one line as one line, the new and the old", () => {
+    const replaced = (content: string, lines: number) => previewHeadline(buildApprovalPreview("write", { path: "a.txt", content }, { statFile: () => ({ lines, bytes: 6 }) }));
+    expect([replaced("hello\n", 1), replaced("a\nb\n", 2)]).toEqual(["a.txt · replaces 1 line (6B) with 1 line (6B)", "a.txt · replaces 2 lines (6B) with 2 lines (4B)"]);
   });
 });
 

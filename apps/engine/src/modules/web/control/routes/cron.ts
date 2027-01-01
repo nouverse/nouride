@@ -13,8 +13,8 @@ import type { CronField } from "@/modules/cron/validate.ts";
 import type { JobPayload } from "@nouride/shared";
 import { cronInputFrom, cronPatchFrom, cronRefusalField, isCronRefusal, jsonBody } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
-import { NOBODY_TO_HOLD_IT, NOT_CHANGED, NOT_YOURS_TO_HAND, notSaved } from "../plain.ts";
-import { jobFor, thingOfJob, thingsFor, type Things } from "../whose.ts";
+import { NOBODY_TO_HOLD_IT, NOT_CHANGED, NOT_YOURS_TO_HAND, notSaved, TIME_PASSED } from "../plain.ts";
+import { jobFor, shownJob, thingOfJob, thingsFor, type Things } from "../whose.ts";
 import { registerCronTryRoute } from "./cron-try.ts";
 
 /** Each field a job or a webhook can be refused for, as the Schedule and Webhooks pages' forms name it. */
@@ -81,18 +81,12 @@ export function registerCronRoutes(control: ControlApp, deps: ControlDeps): void
   control.get("/cron/runs", (c) => {
     if (!deps.cron) return c.json({ error: "the scheduler is not enabled" }, 501);
     const limit = Number.parseInt(c.req.query("limit") ?? "", 10);
-    // A run is its job's: of the jobs the reader sees. One whose job is gone is an admin's.
+    // A run is its job's: of the jobs the reader sees, one whose job is gone being an admin's. Asked for by those jobs
+    // and not left out afterwards, or another person's job of every few minutes takes every row of the newest.
     const things = thingsFor(deps, c.get("principal"));
-    const seen = new Map<string, boolean>();
-    const mine = (jobId: string): boolean => {
-      if (!seen.has(jobId)) {
-        const job = deps.cron!.store.get(jobId);
-        seen.set(jobId, job ? things.sees(thingOfJob(job)) : things.reader.everyone);
-      }
-      return seen.get(jobId)!;
-    };
+    const mine = things.reader.everyone ? undefined : deps.cron.store.list({ includeDisabled: true }).filter((job) => things.sees(thingOfJob(job))).map((job) => job.id);
     return c.json({
-      runs: deps.cron.store.recentRuns(Number.isFinite(limit) ? limit : 100).filter((run) => mine(run.jobId)),
+      runs: deps.cron.store.recentRuns(Number.isFinite(limit) ? limit : 100, mine),
       timezone: deps.cron.timezone,
     } satisfies { runs: CronRunEntry[]; timezone: string });
   });
@@ -150,7 +144,7 @@ export function registerCronRoutes(control: ControlApp, deps: ControlDeps): void
     if (!existing) return c.json({ error: "no such job" }, 404);
 
     try {
-      const patch = cronPatchFrom(body, deps.cron.timezone);
+      const patch = cronPatchFrom(body, deps.cron.timezone, existing.trigger);
       const unknown = (patch.agentId !== undefined ? unknownAgent(deps, patch.agentId) : null) ?? unknownStepAgent(deps, patch.payload);
       if (unknown) return c.json({ error: unknown }, 400);
       // A changed script is asked of the machine again, for the agent the job will have once the change is made.
@@ -229,6 +223,8 @@ export function registerCronRoutes(control: ControlApp, deps: ControlDeps): void
     if (!found?.changeable) return c.json({ error: "no such job" }, 404);
     const { job, things } = found;
     if (job.proposal && action === "run") return c.json({ error: "a proposal runs once somebody turns it on" }, 409);
+    const passed = action === "enable" ? deps.cron.store.passed(job.trigger) : null;
+    if (passed) return c.json({ error: passed, plain: TIME_PASSED }, 409);
     /**
      * A proposal is turned on, not enabled (0.8.0): it runs as whoever said yes, a change takes the shape of the job it
      * replaces, and its card in the chat says so. A webhook's is an admin's, as making one is.
@@ -284,8 +280,8 @@ export function registerCronRoutes(control: ControlApp, deps: ControlDeps): void
  * the reader may change it. Its owner goes out as the person, never as the id it is kept under.
  */
 function summaryOf(job: Job, timezone: string, things: Things): JobSummary {
-  const { owner: _owner, ...shown } = job;
-  return { ...shown, describes: describeTrigger(job.trigger, timezone), ...things.said(thingOfJob(job)) };
+  const said = things.said(thingOfJob(job));
+  return { ...shownJob(job, said.changeable), describes: describeTrigger(job.trigger, timezone), ...said };
 }
 
 /**

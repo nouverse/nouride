@@ -121,6 +121,39 @@ describe("through the tool", () => {
     expect(result.content).toContain("[killed after 300ms");
   });
 
+  test("a command given input is run in the foreground with it, whatever it was given to take, never as a job", async () => {
+    const t = tool();
+    for (const call of [{ command: "cat", stdin: "the value", timeout_ms: 60_000 }, { command: "cat", stdin: "the value" }]) {
+      const result = await t.exec.execute(call, { ...lent, lentSince: Date.now() - (LENT_CALL_MS - 3_000) });
+      expect(result.content).toContain("the value");
+    }
+    // What would be a job or a service for what it is, too.
+    for (const command of ["git push origin main", "python3 -m http.server 0"]) {
+      await t.exec.execute({ command, stdin: "y", timeout_ms: 1000 }, lent);
+    }
+    expect(t.started).toEqual([]);
+  });
+
+  test("input with `background` or `service` is refused before anyone is asked, and an empty one is none", async () => {
+    const t = tool();
+    for (const more of [{ background: true }, { service: true }]) {
+      const call = { command: "cat", stdin: "the value", ...more };
+      expect(t.exec.gate!(call, lent)).toMatchObject({ action: "refuse", reason: expect.stringContaining("leave out `background` and `service`") });
+      expect(await t.exec.execute(call, lent)).toMatchObject({ isError: true, content: expect.stringContaining("a background job is given no input") });
+    }
+    expect(t.started).toEqual([]);
+    await t.exec.execute({ command: "echo built", stdin: "", background: true }, lent);
+    expect(t.started).toEqual([["echo", "built"]]);
+  });
+
+  test("killed with its input, a command is not told to run again as a job", async () => {
+    const t = tool(300);
+    const result = await t.exec.execute({ command: "sleep 3", stdin: "the value", timeout_ms: 4000 }, lent);
+    expect(t.started).toEqual([]);
+    expect(result.content).toContain("[killed after 300ms. It was given `stdin`");
+    expect(result.content).not.toContain("`background: true`");
+  });
+
   test("after a slow answer, a command given longer than the call has left is a job, and says why", async () => {
     const t = tool();
     // Given five seconds, the default here, and three of the call's are left.

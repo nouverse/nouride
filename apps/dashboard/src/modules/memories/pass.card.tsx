@@ -44,7 +44,7 @@ export function PassCard({ editable }: { editable: boolean }) {
     },
     onError: (err) => toast.error("The pass did not run", err),
   });
-  const retry = useMutation({ mutationFn: (id?: string) => api.retryEpisode(id), onSuccess: refresh });
+  const retry = useMutation({ mutationFn: (id?: string) => api.retryEpisode(id), onSuccess: refresh, onError: (err) => toast.error("Could not try it again", err) });
 
   const pass = status.data?.pass;
   const last = pass?.lastRun;

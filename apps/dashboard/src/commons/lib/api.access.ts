@@ -12,7 +12,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { AccessEvent, AccessImported, AccessListing, AccessMode, SenderAnswer } from "@nouride/wire";
+import type { AccessEvent, AccessImported, AccessListing, AccessMode, SenderAnswer, SenderAnswered } from "@nouride/wire";
 
 const senderQuery = (gatewayId: string, senderId: string) =>
   `gateway=${encodeURIComponent(gatewayId)}&sender=${encodeURIComponent(senderId)}`;
@@ -35,8 +35,12 @@ export const accessApi = {
   approveSender: (code: string, who?: { as: string; name?: string }) =>
     post<{ ok: boolean; warning?: string; plain?: string }>(`${control}/access/approve?${new URLSearchParams({ code, ...who })}`),
   answerSender: (action: SenderAnswer, gatewayId: string, senderId: string) =>
-    post<{ ok: boolean }>(`${control}/access/${action}?${senderQuery(gatewayId, senderId)}`),
-  accessHistory: () => request<{ entries: AccessEvent[] }>(`${control}/access/history`),
+    post<SenderAnswered>(`${control}/access/${action}?${senderQuery(gatewayId, senderId)}`),
+  /** `on`: these connections' only. `cut`: older ones are there and were not sent. */
+  accessHistory: (on: readonly string[] = []) => {
+    const asked = new URLSearchParams(on.map((id) => ["on", id])).toString();
+    return request<{ entries: AccessEvent[]; cut: boolean }>(`${control}/access/history${asked ? `?${asked}` : ""}`);
+  },
   /** A whole list let in ahead, as it was written or pasted: the daemon reads its lines. `dryRun` counts and writes nothing. An admin's. */
   importSenders: (list: { gateway: string; text: string; dryRun: boolean }) => post<AccessImported>(`${control}/access/import`, list),
 };

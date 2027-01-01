@@ -50,6 +50,36 @@ describe("where a block is previewed", () => {
     expect(turnHtmlPreview("turn_1", twice)("<div>one</div>")).toBe(`/api/control/preview/turn/turn_1?at=${twice.lastIndexOf("<div>one</div>")}&length=14`);
   });
 
+  test("a reply with Windows line ends: the place names its lines as the reply holds them", () => {
+    const lines = PAGE.split("\n");
+    for (const reply of [REPLY.replaceAll("\n", "\r\n"), ["Raw:", "", "<div>one</div>", "", "Done."].join("\r\n")]) {
+      const words = reply.startsWith("Raw") ? ["<div>one</div>"] : lines;
+      const held = `${words.join("\r\n")}\r`;
+      expect(turnHtmlPreview("turn_1", reply)(words.join("\n"))).toBe(`/api/control/preview/turn/turn_1?at=${reply.indexOf(words[0]!)}&length=${held.length}`);
+    }
+  });
+
+  test("a block under a list's item that begins with an empty line has its place, whole; one in a quote has none", () => {
+    // Looked for by that empty line, which is everywhere: the search never ended, and the page stood still for good.
+    for (const [inside, words] of [
+      ["\n  <div>one</div>", "\n<div>one</div>"],
+      ["  \n\n  <div>\n\n    <b>one</b>\n  </div>\n", "\n\n<div>\n\n  <b>one</b>\n</div>\n"],
+      ["\n      <b>deep</b>\n  <i>one</i>", "\n    <b>deep</b>\n<i>one</i>"],
+    ] as const) {
+      for (const end of ["\n", "\r\n"]) {
+        const [before, held, after] = ["- step\n\n  ```html\n", inside, "\n  ```\n"].map((part) => part.replaceAll("\n", end));
+        const length = held!.length + end.length - 1;
+        expect(turnHtmlPreview("turn_1", `${before}${held}${after}`)(words)).toBe(`/api/control/preview/turn/turn_1?at=${before!.length}&length=${length}`);
+      }
+    }
+    expect(turnHtmlPreview("turn_1", "> ```html\n>\n> <div>one</div>\n> ```")("\n<div>one</div>")).toBeNull();
+    // A line that only ends with the block's words is another block's: words are no indent.
+    const totals = "```html\n<p>Total: <b>5</b>\n```\n\n- alone\n\n  ```html\n  <b>5</b>\n  ```\n";
+    expect(turnHtmlPreview("turn_1", totals)("<b>5</b>")).toBe(`/api/control/preview/turn/turn_1?at=${totals.indexOf("  <b>5</b>\n")}&length=10`);
+    // Nothing but empty lines, as long as the item's own indent: there is no page in them.
+    expect(turnHtmlPreview("turn_1", "- step\n\n  ```html\n  \n  \n  \n  ```\n")("\n\n")).toBeNull();
+  });
+
   test("a file by its path, and which names are pages and which fences are html", () => {
     expect(fileHtmlPreview("workspace/private/nix/menu a&b.html")).toBe("/api/control/preview/file?path=workspace%2Fprivate%2Fnix%2Fmenu%20a%26b.html");
     expect(["menu.html", "MENU.HTM", "a.b.html"].map(isHtmlFile)).toEqual([true, true, true]);
@@ -91,6 +121,16 @@ describe("an html block in a reply", () => {
       expect(drawn.closest("[data-viewer]")!.querySelector("[data-block-head]")!.textContent).toMatch(/^html/i);
       // The page's words are the frame's, never elements of the dashboard's own page.
       expect([...host.querySelectorAll("h1")].filter((heading) => heading.textContent?.trim() === "Menu")).toHaveLength(0);
+    });
+  });
+
+  test("one written under a list's item, an empty line first, is drawn there and the conversation opens", async () => {
+    const before = "- The mockup:\n\n  ```html\n";
+    const held = "\n  <h1>Menu</h1>";
+    answer(chat(`${before}${held}\n  \`\`\`\n`));
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => page(host) !== null, 5_000, "the block's page");
+      expect(page(host)!.getAttribute("src")).toBe(`/api/control/preview/turn/turn_1?at=${before.length}&length=${held.length}`);
     });
   });
 

@@ -13,21 +13,27 @@ import type { HealthPayload } from "@nouride/wire";
 export const POLL_MS = 2_000;
 /** From going down to answering again: a shutdown and a boot. Longer than that, something is wrong. */
 export const BOOT_PATIENCE_MS = 3 * 60_000;
+/** `/health` rounds its uptime to whole seconds, and a new process may have started as the wait did. */
+const YOUNG_MARGIN_MS = 5_000;
 
 /**
  * What one look at `/health` says about a restart: still the process that was asked to restart, gone for now, or a
- * new one. A new one is an uptime smaller than before, or any answer after a silence — once it has finished starting.
+ * new one. A new one is an uptime smaller than before, or, after a silence, smaller than the wait: one unanswered look
+ * is also a busy old process, which answers the next. Either counts once it has finished starting.
  * A booting daemon answers from its first second, "starting", with its routes 503 until it is done; taken for back,
  * the page reloaded every query into that.
  */
-export function readRestart(health: HealthPayload | null, before: number | null, wasAway: boolean): "away" | "back" | "same" {
+export function readRestart(health: HealthPayload | null, before: number | null, goneWaitedMs: number | null): "away" | "back" | "same" {
   if (!health || health.status === "shutting_down" || health.status === "starting") return "away";
-  return wasAway || (before !== null && health.uptime < before) ? "back" : "same";
+  const younger = before !== null && health.uptime < before;
+  return younger || (goneWaitedMs !== null && health.uptime * 1000 < goneWaitedMs + YOUNG_MARGIN_MS) ? "back" : "same";
 }
 
 export interface RestartWatch {
   /** The uptime of the process asked to restart, or null when it was not answering then. */
   before: number | null;
+  /** When the wait began. */
+  since: number;
   /** When nothing answered first, or null while something still does. */
   awaySince: number | null;
 }
@@ -42,7 +48,7 @@ export type RestartPhase = "waiting" | "restarting" | "stuck" | "back";
 
 /** The restart after one more look, at `now`. */
 export function lookAgain(watch: RestartWatch, health: HealthPayload | null, now: number): { watch: RestartWatch; phase: RestartPhase } {
-  const seen = readRestart(health, watch.before, watch.awaySince !== null);
+  const seen = readRestart(health, watch.before, watch.awaySince === null ? null : now - watch.since);
   if (seen === "back") return { watch, phase: "back" };
   if (seen === "same") return { watch, phase: "waiting" };
   const awaySince = watch.awaySince ?? now;

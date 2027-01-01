@@ -243,9 +243,20 @@ describe("answering by a button", () => {
     const mission = await h.start();
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Ship it?", options: ["yes", "no"] }));
     const a = h.told.at(-1)!.buttons![0]!.data;
-    expect((await presses.press(press({ chatId: "other", data: a }))).notice).toBe("That mission does not report to this chat.");
+    expect((await presses.press(press({ chatId: "other", senderId: "other", data: a }))).notice).toBe("That mission does not report to this chat.");
     expect((await presses.press(press({ chatType: "group", senderId: "stranger", data: a }))).notice).toContain("Only the person who started");
     expect(h.store.get(mission.id)!.waitKind).toBe("input");
+  });
+
+  test("a mission that reports to somebody's account takes the press from their one-to-one, which on Discord has an id of its own", async () => {
+    const h = await missionsHarness();
+    const presses = new OptionPresses({ missions: h.missions, isAdmin: () => false });
+    const mission = await h.start();
+    h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Ship it?", options: ["yes", "no"] }));
+    const data = h.told.at(-1)!.buttons![0]!.data;
+    expect((await presses.press(press({ chatId: "channel-of-another", senderId: "another", data }))).notice).toBe("That mission does not report to this chat.");
+    expect((await presses.press(press({ chatId: `channel-of-${mission.chatId}`, senderId: mission.chatId, data }))).notice).not.toBe("That mission does not report to this chat.");
+    expect(h.store.get(mission.id)!.waitKind).not.toBe("input");
   });
 
   test("a question with no options goes without buttons", async () => {

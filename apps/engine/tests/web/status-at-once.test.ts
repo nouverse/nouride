@@ -62,3 +62,21 @@ describe("how much work runs at once, on /status", () => {
     expect(off).toMatchObject({ helpers: { limit: 0, auto: false }, missions: { limit: 4, auto: true } });
   });
 });
+
+// The page picks which choice is the current one by the word, so a hand-written `Off` read as a model of that name.
+test("an agent's second look is sent to the page as the word it is read as", async () => {
+  const config = structuredClone(DEFAULT_CONFIG);
+  config.security.modelGuard = "High";
+  const agent = { config: { id: "nouva", modelGuard: "Off", workspaceRoots: [], workspaceReadOnlyRoots: [], llm: {}, security: {}, tools: { enabled: [] }, gateways: [] }, skills: [], persona: { identity: "" }, dir: "/packs/nouva" };
+  const app = new Hono();
+  mountControlRoutes(app, {
+    ctx: { config, machine: { cores: 4, memoryBytes: 8 * GiB }, gateways: new Map(), startedAt: Date.now(), status: "ready", providerErrors: new Map() } as unknown as DaemonContext,
+    token: TOKEN,
+    registry: { all: () => [agent], pins: () => [], status: () => "running", loadFailures: () => [], enabled: () => [agent], get: () => agent } as unknown as AgentRegistry,
+    pipeline: anything,
+    providers: anything,
+    approvals: anything,
+  } as unknown as ControlDeps);
+  const response = await app.request("/api/control/status", { headers: { "x-nouride-token": TOKEN } }, { clientAddress: "203.0.113.10" });
+  expect(((await response.json()) as { agents: { secondLook: unknown }[] }).agents[0]!.secondLook).toEqual({ own: "off", install: "high" });
+});

@@ -106,6 +106,16 @@ describe("Home's line over the office", () => {
   });
 });
 
+test("Home says a box up a second short of an hour as 1h, not 60m", async () => {
+  answer({ "/health": { status: 200, body: { ...(WIRE["/health"] as Record<string, unknown>), uptime: 3599 } } });
+  let said = "";
+  await renderPage("/", async (host) => {
+    await eventually(() => host.textContent?.includes("Up for") === true, 3_000, "the box's line");
+    said = host.textContent ?? "";
+  });
+  expect(said).toContain("Up for 1h");
+});
+
 describe("a coding CLI's update, on Home", () => {
   const CLIS = { room: { enough: true, bytes: 0, needs: 0 }, clis: [{ id: "claude-code", name: "Claude Code", command: "claude-agent-acp", install: "", login: true, installed: true, version: "0.100.0", standing: { standing: "update", offer: "0.107.0" } }] };
   const HOME = (agents: unknown[]) => ({ ...NO_STEPS, "/status": ok({ status: "ready", gateways: [], providers: [], uptimeMs: 1000, orchestrator: "nouva", agents }), "/approvals": ok({ pending: [] }), "/missions": ok({ missions: [] }), "/knowledge": ok({ collections: [] }), "/external-clis": ok(CLIS) });
@@ -208,7 +218,7 @@ describe("the page", () => {
     // answered on Work; the facts are Memory's.
     expect(seen.asked).toBe("Nix asked you something");
     expect([seen.answers, seen.answersTo]).toEqual(["4 answers", "/dashboard/work"]);
-    expect([seen.facts, seen.factsTo]).toEqual(["1 memory fact", "/dashboard/memories?tab=proposals"]);
+    expect([seen.facts, seen.factsTo]).toEqual(["3 memory facts", "/dashboard/memories?tab=proposals"]);
     expect(seen.elsewhere).toEqual(["/dashboard/access: 1 person asks to talk to your agents", "/dashboard/skills: 1 new skill waits for your review"]);
     // Home says it and answers none of it: no button of an approval, no card of a mission's question.
     expect(html).not.toMatch(/> ?Allow once</);
@@ -229,8 +239,8 @@ describe("the page", () => {
     expect(html).toContain("10-pointing");
     expect(html).not.toContain("Nothing is waiting for you");
     // One count, said by its kind in the greeting and whole in the tab's title.
-    expect(html).toContain("1 mission on the road · 4 answers and 1 fact wait for you");
-    expect(title).toBe("(5) Nouride");
+    expect(html).toContain("1 mission on the road · 4 answers and 3 facts wait for you");
+    expect(title).toBe("(7) Nouride");
   });
 
   /** The road card's rows as a person reads them: where each opens, its words, and whether it is marked held up. */
@@ -317,6 +327,29 @@ describe("the page", () => {
     });
     // The run says it, with no name and no dot before it; "Now" has nothing to say of itself.
     expect(said).toEqual(["all fine", null]);
+  });
+
+  test("a card whose read failed says that, not that there is nothing", async () => {
+    const quiet = { ...NO_STEPS, "/approvals": ok({ pending: [] }), "/missions": ok({ missions: [] }), "/access": ok({ senders: [] }), "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }), "/memory/proposals": ok({ proposals: [] }), "/knowledge": ok({ collections: [] }), "/automations": ok({ automations: [], timezone: "UTC" }), "/cron/runs": ok({ runs: [], timezone: "UTC" }) };
+    const DOWN = { status: 500, body: { error: "the database is locked" } };
+    /** The cards that say something went wrong, with these routes down. */
+    const failing = async (...routes: string[]) => {
+      answer({ ...quiet, ...Object.fromEntries(routes.map((route) => [route, DOWN])) });
+      let failed: string[] = [];
+      await renderPage("/", async (host) => {
+        const said = (one: Element) => one.querySelector('[role="alert"]') !== null || one.querySelector("[data-quiet]") !== null;
+        await eventually(() => host.querySelectorAll("[data-home-card]").length === 3 && [...host.querySelectorAll("[data-home-card]")].every(said) && (routes.length === 0 || host.querySelector('[data-home-card] [role="alert"]') !== null), 3_000, "the cards");
+        failed = [...host.querySelectorAll("[data-home-card]")].filter((one) => one.querySelector('[role="alert"]') !== null).map((one) => one.getAttribute("data-home-card") ?? "");
+      });
+      return failed;
+    };
+    expect(await failing()).toEqual([]);
+    expect(await failing("/missions")).toEqual(["waiting", "road"]);
+    expect(await failing("/approvals")).toEqual(["waiting"]);
+    expect(await failing("/cron/runs")).toEqual(["day"]);
+    // What waits to be added to a collection is one of the things that wait: unread, it is not "nothing".
+    quiet["/knowledge"] = ok({ collections: [{ id: "house", name: "House", archived: false }] });
+    expect(await failing("/knowledge/house/pending")).toEqual(["waiting"]);
   });
 
   test("with nothing to say each card keeps its place and says so: the cat rests in the first, and not as it did last visit", async () => {
@@ -471,4 +504,20 @@ test("an agent's name is never the part cut short, and what it does is kept for 
   expect(name.split(" ")).toContain("[overflow-wrap:anywhere]");
   expect(name.split(" ")).not.toContain("truncate");
   expect(source).toContain("title={agent.headline ? `${name}: ${agent.headline}` : name}");
+});
+
+describe("Home's usage", () => {
+  test("counts the last 24 hours and says so, never \"today\"", async () => {
+    answer({ "/usage": ok({ total: { requests: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, cacheCreationInputTokens: 0, usd: 0, unpricedRequests: 0 }, routes: [] }) });
+    let said = "";
+    await renderPage("/", async (host) => {
+      const card = () => [...host.querySelectorAll("button")].find((one) => one.textContent?.includes("AI usage and spend"));
+      await eventually(() => card() !== undefined, 2_000, "the card");
+      card()!.click();
+      await eventually(() => host.textContent?.includes("No model calls") === true, 2_000, "its inside");
+      said = host.textContent ?? "";
+    });
+    expect(said).toContain("cost in the last 24 hours");
+    expect(said).toContain("No model calls in the last 24 hours");
+  });
 });

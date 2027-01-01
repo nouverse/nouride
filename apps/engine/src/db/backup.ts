@@ -31,16 +31,17 @@
 
 import {
   checkDatabaseFile,
+  copyDatabaseFile,
   ensureDir,
   fileExistsSync,
   freeDiskBytes,
   join,
   listDir,
-  openDatabase,
   removePath,
   renamePath,
   restrictDatabaseFiles,
   statFile,
+  writeBytesSync,
   type SqliteDb,
 } from "@nouride/runtime";
 import { rotateDatabaseEpoch } from "./epoch.ts";
@@ -63,6 +64,19 @@ const SUFFIX = ".db";
  * on the new version reaches in under a minute.
  */
 const BEFORE = "-before-";
+
+/**
+ * Beside the snapshot an upgrade began with, until the last of its migrations is applied: `<snapshot>.unfinished`. An
+ * upgrade stopped between two of them goes on at the next start, and that start took a snapshot of the half-upgraded
+ * file and deleted the one from before: the build that had been running opens neither, and a day of talk was gone.
+ */
+const UNFINISHED = ".unfinished";
+
+/** A snapshot's name while it is written, and the journal SQLite may keep beside it: what `writeSnapshot` writes. */
+const HALF_WRITTEN = /^nouride-\d{4}(-\d{2}){5}(-before-\d+)?\.db\.partial(-journal)?$/;
+
+/** How long one is left alone: a snapshot at work, this daemon's or a `nouride db backup` beside it, writes its own. */
+const HALF_WRITTEN_KEPT_MS = 24 * 60 * 60 * 1000;
 
 export interface DbBackupResult {
   /** The file written, or null when nothing was written. */
@@ -101,6 +115,8 @@ export function backupDatabase(input: {
 }): DbBackupResult {
   const now = (input.now ?? Date.now)();
   const root = input.backupDir ? join(input.backupDir, "db") : dbBackupDir(input.dataDir);
+  // Before the copy, whose room they take; the data directory's too, where the ones before a migration are written.
+  for (const folder of new Set([root, dbBackupDir(input.dataDir)])) removeHalfWritten(folder, now);
   const written = writeSnapshot(input.db, join(root, `${PREFIX}${stamp(now)}${SUFFIX}`), input.freeBytes);
   if (written.path === null) return written;
   const removed = sweep(root, input.keep);
@@ -112,18 +128,76 @@ export function backupDatabase(input: {
  * The snapshot taken just before migrations are applied to an existing database — never throws.
  *
  * `version` is the migration about to run, so the name says what it is the way back from. The previous
- * one of these is removed once this one checks out: one upgrade's worth of undo is what anybody uses.
+ * one of these is removed once this one checks out: one upgrade's worth of undo is what anybody uses. An upgrade that
+ * was stopped halfway keeps the one it began with, and none is taken of what it left.
  */
 export function backupBeforeMigration(input: { db: SqliteDb; dataDir: string; version: number; now?: () => number }): DbBackupResult {
   const now = (input.now ?? Date.now)();
   const root = dbBackupDir(input.dataDir);
   const name = `${PREFIX}${stamp(now)}${BEFORE}${String(input.version).padStart(3, "0")}${SUFFIX}`;
+  removeHalfWritten(root, now);
+  const begun = unfinishedUpgrade(root, input.version);
+  if (begun) {
+    log.info("going on with an upgrade that was stopped: the snapshot it began with stands", { path: begun, migration: input.version });
+    return { path: begun, bytes: statFile(begun)?.size ?? 0, removed: 0 };
+  }
   const written = writeSnapshot(input.db, join(root, name));
   if (written.path === null) return written;
   const older = listDir(root).filter((entry) => !entry.isDirectory && entry.name.includes(BEFORE) && entry.name !== name);
   for (const entry of older) removePath(join(root, entry.name));
+  try {
+    writeBytesSync(join(root, `${name}${UNFINISHED}`), new Uint8Array());
+  } catch (err) {
+    // The snapshot is there and checked. Only a start after one that stops halfway would not know it for this upgrade's.
+    log.warn("could not mark the snapshot as an unfinished upgrade's", { path: written.path, error: String(err) });
+  }
   log.info("database backed up before migrating", { path: written.path, bytes: written.bytes, migration: input.version });
   return { ...written, removed: older.length };
+}
+
+/**
+ * The snapshot an upgrade that did not reach its end began with, or null. One taken before a migration that is still to
+ * come is not it: the database was put back since, or has not moved, and may hold what was written after it.
+ */
+function unfinishedUpgrade(root: string, version: number): string | null {
+  if (!statFile(root)) return null;
+  for (const { name } of listDir(root)) {
+    if (!name.endsWith(`${SUFFIX}${UNFINISHED}`)) continue;
+    const snapshot = name.slice(0, -UNFINISHED.length);
+    const before = Number(/-before-(\d+)\.db$/.exec(snapshot)?.[1] ?? Number.NaN);
+    if (before < version && fileExistsSync(join(root, snapshot))) return join(root, snapshot);
+  }
+  return null;
+}
+
+/** The upgrade is through: its snapshot is one like any other, for the next upgrade to replace. Never throws. */
+export function upgradeFinished(dataDir: string): void {
+  const root = dbBackupDir(dataDir);
+  if (!statFile(root)) return;
+  try {
+    for (const { name } of listDir(root)) if (name.endsWith(`${SUFFIX}${UNFINISHED}`)) removePath(join(root, name));
+  } catch (err) {
+    log.warn("could not take the mark of an unfinished upgrade off", { folder: root, error: String(err) });
+  }
+}
+
+/**
+ * Remove what a process killed in the middle of a snapshot left: the size of the database each, and nothing else looks
+ * at them. Never throws, as the snapshot it goes ahead of does not.
+ */
+function removeHalfWritten(root: string, now: number): void {
+  if (!statFile(root)) return;
+  try {
+    for (const entry of listDir(root)) {
+      if (entry.isDirectory || !HALF_WRITTEN.test(entry.name)) continue;
+      const written = statFile(join(root, entry.name))?.mtimeMs;
+      if (written === undefined || now - written < HALF_WRITTEN_KEPT_MS) continue;
+      removePath(join(root, entry.name));
+      log.info("removed a half-written snapshot", { path: join(root, entry.name) });
+    }
+  } catch (err) {
+    log.warn("could not remove half-written snapshots", { folder: root, error: String(err) });
+  }
 }
 
 /** Write, verify and keep one snapshot at `target`. Never throws: the result says what happened. */
@@ -223,14 +297,16 @@ export function listBackups(dataDir: string, backupDir?: string): { name: string
 }
 
 /**
- * When the newest snapshot was taken, read from its name — or null when there is none.
+ * When the newest snapshot of the rotation was taken, read from its name — or null when there is none. One taken before
+ * a migration is not one: it stays under the data directory and the next replaces it, so counting it left a
+ * `backup_dir` drive with nothing for as long as upgrades came more than weekly.
  *
  * The name and not the mtime, for the reason `sweep` gives: a restored filesystem rewrites mtimes, and
  * the stamp is what this directory's chronology is built on. UTC, as `stamp` wrote it.
  */
 export function newestBackupAt(dataDir: string, backupDir?: string): number | null {
   for (const backup of listBackups(dataDir, backupDir)) {
-    const at = takenAt(backup.name);
+    const at = backup.name.includes(BEFORE) ? null : takenAt(backup.name);
     if (at !== null) return at;
   }
   return null;
@@ -278,14 +354,16 @@ export type RestoreOutcome =
  * failed with `SQLiteError: disk I/O error` — a message that reads like corruption and is not.
  * Anything that only reads afterwards never noticed. See the note on `close` in `runtime/db.ts`.
  *
- * Three things in order, and the order is the whole design:
+ * Four things in order, and the order is the whole design:
  *
  * 1. **The snapshot is verified before anything is touched.** Restoring a broken file over a working
  *    one is a way to turn one problem into two.
- * 2. **The current database is moved aside, not deleted.** Named `.replaced-<stamp>`, so a restore
+ * 2. **The new database is made whole beside the live one, under a name of its own.** What can fail for real (a full
+ *    disk, a snapshot that cannot be copied) fails while the live file is still in place.
+ * 3. **The current database is moved aside, not deleted.** Named `.replaced-<stamp>`, so a restore
  *    from the wrong snapshot is itself undoable. The most likely mistake here is picking yesterday
  *    when you wanted this morning, and it is only recoverable if the wrong choice kept the evidence.
- * 3. **The sidecars are moved with it, not deleted.** Two failures in one step, and the first
+ * 4. **The sidecars are moved with it, not deleted.** Two failures in one step, and the first
  *    version of this had both. A `-wal` *left in place* belongs to the old database and SQLite
  *    replays it over the restored file, producing a mixture of two databases rather than either
  *    one. A `-wal` *deleted* takes everything committed since the last checkpoint with it — so the
@@ -306,11 +384,21 @@ export function restoreDatabase(input: {
     return { ok: false, error: `that snapshot does not check out, so nothing was changed: ${verdict.detail}` };
   }
 
+  // Copied by vacuuming, so it lands as a fresh single file with the sidecars it will create at first open.
+  const made = `${input.dbPath}.restoring`;
+  const moved: [string, string][] = [];
+  const move = (path: string, to: string): void => {
+    renamePath(path, to);
+    moved.push([path, to]);
+  };
   try {
+    removePath(made);
+    copyDatabaseFile(input.from, made);
+
     let replaced: string | null = null;
     if (fileExistsSync(input.dbPath)) {
       replaced = `${input.dbPath}.replaced-${stamp(now)}`;
-      renamePath(input.dbPath, replaced);
+      move(input.dbPath, replaced);
       /**
        * The sidecars follow it under the matching names, so what is set aside is a database and not
        * two thirds of one.
@@ -320,38 +408,21 @@ export function restoreDatabase(input: {
        * the *undo* worked, not the restore.
        */
       for (const suffix of ["-wal", "-shm"]) {
-        if (fileExistsSync(`${input.dbPath}${suffix}`)) {
-          renamePath(`${input.dbPath}${suffix}`, `${replaced}${suffix}`);
-        }
+        if (fileExistsSync(`${input.dbPath}${suffix}`)) move(`${input.dbPath}${suffix}`, `${replaced}${suffix}`);
       }
     }
     // Nothing may be left under the daemon's own name: a stray sidecar here belongs to the database
     // that just moved, and SQLite would replay it over the file about to be restored.
     for (const suffix of ["-wal", "-shm"]) removePath(`${input.dbPath}${suffix}`);
-
-    // Copied by opening the snapshot and vacuuming it into place, rather than a file copy: it lands
-    // as a fresh single file with the sidecars it will create at first open, and a half-written copy
-    // cannot be left under the daemon's own filename.
-    const source = openDatabase(input.from);
-    try {
-      source.backupTo(input.dbPath);
-    } finally {
-      source.close();
-      /**
-       * The snapshot is left as it was found: one file.
-       *
-       * `openDatabase` converts it to WAL mode to read it, which creates these two — and a snapshot
-       * that has grown sidecars is no longer the thing whose recovery is a `cp`. Cleaned up here
-       * rather than avoided, because the copy back genuinely needs a write-capable handle.
-       */
-      for (const suffix of ["-wal", "-shm"]) removePath(`${input.from}${suffix}`);
-    }
+    renamePath(made, input.dbPath);
 
     // An older life of the database: its next rows reuse numbers a follower of the stream holds past (`epoch.ts`).
     rotateDatabaseEpoch(input.dbPath);
     log.info("database restored", { from: input.from, replaced });
     return { ok: true, from: input.from, replaced };
   } catch (err) {
+    for (const [path, to] of moved.reverse()) renamePath(to, path);
+    removePath(made);
     return { ok: false, error: String(err instanceof Error ? err.message : err) };
   }
 }

@@ -12,7 +12,7 @@
  * says how and by whom, and its buttons go; a press on one already settled, or one a restart left behind, says so.
  */
 
-import { createLogger, type ApprovalDecision, type ApprovalRequest, type ButtonPress, type Gateway, type MessageButton, type PressAnswer } from "@nouride/shared";
+import { actsIn, createLogger, type ApprovalDecision, type ApprovalRequest, type AskedForApp, type ButtonPress, type Gateway, type MessageButton, type PressAnswer } from "@nouride/shared";
 import { approvalPrompt, approvalSettledLine, type ApprovalNoticeLike, type Notifier } from "@/commons/notify.ts";
 import { TERMINAL_SENDER } from "@/modules/gateways/local.ts";
 import { adminOnly, adminOnlyNotice, mayAnswer } from "./approval-answerers.ts";
@@ -32,7 +32,7 @@ export function approvalButtons(notice: Pick<ApprovalNotice, "grantable" | "forJ
   const data = (word: string) => `approval:${word}:${notice.request.id}`;
   return [
     { label: "Approve", data: data("once"), style: "positive" },
-    // A mission's question with a kind of command (0.8.7, `missions/similar.ts`): yes to this and the ones like it, there.
+    // A mission's question with a kind of command (0.8.7, `missions/similar-calls.ts`): yes to this and the ones like it, there.
     ...(notice.similar ? [{ label: "Approve similar from this mission", data: data("similar") }] : []),
     ...(notice.grantable ? [{ label: notice.forJob ? "Always for this job" : "Always", data: data("always") }] : []),
     { label: "Deny", data: data("deny"), style: "negative" },
@@ -49,12 +49,14 @@ export interface ApprovalPromptsDeps {
   gateways: Map<string, Gateway>;
   notifier: Pick<Notifier, "ask" | "settle">;
   /** The gate — built after this is, so read when a press or a settlement comes. */
-  approvals: () => { get(id: string): ApprovalRequest | null; resolve(id: string, decision: ApprovalDecision, by: Answerer): boolean };
+  approvals: () => { get(id: string): ApprovalRequest | null; pending(agentId: string): ApprovalRequest[]; resolve(id: string, decision: ApprovalDecision, by: Answerer): boolean };
   /**
    * The connection an agent's question goes out on in a chat, and so where a press on it comes from. `askedBy`: the agent
    * that asked it for the work, whose chat that is (`boot/heard-on.ts`).
    */
   voice: (agentId: string, gatewayId: string, chatId?: string, askedBy?: string) => string;
+  /** The name people know an agent by. Absent: its id. */
+  nameOf?: (agentId: string) => string;
   /** An admin by People: in a room, who besides the person who asked may answer. */
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
   /**
@@ -65,11 +67,14 @@ export interface ApprovalPromptsDeps {
   askedIn?: (request: ApprovalRequest) => { gatewayId: string; chatId: string; voice?: string } | null;
   /** The mission whose turn asked, named on its prompt (0.8.7). Null for any other request. */
   missionOf?: (request: ApprovalRequest) => { id: string; title: string } | null;
+  /** The app it is asked for, named on its prompt. Null for any other request. */
+  appOf?: (request: ApprovalRequest) => AskedForApp | null;
   /**
-   * *Approve similar from this mission* (0.8.7, `missions/similar.ts`): the kind of command a request is — null where
-   * the button is not offered — and the yes that allows that kind for its mission.
+   * *Approve similar from this mission* (0.8.7, `missions/similar-calls.ts`): what else a yes to a request covers, in
+   * words — null where the button is not offered — the yes that allows it for its mission, and whether one given there
+   * covers a request.
    */
-  similar?: { kindOf(request: ApprovalRequest): string | null; allow(request: ApprovalRequest): void };
+  similar?: { covers(request: ApprovalRequest): string | null; allow(request: ApprovalRequest): void; allows(request: ApprovalRequest): boolean };
   /**
    * Each admin's own chat (0.8.10): where a question only an admin answers is put in front of them too, when it was asked
    * somewhere else — a family member's chat, a room, a mission's. Absent: only where it was asked, and the dashboard.
@@ -110,7 +115,7 @@ export class ApprovalPrompts {
    * anybody has said yes to it, and under a sign-in's question it stood as big as the question.
    */
   private ask(target: { gatewayId: string; chatId: string }, notice: ApprovalNoticeLike, buttons: MessageButton[]) {
-    return this.deps.notifier.ask(target, (carried) => approvalPrompt(notice, { buttons: carried }), buttons, { preview: false });
+    return this.deps.notifier.ask(target, (carried) => approvalPrompt(notice, { buttons: carried, nameOf: this.deps.nameOf }), buttons, { preview: false });
   }
 
   /** A press is this one's when its data is an approval's (`approval:…`) — `gateways/presses.ts` routes it here. */
@@ -138,8 +143,9 @@ export class ApprovalPrompts {
     const where = this.where(notice.request);
     const mission = this.deps.missionOf?.(notice.request) ?? null;
     // Only where *Always* could be offered: a command that always asks — a hardline one — is not covered by a kind either.
-    const similar = mission && notice.grantable ? (this.deps.similar?.kindOf(notice.request) ?? null) : null;
-    const shown = { ...notice, ...(mission ? { mission } : {}), ...(similar ? { similar } : {}), ...(adminOnly(notice.request) ? { adminOnly: true } : {}) };
+    const similar = mission && notice.grantable ? (this.deps.similar?.covers(notice.request) ?? null) : null;
+    const app = this.deps.appOf?.(notice.request) ?? null;
+    const shown = { ...notice, ...(mission ? { mission } : {}), ...(app ? { app } : {}), ...(similar ? { similar } : {}), ...(adminOnly(notice.request) ? { adminOnly: true } : {}) };
     const buttons = approvalButtons(shown);
     const asksItself = this.deps.gateways.get(notice.gatewayId)?.promptsApprovals === true;
     const target = { gatewayId: where.voice, chatId: where.chatId };
@@ -189,7 +195,7 @@ export class ApprovalPrompts {
     if (!posted?.asked || count === undefined || count === (posted.asked.notice.queuedBehind ?? 0)) return;
     const asked = { ...posted.asked, notice: { ...posted.asked.notice, queuedBehind: count } };
     posted.asked = asked;
-    this.rewrite(id, () => this.deps.notifier.settle(posted, posted.messageId, approvalPrompt(asked.notice, { buttons: true }), asked.buttons));
+    this.rewrite(id, () => this.deps.notifier.settle(posted, posted.messageId, approvalPrompt(asked.notice, { buttons: true, nameOf: this.deps.nameOf }), asked.buttons));
   }
 
   /** One prompt's rewrites, one after another. */
@@ -209,7 +215,8 @@ export class ApprovalPrompts {
     // Its copies in admins' chats too, or their buttons would stay on a question already answered.
     const copies = this.copies.get(request.id) ?? [];
     this.copies.delete(request.id);
-    const line = approvalSettledLine(request, this.names.get(request.id), this.forJob.get(request.id) === true);
+    const app = this.deps.appOf?.(request);
+    const line = approvalSettledLine(app ? { ...request, app } : request, this.names.get(request.id), this.forJob.get(request.id) === true, this.deps.nameOf);
     for (const one of [...(posted ? [posted] : []), ...copies]) void this.rewrite(request.id, () => this.deps.notifier.settle(one, one.messageId, line));
   }
 
@@ -258,8 +265,8 @@ export class ApprovalPrompts {
     // scope `/approve` keeps, so a request is never answered from a chat that did not see it.
     const where = this.where(request);
     // Or its copy in an admin's own chat (0.8.10): put there to be answered, by the same rule for who may.
-    const copied = this.copies.get(request.id)?.some((one) => one.chatId === press.chatId && one.gatewayId === press.gatewayId) === true;
-    if (!copied && (where.chatId !== press.chatId || (press.gatewayId !== where.gatewayId && press.gatewayId !== where.voice))) {
+    const copied = this.copies.get(request.id)?.some((one) => actsIn(press, one.chatId) && one.gatewayId === press.gatewayId) === true;
+    if (!copied && (!actsIn(press, where.chatId) || (press.gatewayId !== where.gatewayId && press.gatewayId !== where.voice))) {
       return { notice: "That request was not asked here." };
     }
     if (request.status !== "pending") return this.alreadySettled(request, press);
@@ -272,16 +279,31 @@ export class ApprovalPrompts {
     this.letGo(request.id, press.messageId);
     await this.rewriting.get(request.id);
     const name = press.senderName || press.senderId;
+    // First, while they wait behind it: this one settled, the next of them would be put in front of the person.
+    const alike = asked.similar && gate.get(request.id)?.status === "pending" ? this.answerAlike(request, { id: press.senderId, name }) : 0;
     if (!gate.resolve(request.id, asked.decision, { id: press.senderId, name })) return this.alreadySettled(gate.get(request.id) ?? request, press);
-    if (asked.similar) {
-      this.deps.similar?.allow(request);
-      log.info("commands like this one allowed for its mission", { approval: request.id, actor: press.senderId });
-    }
     const now = gate.get(request.id) ?? request;
     log.info("approval answered by a button", { approval: request.id, decision: asked.decision, actor: press.senderId });
     const forJob = this.forJob.get(request.id) === true;
     const notice = asked.similar ? "Approved, and commands like it for this mission, until it ends." : answered(now, asked.decision, forJob);
-    return { notice, settled: approvalSettledLine(now, name, forJob) };
+    const more = alike > 0 ? `\nThe same yes answered ${alike === 1 ? "one more like it that was" : `${alike} more like it that were`} waiting.` : "";
+    return { notice, settled: approvalSettledLine(now, name, forJob, this.deps.nameOf) + more };
+  }
+
+  /**
+   * *Approve similar*, given: calls like this one run in its mission from now on, and its questions like this one that
+   * wait already are answered by the same yes. Returns how many those were.
+   */
+  private answerAlike(request: ApprovalRequest, by: Answerer): number {
+    const { similar } = this.deps;
+    if (!similar) return 0;
+    similar.allow(request);
+    const gate = this.deps.approvals();
+    // One that always asks is not covered by a kind, as it is not when it is asked (`SqliteApprovalGate.request`).
+    const alike = gate.pending(request.agentId).filter((one) => one.id !== request.id && one.grantable && similar.allows(one));
+    for (const one of alike) gate.resolve(one.id, "allow-once", by);
+    log.info("commands like this one allowed for its mission", { approval: request.id, actor: by.id, answered_too: alike.length });
+    return alike.length;
   }
 
   /** The chat a request is put in front of a person in: its own, unless it was asked where nobody reads. And the connection its prompt goes out on, and so a press on it comes from. */
@@ -296,7 +318,7 @@ export class ApprovalPrompts {
     this.letGo(request.id, press.messageId);
     const who = this.names.get(request.id);
     const how = request.status === "approved" ? "approved" : request.status === "denied" ? "denied" : request.resolvedBy === "timeout" ? "it expired" : "it is no longer waiting";
-    return { notice: `Already settled: ${how}${who && request.status !== "expired" ? ` by ${who}` : ""}.`, settled: approvalSettledLine(request, who) };
+    return { notice: `Already settled: ${how}${who && request.status !== "expired" ? ` by ${who}` : ""}.`, settled: approvalSettledLine(request, who, false, this.deps.nameOf) };
   }
 
   /** This prompt is the one pressed, and the answer to the press rewrites it: nothing else should. */

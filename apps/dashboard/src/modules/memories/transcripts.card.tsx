@@ -8,6 +8,8 @@ import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { formatBytes } from "@/commons/lib/format";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { composing } from "@/commons/lib/enter-sends";
+import { showsError } from "@/commons/lib/held-read";
 
 /** Days a transcript stays readable when it is not kept forever, and what a switch back to days restores. */
 const DEFAULT_DAYS = 180;
@@ -37,12 +39,14 @@ export function TranscriptsCard({ editable }: { editable: boolean }) {
       if (settings.data) setDays(String(settings.data.transcriptDays));
     },
   });
-  if (settings.error) return <ErrorNote error={settings.error} />;
+  if (showsError(settings)) return <ErrorNote error={settings.error} />;
   if (!settings.data) return null;
   const current = settings.data;
   const forever = current.transcriptDays === 0;
   const commit = () => {
     const next = Number(days);
+    // Emptied to be typed again reads as 0, which is "for ever" and has its own switch: the number that holds is shown.
+    if (!(next >= 1)) return setDays(String(current.transcriptDays));
     if (next !== current.transcriptDays) save.mutate({ transcriptDays: next });
   };
   return (
@@ -68,7 +72,7 @@ export function TranscriptsCard({ editable }: { editable: boolean }) {
                 value={days}
                 onChange={(event) => setDays(event.target.value)}
                 onBlur={commit}
-                onKeyDown={(event) => event.key === "Enter" && commit()}
+                onKeyDown={(event) => event.key === "Enter" && !composing(event) && commit()}
               />
               <span className="text-base-content/70">days</span>
             </label>

@@ -72,7 +72,7 @@ Settings
     Secrets         kredensial, untuk apa masing-masing, password backup,     (admin)
                     dan situs tempat agent kamu sudah sign in
   Reaching out
-    Integrations    aplikasi AI lain yang menjangkau memori, satu key per aplikasi (admin)
+    Connected apps  aplikasi AI lain yang memakai agent kamu, izin tiap aplikasi (admin)
     Web Search      tempat agent mencari: sumber gratis, Brave, Exa, SearXNG, sendiri (admin)
   People and sign-in
     Access          siapa yang boleh bicara dengan agent: Pending · Approved · Denied · Blocked · History
@@ -89,16 +89,17 @@ Work, Agents, Memory, dan System masing-masing berisi beberapa halaman, tampil s
 Setiap tab tetap punya alamat sendiri, jadi link ke salah satunya tetap membukanya. Work terbuka di **Overview**,
 dan angka di sebelah Work di menu, yang juga ada di tab itu, adalah jumlah yang menunggu di sana.
 
-**Overview** dibaca dari atas ke bawah. Sapaannya bilang dalam satu kalimat berapa hal yang menunggu kamu dan apa
-yang sedang jalan, dengan tombol yang membuka chat dengan orchestrator untuk menitipkan tugas. Di bawahnya ada satu
-kartu untuk tiap hal yang menunggu, dijawab langsung di kartunya: tool call dengan **Allow once** dan **Deny**,
-langkah automation dengan **Continue** dan **Stop**, pertanyaan misi dengan **Answer**. **On the road** menggambar
-tiap misi yang sedang dikerjakan sebagai jalan: siapa yang mengerjakan, sudah berapa lama, sedang di langkah mana,
-dan sudah sejauh apa checklist-nya, dengan nama langkah-langkahnya di bawah misi yang pertama. **Helping out** berisi
-satu kartu untuk tiap helper, job di background, agent yang ditanya, dan service yang jalan, lengkap dengan punya
-siapa dan untuk apa. **Automations today** adalah satu garis hari ini: yang sudah jalan dan hasilnya (yang gagal
-dengan baris pertama alasannya), sekarang, dan yang jalan berikutnya, dalam timezone yang dipakai automation-mu.
-Kalau gak ada yang menunggu dan gak ada yang jalan, halamannya bilang begitu.
+**Overview** dibaca dari atas ke bawah. Sapaannya bilang dalam satu kalimat berapa hal yang menunggu kamu dan apa yang
+sedang jalan, dengan tombol yang membuka chat dengan orchestrator untuk menitipkan tugas. Di bawahnya ada satu kartu
+untuk tiap hal yang menunggu, dijawab langsung di kartunya: tool call dengan **Allow once** dan **Deny** (**Allow**
+kalau izinnya berlaku terus, misalnya untuk folder atau pengaturan), langkah automation dengan **Continue** dan
+**Stop**, pertanyaan misi dengan **Answer**. **On the road** menggambar tiap misi yang sedang dikerjakan sebagai
+jalan: siapa yang mengerjakan, sudah berapa lama, sedang di langkah mana, dan sudah sejauh apa checklist-nya, dengan
+nama langkah-langkahnya di bawah misi yang pertama. **Helping out** berisi satu kartu untuk tiap helper, job di
+background, agent yang ditanya, dan service yang jalan, lengkap dengan punya siapa dan untuk apa. **Automations
+today** adalah satu garis hari ini: yang sudah jalan dan hasilnya (yang gagal dengan baris pertama alasannya),
+sekarang, dan yang jalan berikutnya, dalam timezone yang dipakai automation-mu. Kalau gak ada yang menunggu dan gak
+ada yang jalan, halamannya bilang begitu.
 
 **Settings** adalah halaman berisi kartu dalam empat kelompok, tiap kartu dengan satu baris tentang gunanya halaman
 itu, plus kotak pencarian yang menemukan halaman dari namanya atau baris itu. **Restart**, **Documentation**, dan
@@ -566,8 +567,8 @@ perlu kamu tahu:
 - Policy halaman gak mengatur WebRTC milik browser. Diukur di Chromium, halaman masih bisa membuat peer connection ke
   server yang disebutnya. Jadi pagarnya kuat untuk kesalahan yang jujur dan kebanyakan halaman jahat, dan bukan bukti
   bahwa gak ada satu byte pun yang bisa keluar.
-- Secret yang tersimpan disembunyikan di tempat nilainya persis muncul di kata-kata halaman. Itu bukan batas: nilai yang
-  di-encode atau dipecah lolos. Jangan taruh secret di artifact.
+- Secret yang tersimpan disembunyikan di kata-kata halaman, sejak 0.8.74 juga yang di-encode (base64, hex, URL-escaped).
+  Itu bukan batas: nilai yang dipecah kecil-kecil atau ditulis terbalik lolos. Jangan taruh secret di artifact.
 
 Kalau folder artifact punya `sources.json`, bar menampilkan **Sources**, dengan jumlah file data. Ia membuka panel di
 samping halaman (di bawahnya di ponsel) dengan dua tab. **Files** mendaftar tiap file data dengan jumlah baris, kolom,
@@ -639,10 +640,10 @@ Pemeriksaan secret tersimpan itu menangkap keteledoran, bukan orang yang sengaja
 dengan cara lain (dipecah dua, dikompres, encoding lain) gak ketemu. Baca dulu apa yang ikut sebelum kamu share.
 
 Secret yang disimpan setelah link-nya dibuat dicari di salinan setiap link yang masih aktif saat secret itu disimpan,
-dan sekali lagi tiap daemon mulai. Di file teks salinan itu nilainya diganti `[REDACTED:secret]`, tanda yang dashboard
-tampilkan ke kamu tapi tanpa nama secret-nya, dan link-nya tetap bisa dibuka. Link yang salinannya memuat nilai itu di
-tempat yang gak bisa diganti (base64, hex, atau file yang bukan teks) di-revoke, karena link seperti itu sekarang gak
-akan bisa dibuat; audit log menyebut artifact-nya. File artifact-nya sendiri gak diubah.
+dan sekali lagi tiap daemon mulai. Di file teks salinan itu nilainya diganti `[REDACTED:secret]`, sejak 0.8.74 juga yang
+di-encode. Itu tanda yang dashboard tampilkan ke kamu, tapi tanpa nama secret-nya, dan link-nya tetap bisa dibuka. Link
+yang salinannya memuat nilai itu di tempat yang gak bisa diganti, yaitu file yang bukan teks, di-revoke, karena link
+seperti itu sekarang gak akan bisa dibuat; audit log menyebut artifact-nya. File artifact-nya sendiri gak diubah.
 
 Kalau banyak tamu membuka halaman di saat yang sama, sebuah file atau password bisa dijawab "try again in a moment":
 server cuma menahan sejumlah tertentu untuk tamu sekaligus.
@@ -684,7 +685,7 @@ terulang.
 | **Approvals** | Home, Work → *Overview*, dan di bawah percakapan di Chats, hanya kalau gak kosong | Agent berhenti di tengah giliran, ingin menjalankan sesuatu |
 | **Permintaan pairing** | **Settings → Access** → *Pending*, dengan angka di sebelah Settings di menu | Seseorang meminta izin masuk sama sekali |
 | **Skill drafts** | Skills Workshop → *Pending*, dengan angka di sebelah Skills di menu | Agent *mengusulkan* sebuah skill, atau kamu mengambilnya dari hub |
-| **Memory proposals** | Home, dan Knowledge & Memory → *Proposals*, dengan angka di sebelah Memory di menu | Proses malam ingin mengubah sesuatu yang sebaiknya diputuskan orang |
+| **Memory proposals** | Home, dan Knowledge & Memory → *Proposals*, dengan angka di sebelah Memory di menu | Proses malam ingin mengubah sesuatu yang sebaiknya diputuskan orang, menemukan dua fakta yang bertentangan, atau ada rencana lama yang masih tersimpan |
 | **Dokumen untuk ditambahkan** | Home, dan kartu koleksinya di Knowledge & Memory → *Knowledge*, dengan angka di sebelah Memory | Agent menyimpan dokumen untuk sebuah koleksi, dan dokumen itu menunggu kamu tambahkan atau tolak |
 | **Langkah yang menunggu persetujuanmu** | Home, Work → *Overview*, dan halaman automation itu sendiri, dengan **Continue** dan **Stop** | Sebuah run automation sampai di langkah yang bertanya ke orang sebelum lanjut |
 
@@ -829,7 +830,7 @@ automation itu. Memory proposals tampil sebagai angka di tab *Proposals*.
 ## Link dari chat
 
 Saat ditanya soal misi, automation, atau approval, agent memberimu link ke halamannya di sini, dan yang disampaikan
-sebuah misi ke chat-nya adalah kartu dengan **Open**, yang membawamu ke halaman misi itu (0.8.73). Link dibangun dari
+sebuah misi ke chat-nya adalah kartu dengan **Open page**, yang membawamu ke halaman misi itu (0.8.73). Link dibangun dari
 `[dashboard] public_url`, alamat dashboard dari luar. Tanpa itu aplikasi chat tidak mendapat link, karena alamat
 `localhost` tidak bisa dibuka dari HP: di sana misi menuliskan kabarnya, dengan brief dan laporannya sebagai file. Link
 tamu sebuah artifact juga dibangun darinya.

@@ -3,9 +3,9 @@
  * conversation — the masker itself is `@nouride/secrets`' (`mask.ts`), which says why exact values and not shapes.
  *
  * And against every credential the daemon holds itself (0.7.17): the store's values, and what the control token and the
- * files in the credentials directory hold. Whole, and only those worth masking in a conversation, as what leaves the
- * daemon is masked of them (`commons/egress.ts`) — a tool's result is stored as it comes back, so this is where a value
- * printed by a path no guard foresaw stops short of the session's history.
+ * files in the credentials directory hold. Never by the first characters of a value alone, and only those worth masking
+ * in a conversation, as what leaves the daemon is masked of them (`commons/egress.ts`) — a tool's result is stored as it
+ * comes back, so this is where a value printed by a path no guard foresaw stops short of the session's history.
  */
 
 import { maskSecrets, SecretMasker } from "@nouride/secrets";

@@ -111,7 +111,15 @@ export interface SettingsDeps {
    * config names one.
    */
   packs?: () => PackSecrets[];
+  /** Each secret an MCP server is reached with (`agents/mcp.toml`, an agent's own `mcp.toml`): named there, not in this config. */
+  mcpSecrets?: () => readonly SecretUse[];
   audit?: AuditPort;
+}
+
+/** A secret and one thing that uses it, as the Secrets page says it. */
+export interface SecretUse {
+  name: string;
+  usedBy: string;
 }
 
 /** One agent's pack as a secret reaches it: where it is, how its agent reloads, and the secrets its commands are handed. */
@@ -132,8 +140,9 @@ export type SaveResult<Field extends string = string> =
   /**
    * `stillOnThePhone`: a number removed whose phone was not told, since it was not linked at the time or could not be
    * reached: the phone may still list it under Linked devices, and is the place to remove it.
+   * `stillNamed`: agents whose pack still lists chats for a removed connection, so they do not load until it is taken out.
    */
-  | { ok: true; restartRequired: boolean; stillOnThePhone?: true }
+  | { ok: true; restartRequired: boolean; stillOnThePhone?: true; stillNamed?: string[] }
   /**
    * `conflict`: refused because what it was made against changed meanwhile — a 409, not a 400. `probe`: because the
    * model it would use did not answer a test call (semantic search's embedding model), which the dashboard says in its

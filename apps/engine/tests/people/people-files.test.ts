@@ -133,6 +133,23 @@ describe("the move", () => {
     expect(file(deps, "budi")).toContain("Plays chess.");
   });
 
+  test.each([
+    ["an indented header", `[daemon]\nname = "home"\n\n  [[people]]\n  key = "ani"\n  name = "Ani"\n\n  [[people]]\n  key = "budi"\n  name = "Budi"\n`],
+    ["spaces inside the brackets", `[[ people ]]\nkey = "ani"\nname = "Ani"\n\n[[ people ]]\nkey = "budi"\nname = "Budi"\n`],
+    ["a list on one key", `people = [{ key = "ani", name = "Ani" }, { key = "budi", name = "Budi" }]\n\n[daemon]\nname = "home"\n`],
+    ["a table over several lines elsewhere in the file", `[[people]]\nkey = "ani"\nname = "Ani"\n\n[[people]]\nkey = "budi"\nname = "Budi"\n\n[providers]\nhome = {\n  kind = "openai",\n  base_url = "http://127.0.0.1:1/v1",\n  api_key = "home_key", # its name\n}\n`],
+  ])("people written with %s are moved once: a removal and an edit stay at the next start", async (_shape, text) => {
+    const deps = install(text);
+    expect(await movePeopleToFiles(deps)).toBe(2);
+    expect((await removePerson(deps as unknown as SettingsDeps, { person: "budi" })).ok).toBe(true);
+    expect((await savePerson(deps, { person: { key: "ani", name: "Ani Lestari" } })).ok).toBe(true);
+
+    const marked = readFileSync(deps.configPath, "utf8");
+    expect(await movePeopleToFiles({ ...deps, config: readConfigText(marked, deps.configPath) } as PeopleWriteDeps)).toBe(0);
+    expect(existsSync(join(deps.dir, "budi.toml"))).toBe(false);
+    expect(file(deps, "ani")).toContain('name = "Ani Lestari"');
+  });
+
   test("an install with nobody gets the folder, so the first person added is written there", async () => {
     const deps = install('[daemon]\nname = "home"\n');
     expect(await movePeopleToFiles(deps)).toBe(0);
@@ -151,6 +168,22 @@ describe("the loader, once people/ is there", () => {
     // A bare id, and the `id =` form 0.8.0 refuses before anything else is read: neither stops a load that does not read them.
     const broken = readFileSync(deps.configPath, "utf8").replace('ids = ["telegram:555", "web:usr_1"]', 'ids = ["555"]\nid = "telegram:555"');
     expect(readConfigText(broken, deps.configPath).people.map((person) => person.key)).toEqual(["ani", "budi", "gading"]);
+  });
+
+  test("a file or folder named like a person's that is not read is said, with what to do; a note or a backup is not", async () => {
+    const deps = install();
+    await movePeopleToFiles(deps);
+    const text = '[person]\nname = "Sam"\n';
+    for (const name of ["Sam.toml", "Budi.toml", "dewi lestari.toml", "README.md", ".Hidden.toml", "Sam.toml~", "sam.toml.bak.1"]) writeFileSync(join(deps.dir, name), text);
+    mkdirSync(join(deps.dir, "x.toml"));
+    const read = readPeopleDir(deps.dir)!;
+    expect(read.people.map((person) => person.key)).toEqual(["ani", "budi", "gading"]);
+    expect(read.problems).toEqual([
+      "people/Budi.toml: it is not read, only budi.toml is: move what you need into that file and remove this one",
+      "people/Sam.toml: it is not read: rename the file in small letters, to sam.toml",
+      "people/dewi lestari.toml: it is not read: rename it using only small letters, digits, - and _, ending in .toml",
+      "people/x.toml: it is a folder, not a file: move it out of people/",
+    ]);
   });
 
   test("a file that does not load is named and that person left out; everyone else loads", async () => {

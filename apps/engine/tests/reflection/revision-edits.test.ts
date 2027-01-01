@@ -36,6 +36,11 @@ describe("an edit placed in a body", () => {
     expect("body" in kept && kept.body).toContain("1. Run the build.  \n2. Push.");
   });
 
+  test("an indented list item found loosely keeps one indent, not two", () => {
+    const made = patched("- a\n  - b\n  - c", [{ old: "  - b  \n  - c", new: "  - b\n  - d" }]);
+    expect(made).toEqual({ body: "- a\n  - b\n  - d" });
+  });
+
   test("text that is not in the body is refused by its number, and nothing is changed", () => {
     const made = patched(BODY, [{ old: "2. Push the branch.", new: "2. Push." }, { old: "3. Deploy it.", new: "3. Ship it." }]);
     expect(made).toEqual({ failed: 'edit 2: its `old` text ("3. Deploy it.") is not in the skill. Copy it from the skill as it is written' });

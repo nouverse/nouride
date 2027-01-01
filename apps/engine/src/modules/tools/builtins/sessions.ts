@@ -29,6 +29,7 @@
  */
 
 import {
+  contained,
   createLogger,
   newId,
   type GateAsk,
@@ -38,12 +39,13 @@ import {
   type ToolResult,
 } from "@nouride/shared";
 import { classifyOnHost } from "@nouride/policy";
-import { agentCommandsHaveOwnUsers, spawnInteractive, type InteractiveProcess } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, inTurns, spawnInteractive, type InteractiveProcess } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
+import { tooLong } from "./command-length.ts";
 import { lentLeft, lentWait } from "./exec-timeout.ts";
 import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
-import { ownSecretCommandRefusal, ownSecretNamed } from "@/modules/tools/credential-files.ts";
-import { printedOutput, printedSource, type PrintedSource } from "@/modules/tools/credential-output.ts";
+import { ownSecretRead } from "@/modules/tools/credential-files.ts";
+import { printedAfter, printedOutput, printedSource, type PrintedSource } from "@/modules/tools/credential-output.ts";
 import { sharedUserFolders } from "@/modules/tools/shared-user.ts";
 
 const log = createLogger("tools.sessions");
@@ -97,9 +99,13 @@ const WAIT_MAX_MS = 600_000;
  * running and the agent is told so, so the next `read` picks up where this left off.
  */
 const WAIT_MAX_OUTPUT = 64 * 1024;
+/** Said after `start` and `send` where the program had not gone quiet: a server that logs without a pause never does. */
+const GOES_ON = "[it is still printing: read or wait for more]";
 
 /** Nothing may be held open forever: a session nobody closed is a process nobody is watching. */
 const IDLE_TIMEOUT_MS = 10 * 60_000;
+/** How often the idle ones are looked for, while any is open. */
+const SWEEP_MS = 60_000;
 
 interface Session {
   id: string;
@@ -110,6 +116,8 @@ interface Session {
   proc: InteractiveProcess;
   startedAt: number;
   lastUsedAt: number;
+  /** How long it may lie there with no call to it. */
+  idleMs: number;
   /**
    * What it was given prints credentials (`printedSource`) — `ssh box`, then `cat /srv/app/.env` — so what it prints from
    * then on has every value swapped for a handle (`tools/credential-output.ts`). Sticky: the next screen may be that file.
@@ -118,6 +126,21 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
+let sweeping: ReturnType<typeof setInterval> | undefined;
+
+/** One opened. From the first on, the idle ones are looked for. */
+function hold(session: Session): void {
+  sessions.set(session.id, session);
+  sweeping ??= setInterval(contained(log, "could not close the idle sessions", () => sweep(Date.now())), Math.min(SWEEP_MS, session.idleMs));
+}
+
+/** One that is over, and with the last of them the looking. */
+function drop(id: string): void {
+  sessions.delete(id);
+  if (sessions.size > 0) return;
+  clearInterval(sweeping);
+  sweeping = undefined;
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -128,10 +151,12 @@ function sleep(ms: number): Promise<void> {
  *
  * Returns as soon as the program has gone quiet, so an interactive exchange stays interactive. The
  * timeout is only for the case where it says nothing — a program that is thinking, or one that wants
- * input it has not asked for.
+ * input it has not asked for. One that never goes quiet is listened to for `most` milliseconds and as
+ * much as a `wait` collects (`goesOn`): the call never came back, and all it printed was kept.
  */
-async function collect(proc: InteractiveProcess): Promise<string> {
-  const deadline = Date.now() + FIRST_OUTPUT_TIMEOUT_MS;
+async function collect(proc: InteractiveProcess, most: number, signal: AbortSignal): Promise<{ output: string; goesOn: boolean }> {
+  const began = Date.now();
+  const deadline = began + FIRST_OUTPUT_TIMEOUT_MS;
   let out = "";
   let lastArrival = 0;
 
@@ -143,10 +168,11 @@ async function collect(proc: InteractiveProcess): Promise<string> {
     }
 
     if (out) {
-      if (Date.now() - lastArrival >= QUIET_MS) return out;
+      if (Date.now() - lastArrival >= QUIET_MS) return { output: out, goesOn: false };
+      if (out.length >= WAIT_MAX_OUTPUT || Date.now() - began >= most || signal.aborted) return { output: out, goesOn: proc.running() };
     } else if (Date.now() >= deadline || !proc.running()) {
       // A process that has already exited will produce nothing more, so there is nothing to wait for.
-      return proc.drain();
+      return { output: proc.drain(), goesOn: false };
     }
 
     await sleep(POLL_MS);
@@ -162,15 +188,15 @@ async function collect(proc: InteractiveProcess): Promise<string> {
  * about why. A finished session holds no process, only its final output, so it costs a buffer to keep
  * until the idle sweep takes it.
  *
- * Swept on use rather than on a timer: the only thing that cares is the next call, and a timer would
- * be one more thing to stop cleanly at shutdown.
+ * Swept by a timer and not at the tool's next use: its agent may have none, and the program ran on until the daemon
+ * ended, a connection to a server left open or one that prints without a pause.
  */
 function sweep(now: number): void {
   for (const [id, session] of sessions) {
-    if (now - session.lastUsedAt > IDLE_TIMEOUT_MS) {
-      session.proc.kill();
-      sessions.delete(id);
-    }
+    if (now - session.lastUsedAt <= session.idleMs) continue;
+    log.info("an idle session was closed", { agent_id: session.agentId, session: id, running: session.proc.running() });
+    session.proc.kill();
+    drop(id);
   }
 }
 
@@ -185,10 +211,12 @@ function describe(session: Session): string {
 
 /** Kill every session. Called from the shutdown sequence — a held process must not outlive the daemon. */
 export function closeAllSessions(): number {
-  const count = sessions.size;
-  for (const session of sessions.values()) session.proc.kill();
-  sessions.clear();
-  return count;
+  const open = [...sessions.values()];
+  for (const { id, proc } of open) {
+    proc.kill();
+    drop(id);
+  }
+  return open.length;
 }
 
 export function activeSessionCount(): number {
@@ -221,6 +249,8 @@ export interface SessionToolOptions {
   known?: (ctx: ToolContext) => Record<string, string>;
   /** The most one `wait` of a coding CLI's call takes (`lentWait`). Absent: what a lent call waits. A test's is shorter. */
   lentWaitMs?: number;
+  /** How long a session may lie idle before it is closed. Absent: ten minutes. A test's is shorter. */
+  idleMs?: number;
 }
 
 /**
@@ -240,14 +270,12 @@ async function waitFor(
   let lastArrival = Date.now();
 
   for (;;) {
+    // One that is waited for is in use, however little it says: `sweep` closes what nobody comes back to.
+    session.lastUsedAt = Date.now();
     const chunk = session.proc.drain();
     if (chunk) {
       out += chunk;
       lastArrival = Date.now();
-      // Touched as output arrives, not once at the end. `sweep` runs at the top of every tool call
-      // and closes anything idle for ten minutes, and a parallel call during a long wait would
-      // otherwise kill the process this is waiting on.
-      session.lastUsedAt = Date.now();
       if (out.length >= WAIT_MAX_OUTPUT) return { output: out, reason: "capped" };
     }
 
@@ -289,8 +317,8 @@ function interactiveAsk(reason: string, argv: string[] | null, ctx: ToolContext,
 
 /** The store and the control token are refused to a session as to `exec`, at every level (`credential-files.ts`); the rest is asked about. */
 function refusedOrAsked(reason: string, argv: string[] | null, ctx: ToolContext, cwd: string): GateDecision {
-  const ownSecret = argv && ownSecretNamed(argv, cwd, process.env.HOME);
-  return ownSecret ? { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) } : interactiveAsk(reason, argv, ctx, cwd);
+  const ownSecret = argv && ownSecretRead(argv, cwd, ctx);
+  return ownSecret ? { action: "refuse", reason: ownSecret } : interactiveAsk(reason, argv, ctx, cwd);
 }
 
 function clampMs(raw: unknown, fallback: number, max: number): number {
@@ -298,17 +326,31 @@ function clampMs(raw: unknown, fallback: number, max: number): number {
   return Math.max(POLL_MS, Math.min(max, value));
 }
 
-export function createSessionTool(options: SessionToolOptions): Tool {
-  /** What a session's output may show: as printed, or — once it was given something that prints credentials — with every value a handle. */
-  const shown = (session: Session, text: string, ctx: ToolContext): string => {
-    if (!session.printed || !text) return text;
-    const printed = printedOutput(session.printed, { held: options.heldSecrets, ctx, known: options.known?.(ctx) ?? {} });
-    const filter = printed.filter();
-    const out = filter.push(text) + filter.end();
-    const note = printed.note();
-    return note ? `${out}\n${note}` : out;
-  };
+/** What a session's output may show: as printed, or — once it was given something that prints credentials — with every value a handle. */
+async function shown(session: Session, text: string, ctx: ToolContext, options: SessionToolOptions): Promise<string> {
+  if (!session.printed || !text) return text;
+  const printed = printedOutput(session.printed, { held: options.heldSecrets, ctx, known: options.known?.(ctx) ?? {} });
+  const filter = printed.filter();
+  let out = "";
+  await inTurns((piece) => (out += filter.push(piece)))(text);
+  out += filter.end();
+  const note = printed.note();
+  return note ? `${out}\n${note}` : out;
+}
 
+/** How long a call may wait for a program: a coding CLI's no longer than the CLI waits for it (`lentWait`). */
+function within(ms: number, ctx: ToolContext, { lentWaitMs = FOREGROUND_WAIT_MS }: SessionToolOptions): number {
+  return ctx.lent ? lentWait(ms, lentLeft(ctx.lentSince, lentWaitMs)).wait : ms;
+}
+
+/** What a program says to being started or typed to. */
+async function answered(session: Session, ctx: ToolContext, options: SessionToolOptions): Promise<string> {
+  const { output, goesOn } = await collect(session.proc, within(FOREGROUND_WAIT_MS, ctx, options), ctx.signal);
+  const said = await shown(session, output, ctx, options);
+  return goesOn ? `${said}\n${GOES_ON}` : said;
+}
+
+export function createSessionTool(options: SessionToolOptions): Tool {
   return {
     requiresApproval: true,
     definition: {
@@ -365,12 +407,15 @@ export function createSessionTool(options: SessionToolOptions): Tool {
       const action = typeof args.action === "string" ? args.action : "";
       if (action === "start") {
         const command = options.normalizeCommand(args.command);
-        const argv = "argv" in command ? command.argv : null;
+        // One that cannot start is nobody's to answer for.
+        if ("error" in command) return { action: "refuse", reason: command.error };
         const cwd = options.resolveCwd(args.cwd, ctx);
-        return refusedOrAsked("starts a program and keeps its input open", argv, ctx, "path" in cwd ? cwd.path : ctx.workspaceDir);
+        return refusedOrAsked("starts a program and keeps its input open", command.argv, ctx, "path" in cwd ? cwd.path : ctx.workspaceDir);
       }
       if (action === "send") {
         const input = typeof args.input === "string" ? args.input : "";
+        const long = tooLong("input", input);
+        if (long) return { action: "refuse", reason: long };
         // Read as the shell line it most often is. A REPL's input is not one, and the cost of
         // misreading it is a more specific reason on a prompt that was going to be asked anyway.
         const argv = input.trim() ? ["sh", "-c", input] : null;
@@ -382,7 +427,6 @@ export function createSessionTool(options: SessionToolOptions): Tool {
     },
 
     async execute(args, ctx) {
-      sweep(Date.now());
       const action = typeof args.action === "string" ? args.action : "";
 
       if (action === "list") {
@@ -420,7 +464,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
 
         const id = newId("ses");
         const now = Date.now();
-        sessions.set(id, {
+        hold({
           id,
           agentId: ctx.agentId,
           command: command.argv.join(" "),
@@ -428,12 +472,13 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           proc,
           startedAt: now,
           lastUsedAt: now,
+          idleMs: options.idleMs ?? IDLE_TIMEOUT_MS,
           printed: printedSource(command.argv),
         });
 
         // Wait for the prompt before answering. Without this the first read is almost always empty and
         // the model sends into a program that has not asked anything yet.
-        const output = shown(sessions.get(id)!, await collect(proc), ctx);
+        const output = await answered(sessions.get(id)!, ctx, options);
 
         log.info("session started", {
           agent_id: ctx.agentId,
@@ -461,12 +506,12 @@ export function createSessionTool(options: SessionToolOptions): Tool {
 
       if (action === "close") {
         session.proc.kill();
-        sessions.delete(id);
+        drop(id);
         return ok(`Session ${id} closed.`);
       }
 
       if (action === "read") {
-        const output = shown(session, session.proc.drain(), ctx);
+        const output = await shown(session, session.proc.drain(), ctx, options);
         const running = session.proc.running();
         // Said explicitly. "(nothing new)" from a process that has ended reads as "still working",
         // which is the state this tool exists to make distinguishable.
@@ -480,35 +525,36 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           // Reported rather than silently swallowed: writing to a dead process throws on some
           // platforms and does nothing on others, and either way the model would wait for a reply
           // that cannot come.
-          const tail = shown(session, session.proc.drain(), ctx);
-          sessions.delete(id);
+          const tail = await shown(session, session.proc.drain(), ctx, options);
+          drop(id);
           return fail(`Session ${id} has exited.${tail ? `\n${tail}` : ""}`);
         }
 
         // Read with the session's own command in front, so `ssh box` there names the host the file is on.
-        if (printedSource([args.input])) session.printed = printedSource([session.command, args.input]);
+        const printed = printedSource([args.input]);
+        // What a line before opened may still be printed: a search says less of it.
+        if (printed && !(session.printed && printed.kind === "search")) session.printed = printedSource([session.command, args.input]);
+        else if (session.printed) session.printed = printedAfter(session.printed, args.input);
         try {
           session.proc.write(args.newline === false ? args.input : `${args.input}\n`);
         } catch (err) {
           return fail(`Could not write to it: ${String(err instanceof Error ? err.message : err)}`);
         }
 
-        const output = shown(session, await collect(session.proc), ctx);
+        const output = await answered(session, ctx, options);
         return ok(output || "(no output)", { running: session.proc.running() });
       }
 
       if (action === "wait") {
         if (!session.proc.running()) {
-          const tail = shown(session, session.proc.drain(), ctx);
-          sessions.delete(id);
+          const tail = await shown(session, session.proc.drain(), ctx, options);
+          drop(id);
           return ok(`Session ${id} has already exited.${tail ? `\n${tail}` : ""}`, {
             running: false,
           });
         }
 
-        // A coding CLI's call is waited on no longer than the CLI waits for it: it is told to wait again (`lentWait`).
-        const asked = clampMs(args.timeout_ms, WAIT_DEFAULT_MS, WAIT_MAX_MS);
-        const timeoutMs = ctx.lent ? lentWait(asked, lentLeft(ctx.lentSince, options.lentWaitMs ?? FOREGROUND_WAIT_MS)).wait : asked;
+        const timeoutMs = within(clampMs(args.timeout_ms, WAIT_DEFAULT_MS, WAIT_MAX_MS), ctx, options);
         const result = await waitFor(session, {
           timeoutMs,
           quietMs: clampMs(args.quiet_ms, WAIT_QUIET_MS, timeoutMs),
@@ -516,7 +562,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
         });
 
         const running = session.proc.running();
-        if (!running) sessions.delete(id);
+        if (!running) drop(id);
         // Said in words, because the four endings need four different next moves and the collected
         // text looks the same in all of them.
         const note = {
@@ -526,7 +572,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           capped: "[stopped collecting at 64KB, still running: read again for the rest]",
           cancelled: "[the turn was stopped, so this wait was cut short. The process is still running]",
         }[result.reason];
-        return ok(`${shown(session, result.output, ctx) || "(nothing new)"}\n${note}`, {
+        return ok(`${(await shown(session, result.output, ctx, options)) || "(nothing new)"}\n${note}`, {
           running,
           reason: result.reason,
         });

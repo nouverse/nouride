@@ -12,26 +12,29 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileCode, FileText, Save } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { EditPreviewSwitch, MarkdownArea, type MarkdownMode } from "@/commons/components/ui/MarkdownEditor";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
 import { memoryRoom } from "@/commons/lib/agents";
+import { useConfirm } from "@/commons/components/ui/confirm";
+import { useToast } from "@/commons/components/ui/toast";
+import { useAsksOnLeaving } from "@/commons/hooks/use-asks-on-leaving";
+import { useTypedText } from "@/commons/hooks/use-typed-text";
 import { MemoryRoom, ROOM_TONE } from "./MemoryRoom";
 
 export function FileEditor({ agent, editable }: { agent: string; editable: boolean }) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
   // A file opens as it reads, Preview first: it is read far more often than written, and Edit is
   // one click away. Each file opened starts there again.
   const [mode, setMode] = useState<MarkdownMode>("preview");
 
   const files = useQuery({ queryKey: ["files", agent], queryFn: () => api.agentFiles(agent) });
 
-  useEffect(() => setSelected(null), [agent]);
+  const { ask, dialog } = useConfirm();
 
   const content = useQuery({
     queryKey: ["file", agent, selected],
@@ -39,25 +42,41 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
     enabled: Boolean(selected),
   });
 
+  // The agent writes some of these itself: typed text stays when the file is read anew, and the save names the text it
+  // was typed over.
+  const { text: draft, opened, dirty, type, drop, saved } = useTypedText(content.data?.content ?? "");
+  /** The save whose refusal the editor still shows under its file; none once that file is put away. */
+  const inView = useRef<object | null>(null);
   useEffect(() => {
-    if (content.data) setDraft(content.data.content);
-  }, [content.data]);
+    setSelected(null);
+    drop();
+    return () => {
+      inView.current = null;
+    };
+  }, [agent]);
+  /** Asked before anything that would lose what was typed. */
+  const mayDrop = async () => !dirty || (await ask({ title: "Discard your changes?", body: "What you typed has not been saved.", confirmLabel: "Discard" }));
+  useAsksOnLeaving(dirty, ask);
 
+  const toast = useToast();
   const save = useMutation({
     // What was opened goes with it: the agent writes its own MEMORY.md, and a tab left open would otherwise put
     // back what it had before — refused with a 409 instead.
-    mutationFn: ({ name, text }: { name: string; text: string }) => api.writeFile(agent, name, text, content.data?.content),
+    mutationFn: ({ name, text }: { name: string; text: string }) => api.writeFile(agent, name, text, opened),
     onSuccess: async (_, { name, text }) => {
       // What was saved is what the file now holds. Left at what was opened, the editor stayed dirty after a save and
       // the next one went out with a stale base and met the 409 above. By the name the save was for, not the one
       // selected when it lands.
       queryClient.setQueryData(["file", agent, name], { content: text });
+      saved(text);
       await queryClient.invalidateQueries({ queryKey: ["files", agent] });
       await queryClient.invalidateQueries({ queryKey: ["status"] });
     },
+    onError: (error, sent) => {
+      if (inView.current !== sent) toast.error(`${sent.name} was not saved`, error);
+    },
   });
 
-  const dirty = content.data ? draft !== content.data.content : false;
   // The agent's own notes are held to a limit: said under the editor, by the text as it stands there.
   const ceiling = files.data?.files?.find((file) => file.name === selected)?.ceiling;
   const markdown = Boolean(selected) && selected?.endsWith(".md");
@@ -78,9 +97,15 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
             <button
               key={file.name}
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                if (!(await mayDrop())) return;
+                drop();
+                save.reset();
+                inView.current = null;
                 setSelected(file.name);
                 setMode("preview");
+                // The file picked again is read again: after a refused save it holds what somebody else wrote.
+                if (selected === file.name) void content.refetch();
               }}
               className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-all active:scale-95 ${
                 selected === file.name
@@ -124,7 +149,11 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
                     type="button"
                     className="btn btn-primary btn-sm rounded-xl gap-1.5 shadow-xs active:scale-95 transition-all"
                     disabled={!editable || !dirty || save.isPending}
-                    onClick={() => save.mutate({ name: selected, text: draft })}
+                    onClick={() => {
+                      const sent = { name: selected, text: draft };
+                      inView.current = sent;
+                      save.mutate(sent);
+                    }}
                   >
                     {save.isPending ? (
                       <span className="loading loading-spinner loading-xs" />
@@ -142,9 +171,9 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
                 mode={markdown ? mode : "edit"}
                 className="h-[26rem] overflow-auto"
                 value={draft}
-                // Held while a save is on its way: the saved text becomes the draft when it lands.
+                // Held while a save is on its way: the saved text takes the typing's place when it lands.
                 readOnly={!editable || save.isPending}
-                onChange={setDraft}
+                onChange={type}
               />
               {ceiling ? <MemoryRoom ceiling={ceiling} chars={draft.length} /> : null}
 
@@ -159,6 +188,7 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
           )}
         </div>
       </div>
+      {dialog}
     </Card>
   );
 }

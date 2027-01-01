@@ -18,8 +18,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installStagedDownload, type StagedInstallDeps, type UpdateCheck } from "@/modules/update/index.ts";
+import { markPendingUpdate } from "@/modules/update/confirm.ts";
+import { installStagedDownload, RestartPending, type StagedInstallDeps, type UpdateCheck } from "@/modules/update/index.ts";
 import { SWAPPED } from "@/service/update-guard.ts";
+import { VerificationFailed } from "../../../../packages/update/src/index.ts";
 
 let dir = "";
 beforeEach(() => {
@@ -79,6 +81,7 @@ function harness(check: () => Promise<UpdateCheck>, staged: Partial<ReturnType<S
       checksumName: (edition) => (edition === "basic" ? "SHA256SUMS" : `SHA256SUMS-${edition}`),
       // From 0.7.4 on every public release is signed — the rule is the plugin's; the engine hands it the tag.
       requiresSignature: (edition, tag) => edition !== "basic" || tag === "v0.7.9",
+      VerificationFailed,
     } as StagedInstallDeps["mod"],
     source,
     facts: facts(),
@@ -206,4 +209,50 @@ describe("installing what was downloaded", () => {
     await installStagedDownload(run.deps);
     expect(run.installs).toHaveLength(1);
   });
+});
+
+describe("a second install before the restart", () => {
+  test("is refused before the channel is asked, and the build kept as the way back stays", async () => {
+    let asked = 0;
+    const run = harness(async () => {
+      asked += 1;
+      return answer({ plan: plan("v0.7.9") });
+    });
+    await installStagedDownload(run.deps);
+    const kept = readFileSync(join(run.backupDir, "release.json"), "utf8");
+    await expect(installStagedDownload(run.deps)).rejects.toThrow("v0.7.9 is installed already and takes over at the restart");
+    expect({ asked, installs: run.installs.length }).toEqual({ asked: 1, installs: 1 });
+    expect(readFileSync(join(run.backupDir, "release.json"), "utf8")).toBe(kept);
+  });
+
+  test("and so is one asked for while the first is still putting its files in place", async () => {
+    const run = harness(async () => answer({ plan: plan("v0.7.9") }));
+    const [first, second] = await Promise.allSettled([installStagedDownload(run.deps), installStagedDownload(run.deps)]);
+    expect(first.status).toBe("fulfilled");
+    expect(second.status === "rejected" && second.reason).toBeInstanceOf(RestartPending);
+    expect(run.installs).toHaveLength(1);
+  });
+
+  test("the version that is running and still proving itself does not stand in the way", async () => {
+    markPendingUpdate(dir, { from: "0.7.7", to: "0.7.8" });
+    const run = harness(async () => answer({ plan: plan("v0.7.9") }));
+    await installStagedDownload(run.deps);
+    expect(run.installs).toHaveLength(1);
+  });
+});
+
+describe("a download that does not check out", () => {
+  for (const [name, error, gone] of [
+    ["is thrown away, so the next try fetches it again", new VerificationFailed("the download is not what the release says"), 1],
+    ["is kept where the install failed for another reason, whatever its message says", new Error("checksum mismatch, or so a full disk words it"), 0],
+  ] as const) {
+    test(name, async () => {
+      const run = harness(async () => answer({ plan: plan("v0.7.9") }));
+      run.deps.mod.installStaged = async () => {
+        throw error;
+      };
+      await expect(installStagedDownload(run.deps)).rejects.toBe(error);
+      expect({ discarded: run.discarded(), pending: existsSync(pending()) }).toEqual({ discarded: gone, pending: false });
+    });
+  }
 });

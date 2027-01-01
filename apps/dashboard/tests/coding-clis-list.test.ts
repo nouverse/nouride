@@ -177,7 +177,7 @@ describe("what a closed row says at a glance", () => {
   });
 
   test("a job that runs, or one that did not finish, is said first", async () => {
-    const { host } = await mount([CLAUDE, GROK], { jobs: { "claude-code": [job({ phase: "waiting" })], grok: [job({ cli: "grok", action: "install", phase: "failed", plain: "The install did not finish. Nothing was set up for the agents.", problem: "exit 1" })] } });
+    const { host } = await mount([CLAUDE, GROK], { jobs: { "claude-code": [job({ phase: "waiting" })], grok: [job({ cli: "grok", action: "install", phase: "failed", plain: "The install did not finish. Nothing was set up for the agents.", todo: "Try again.", problem: "exit 1" })] } });
     await eventually(() => glance(host, "claude-code")[0] === "Updating" && glance(host, "grok")[0] === "The install did not finish", 3_000, "the jobs on their rows");
     expect(glance(host, "grok")).toEqual(["The install did not finish", "Not set up"]);
   });
@@ -231,7 +231,7 @@ describe("one Details a CLI", () => {
   });
 
   test("a job that failed opens it by itself: the sentence above points there", async () => {
-    const failed = job({ phase: "failed", plain: "The update did not finish. Claude Code's agents go on with the version they had.", problem: "installing @agentclientprotocol/claude-agent-acp@0.114.0 did not finish (exit 1)", output: ["npm ERR! network"], lines: 1 });
+    const failed = job({ phase: "failed", plain: "The update did not finish. Claude Code's agents go on with the version they had.", todo: "Try again.", problem: "installing @agentclientprotocol/claude-agent-acp@0.114.0 did not finish (exit 1)", output: ["npm ERR! network"], lines: 1 });
     const { host } = await mount([CLAUDE], { open: "claude-code", jobs: { "claude-code": [failed] } });
     await eventually(() => said(inside(host, "claude-code")).includes("The update did not finish."), 3_000, "the failure");
     expect(details(host, "claude-code").length).toBe(1);
@@ -240,7 +240,7 @@ describe("one Details a CLI", () => {
   });
 
   test("an install that failed, on a CLI that is not set up: its one Details opens too, the install command and the installer's lines in it", async () => {
-    const failed = job({ cli: "grok", action: "install", phase: "failed", plain: "The install did not finish. Nothing was set up for the agents.", problem: "Grok Build's installer did not finish (exit 1)", output: ["curl: (6) could not resolve host"], lines: 1 });
+    const failed = job({ cli: "grok", action: "install", phase: "failed", plain: "The install did not finish. Nothing was set up for the agents.", todo: "Try again.", problem: "Grok Build's installer did not finish (exit 1)", output: ["curl: (6) could not resolve host"], lines: 1 });
     const { host } = await mount([GROK], { open: "grok", jobs: { grok: [failed] } });
     await eventually(() => said(inside(host, "grok")).includes("The install did not finish."), 3_000, "the failure");
     expect(details(host, "grok").length).toBe(1);
@@ -381,5 +381,26 @@ describe("a sign-in that is still being checked", () => {
     const shared: CliAccountsView = { ...CLAUDE, accounts: [{ name: "team", signedIn: true, agents: asking }] };
     const { host } = await mount([shared]);
     expect(glance(host, "claude-code")).toContain("1 account signed in");
+  });
+});
+
+describe("removing an account", () => {
+  test("one an agent only moves on to has no trash, and says who does", async () => {
+    const { host } = await mount([{ ...CLAUDE, accounts: [{ name: "work", signedIn: true, agents: [], next: [{ id: "nix", name: "Nix" }] }] }], { open: "claude-code" });
+    await eventually(() => said(inside(host, "claude-code")).includes("Nix moves on to it at a limit."), 2_000, "who moves on to it");
+    expect(said(inside(host, "claude-code"))).not.toContain("No agent uses it yet");
+    expect(inside(host, "claude-code").querySelector('[aria-label="Remove the account work"]')).toBeNull();
+  });
+
+  test("the trash asks first, and only Remove deletes the sign-in", async () => {
+    const { host, daemon } = await mount([CLAUDE], { open: "claude-code" });
+    const trash = () => inside(host, "claude-code").querySelector('[aria-label="Remove the account spare"]') as HTMLButtonElement;
+    const gone = "/api/control/cli-accounts/claude-code/spare";
+    trash().click();
+    const question = () => [...host.querySelectorAll("dialog")].find((one) => said(one).includes("Remove the account spare?"));
+    await eventually(() => question() !== undefined, 2_000, "the question");
+    expect(daemon.reads[gone]).toBeUndefined();
+    button(question()!, "Remove")!.click();
+    await eventually(() => daemon.reads[gone] === 1, 2_000, "removed");
   });
 });

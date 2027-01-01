@@ -4,10 +4,8 @@
  * Drawn by the shell over each of Settings' pages, as a section's tabs are over its pages.
  */
 
-import { Link } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
 import { SETTINGS, SETTINGS_HOME } from "@/commons/components/layout/nav";
-import { cn } from "@/commons/lib/utils";
+import { WayBack } from "@/commons/components/ui/WayBack";
 
 /** Settings' pages: every card it shows. */
 const PAGES = new Set(SETTINGS.flatMap((group) => group.items.map((item) => item.to)));
@@ -23,9 +21,8 @@ export function fromSettings(pathname: string, admin = false): boolean {
 export function SettingsBack({ pathname, admin, className }: { pathname: string; admin: boolean; className?: string }) {
   if (!fromSettings(pathname, admin)) return null;
   return (
-    <Link to={SETTINGS_HOME} className={cn("btn btn-ghost btn-sm -ml-2 shrink-0 gap-1 self-start font-medium text-base-content/70 hover:text-base-content", className)}>
-      <ChevronLeft size={16} aria-hidden="true" />
+    <WayBack to={SETTINGS_HOME} className={className}>
       Settings
-    </Link>
+    </WayBack>
   );
 }

@@ -10,7 +10,7 @@
  * in a room whoever turned the job on, or an admin. The dashboard answers too, and the card follows.
  */
 
-import { createLogger, type ButtonPress, type Job, type JobStep, type MessageButton, type PressAnswer } from "@nouride/shared";
+import { actsIn, createLogger, type ButtonPress, type Job, type JobStep, type MessageButton, type PressAnswer } from "@nouride/shared";
 import type { Notifier } from "@/commons/notify.ts";
 import { mayAnswer } from "@/modules/tools/approval-answerers.ts";
 import { deliveryTarget } from "./addressing.ts";
@@ -95,7 +95,7 @@ export class StepAsks {
     const job = waiting ? this.deps.store.get(waiting.run.jobId) : null;
     if (!waiting || !job || waiting.state.wait.kind !== "approval") return { notice: "That is not waiting any more.", settled: "⌛ No longer waiting." };
     const card = waiting.state.card;
-    if (card && (press.chatId !== card.chatId || press.gatewayId !== card.gatewayId)) return { notice: "That was not asked here." };
+    if (card && (!actsIn(press, card.chatId) || press.gatewayId !== card.gatewayId)) return { notice: "That was not asked here." };
     const who = { chatType: press.chatType, senderId: press.senderId, isAdmin: () => this.deps.isAdmin({ gatewayId: press.gatewayId, senderId: press.senderId }) };
     if (!mayAnswer(who, { requestedBy: job.turnedOnBy ?? job.createdBy })) {
       return { notice: "Only whoever turned this on, or an admin, can answer it." };

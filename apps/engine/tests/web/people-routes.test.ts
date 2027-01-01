@@ -61,6 +61,19 @@ beforeEach(() => {
 });
 
 describe("adding somebody from the People page", () => {
+  test("with a phone number as a person writes one: kept as the address its messages come from", async () => {
+    for (const [key, typed] of [["mira", "whatsapp:+62 812-3456-7890"], ["rio", "+62 813-3456-7890"]] as const) expect((await post({ name: key, key, ids: [typed], create: true })).status).toBe(200);
+    expect(file().map((person) => person.ids)).toEqual([["whatsapp:6281234567890@s.whatsapp.net"], ["whatsapp:6281334567890@s.whatsapp.net"]]);
+  });
+
+  test("an account that cannot be anybody's is refused, and the page says what to write", async () => {
+    const refused = await post({ name: "Mira", ids: ["whatsapp:0812-3456-7890"], create: true });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe('"0812-3456-7890" has no country code. Write the number with it, as in +62 812 3456 7890.');
+    expect((refused.body as { plain?: string }).plain).toContain("Write a WhatsApp number with its country code, as in whatsapp:+62 812 3456 7890");
+    expect(file()).toEqual([]);
+  });
+
   test("by name alone: a key made from it, no account, no notes", async () => {
     const added = await post({ name: "Kak Nadia", create: true });
     expect(added).toEqual({ status: 200, body: expect.objectContaining({ person: { key: "nadia", name: "Kak Nadia" } }) });
@@ -158,11 +171,11 @@ describe("a person's morning line (0.8.0)", () => {
   });
 
   test("where it goes: one of their chat accounts — not a dashboard one, nor somebody else's; off takes it with it", async () => {
-    await post({ key: "nadia", name: "Nadia", ids: ["telegram:777", "discord:214", "web:usr_1"], create: true });
-    expect(await morning("nadia", { at: "07:00", to: "discord:214" })).toEqual({ status: 200, body: { ok: true, at: "07:00", to: "discord:214" } as never });
-    expect(file()[0]).toMatchObject({ morning: "07:00", morning_to: "discord:214" });
+    await post({ key: "nadia", name: "Nadia", ids: ["telegram:777", "discord:214777000000000001", "web:usr_1"], create: true });
+    expect(await morning("nadia", { at: "07:00", to: "discord:214777000000000001" })).toEqual({ status: 200, body: { ok: true, at: "07:00", to: "discord:214777000000000001" } as never });
+    expect(file()[0]).toMatchObject({ morning: "07:00", morning_to: "discord:214777000000000001" });
     // A new time keeps where it goes.
-    expect(await morning("nadia", { at: "06:30" })).toEqual({ status: 200, body: { ok: true, at: "06:30", to: "discord:214" } as never });
+    expect(await morning("nadia", { at: "06:30" })).toEqual({ status: 200, body: { ok: true, at: "06:30", to: "discord:214777000000000001" } as never });
     expect((await morning("nadia", { at: "07:00", to: "web:usr_1" })).body.error).toContain("not one of Nadia's chat accounts");
     expect((await morning("nadia", { at: "07:00", to: "telegram:999" })).status).toBe(400);
     expect((await morning("nadia", { at: "07:00", to: 5 })).status).toBe(400);

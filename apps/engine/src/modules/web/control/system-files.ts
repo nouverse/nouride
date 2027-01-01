@@ -41,8 +41,11 @@ const OWN_SECRETS = [
   /^data\/whatsapp(-[^/]+)?(\/|$)/,
 ];
 
-/** A file's name that says a key, a password or a token is kept in it, whatever folder it is in. */
-const SECRET_NAME = /(^|[._-])(secrets?|credentials?|passwords?|passwd|tokens?|keys?)(\.[a-z0-9]+)?$/i;
+/**
+ * A file's name that says a key, a password or a token is kept in it, whatever folder it is in. A stylesheet's says no
+ * such thing: a design keeps its colours in `tokens.css`, and a page that loaded it was drawn without them.
+ */
+const SECRET_NAME = /(^|[._-])(secrets?|credentials?|passwords?|passwd|tokens?|keys?)(\.(?!css$)[a-z0-9]+)?$/i;
 
 /** Where tools keep a sign-in by a name that does not say so, and the files a key is stored as. */
 const SIGN_IN_NAMES = new Set([".npmrc", ".pypirc", ".git-credentials", ".htpasswd", ".pgpass", ".my.cnf", ".dockercfg", "kubeconfig", "adbkey", "auth.json"]);

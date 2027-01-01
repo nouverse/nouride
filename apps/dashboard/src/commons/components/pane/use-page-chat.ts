@@ -17,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useKept } from "@/commons/hooks/use-kept";
 import { useWide } from "@/commons/hooks/use-wide";
 import { api } from "@/commons/lib/api";
+import { askedHere } from "@/commons/lib/asked-here";
 
 export type PageChatState = "floating" | "minimized" | "expanded" | "closed";
 
@@ -68,7 +69,10 @@ export function useUnseen(from: string, closed: boolean): "waits" | "ended" | nu
   const live = useQuery({ queryKey: ["page-chat-live", from, since], queryFn: () => api.live(from, 0), enabled: watching, refetchInterval: watching ? CLOSED_MS : false, retry: false });
   const approvals = useQuery({ queryKey: ["approvals"], queryFn: api.approvals, enabled: watching, refetchInterval: watching ? CLOSED_MS : false, retry: false });
   const turn = live.data?.turn;
+  const inChat = watching && turn ? (approvals.data?.pending ?? []).filter((request) => request.chatId === turn.chatId) : [];
+  // The turn says its chat and not its connection, which the conversation's record does: read once a request is in that chat.
+  const record = useQuery({ queryKey: ["transcript", from], queryFn: () => api.transcript(from), enabled: inChat.length > 0, retry: false });
   if (!watching || !turn) return null;
-  if ((approvals.data?.pending ?? []).some((request) => request.chatId === turn.chatId)) return "waits";
+  if (!record.isLoading && inChat.some((request) => askedHere(request, turn.chatId, record.data?.session?.gatewayId))) return "waits";
   return turn.endedAt !== undefined && turn.endedAt > since ? "ended" : null;
 }

@@ -72,9 +72,9 @@ function setup(terminal = false) {
     audit: { record: (entry) => void audits.push(entry) },
   });
   services.push(service);
-  const agent = (id: string, cli: string, profile: string) => {
+  const agent = (id: string, cli: string, profile: string, accounts?: string[]) => {
     mkdirSync(privateWorkspace(dir, id), { recursive: true });
-    return { config: { id, displayName: id[0]!.toUpperCase() + id.slice(1), external: { cli, profile } }, persona: { identity: "" }, dir } as unknown as LoadedAgent;
+    return { config: { id, displayName: id[0]!.toUpperCase() + id.slice(1), external: { cli, profile, accounts } }, persona: { identity: "" }, dir } as unknown as LoadedAgent;
   };
   return { service, secrets, agent, audits, dir };
 }
@@ -228,6 +228,38 @@ describe("coding-CLI accounts", () => {
     expect(service.signInRenewed("nox")).toBe(false);
   });
 
+  test("an account signed in anew during a turn keeps the new sign-in, not the old one's renewed token", async () => {
+    const { service, agent, dir } = setup();
+    const coder = agent("coder", "solo", "work");
+    service.startAccountLogin("solo", "work", "ada");
+    await eventually(() => service.login("@solo/work")?.running === false, 10_000, "the first sign-in to end");
+    await service.connection(coder);
+    service.startAccountLogin("solo", "work", "ada");
+    await eventually(() => service.login("@solo/work")?.running === false, 10_000, "the second sign-in to end");
+    writeFileSync(join(privateWorkspace(dir, "coder"), ".cli", "solo", "work", "auth.json"), "the old sign-in's, refreshed");
+    await service.keepSignIn("coder");
+    expect(readFileSync(join(dir, ".cli-accounts", "solo", "work", "profile", "auth.json"), "utf8")).toBe("solo-token-1");
+  });
+
+  test("a token its CLI renewed before the agent moves to its next account is kept for the account it is of", async () => {
+    const { service, agent, dir } = setup();
+    for (const account of ["work", "spare"]) {
+      service.startAccountLogin("solo", account, "ada");
+      await eventually(() => service.login(`@solo/${account}`)?.running === false, 10_000, "the sign-in to end");
+    }
+    const coder = agent("coder", "solo", "work", ["work", "spare"]);
+    await service.connection(coder, "default");
+    const its = join(privateWorkspace(dir, "coder"), ".cli", "solo", "work", "auth.json");
+    writeFileSync(its, "work's, renewed");
+    // Refused at its limit in the same turn: its CLI is started again on the next, whose sign-in goes into that folder.
+    service.rotation.marked(PER_AGENT, { id: "coder", name: "Coder", external: coder.config.external! }, "work", { until: Date.now() + 3_600_000, known: true }, "default");
+    writeFileSync(join(dir, ".cli-accounts", "solo", "spare", "profile", "auth.json"), "spare's");
+    await service.connection(coder, "default");
+    expect(readFileSync(its, "utf8")).toBe("spare's");
+    const kept = (account: string) => readFileSync(join(dir, ".cli-accounts", "solo", account, "profile", "auth.json"), "utf8");
+    expect([kept("work"), kept("spare")]).toEqual(["work's, renewed", "spare's"]);
+  });
+
   test("a sign-in that fails leaves the account's sign-in as it was", async () => {
     const { service, agent, dir } = setup();
     service.startAccountLogin("solo", "work", "ada");
@@ -251,11 +283,24 @@ describe("coding-CLI accounts", () => {
     expect((await service.accountList([])).find((cli) => cli.id === "fake")!.accounts.map((account) => account.name)).toEqual(["spare"]);
     secrets.set("cli-fake-spare", "fk-tok-x");
     const nix = agent("nix", "fake", "spare");
-    expect(await service.accounts.remove("fake", "spare", [nix])).toEqual({ ok: false, error: "Nix uses it. Move it to another account first.", users: ["Nix"] });
+    expect(await service.accounts.remove("fake", "spare", [nix])).toEqual({ ok: false, error: "Nix uses it. Move it to another account first.", users: ["Nix"], todo: "Move it to another account first." });
     expect(await service.accounts.remove("fake", "spare", [])).toEqual({ ok: true, tokenRemoved: true });
     expect(secrets.has("cli-fake-spare")).toBe(false);
     // Removed again, nothing was kept to remove — what the audit row says (0.8.9).
     expect(await service.accounts.remove("fake", "spare", [])).toEqual({ ok: true, tokenRemoved: false });
+  });
+
+  test("an account an agent only moves on to at its limit is listed as its next, and is not removed", async () => {
+    const { service, secrets, agent } = setup();
+    service.accounts.add("fake", "work");
+    secrets.set("cli-fake-work", "fk-tok-x");
+    const nix = agent("nix", "fake", "default");
+    nix.config.external!.accounts = ["default", "work"];
+    const listed = (await service.accountList([nix])).find((cli) => cli.id === "fake")!.accounts;
+    expect(listed.map((account) => [account.name, account.agents.map((one) => one.id), account.next])).toEqual([["default", ["nix"], undefined], ["work", [], [{ id: "nix", name: "Nix" }]]]);
+    const todo = "Take it off that agent's accounts on the Brain tab first.";
+    expect(await service.accounts.remove("fake", "work", [nix])).toEqual({ ok: false, error: `Nix uses it. ${todo}`, users: ["Nix"], todo });
+    expect(secrets.has("cli-fake-work")).toBe(true);
   });
 
   test("a token the store would not delete is said, not thrown: the account is off the list already (Nox's review, N5)", async () => {
@@ -290,7 +335,7 @@ describe("coding-CLI accounts", () => {
       // Added by hand, used by none.
       { name: "spare", signedIn: true, agents: [] },
       // Named only in an agent's list: an account of the CLI all the same, here not signed in.
-      { name: "work", signedIn: false, agents: [] },
+      { name: "work", signedIn: false, agents: [], next: [{ id: "nix", name: "Nix" }] },
     ]);
     // Its maker's terms are said where its row names the page, and not where it names none.
     expect(view!.terms).toBeUndefined();
@@ -300,7 +345,7 @@ describe("coding-CLI accounts", () => {
     // An agent whose CLI refused its last message: said under it, in the CLI's words, and not under another.
     const [refusedView] = accounts.list([row], [], [nox], found, undefined, (agentId) => (agentId === "nox" ? "Fake CLI refused the message: switch its mode" : null));
     expect(refusedView!.accounts[0]!.agents).toEqual([{ id: "nox", name: "Nox", signedIn: true, checkedAt: 7_000, refused: "Fake CLI refused the message: switch its mode" }]);
-    // Whether the orchestrator may be on it: a CLI Nouride can set to ask before a command, and not one with no such mode.
+    // Whether Nouride can set the CLI to ask before a command, which a page says of one it cannot.
     expect([termed!.asks, accounts.list([{ ...row, modes: { risky: "ask" } } as unknown as CliRow], [], [nox], found)[0]!.asks]).toEqual([undefined, true]);
     // With nothing that says: as it was listed before.
     const [plain] = accounts.list([row], [], [nox], found);

@@ -34,7 +34,7 @@
 
 import { BUILT_IN_CLIS, helpersUpdate, type CliRow, type CliUse, type McpServer } from "@nouride/acp";
 import { clip, contained, createLogger, NourideError, type ExternalAgentConfig, type ExternalPermissions, type LoadedAgent, type Skill } from "@nouride/shared";
-import { agentCommandsHaveOwnUsers, commandsListedUnder, commandsRunningUnder, type CommandUnder, join, removePath, renamePath, runCommand, sha256Text, spawnInteractive, spawnLongLived } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, commandsListedUnder, commandsRunningUnder, type CommandUnder, join, removePath, runCommand, sha256Text, spawnInteractive, spawnLongLived } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import type { ExecutorDeps, TurnBrain, TurnRequest } from "@/modules/llm/executor/types.ts";
 import type { PlanStep } from "@/modules/notes/store.ts";
@@ -45,9 +45,10 @@ import { OfferedModels, offeredModels, renewLists } from "./models.ts";
 import { KeptOwnModels } from "./session-model.ts";
 import { accountLaunch, launchFor, ownFolder, profileDirOf } from "./launch.ts";
 import { useSources } from "./use-sources.ts";
-import { AccountSignIns, signInFiles, signInRoot } from "./account-sign-in.ts";
+import { AccountSignIns, signInFiles, signInRoot, signsInOver, type GivenSignIn } from "./account-sign-in.ts";
 import { FRESH_POLL_MS, FRESH_WAIT_MS, hashedEach, notStartedWith, pause } from "./fresh-secrets.ts";
 import { CliAccounts, type AccountsDeps, type CliAccountsView } from "./accounts.ts";
+import { KeyWatches, type KeyWatch } from "./key-watch.ts";
 import { LentTools } from "./lent-tools.ts";
 import { CliLogin, type LoginView, type SignIn } from "./login.ts";
 import { openOnBox, returnAddress } from "./callback.ts";
@@ -203,7 +204,7 @@ export class ExternalAgents implements RunnerHost {
   /** The sessions conversations left in a CLI their agent moved out of (`moved-sessions.ts`). */
   readonly moved: MovedSessions;
   /** The one being started for an agent, what with, and the turns that take it the moment it is there. */
-  private readonly starting = new Map<string, { stamp: string; takers: ((process: CliProcess) => void)[]; process: Promise<CliProcess> }>();
+  private readonly starting = new Map<string, { cli: string; stamp: string; takers: ((process: CliProcess) => void)[]; process: Promise<CliProcess> }>();
   private readonly reasons = new Map<string, string>();
   /**
    * Why an agent's CLI refused the last message it had taken, until one is answered: an account in a mode the maker does
@@ -236,6 +237,7 @@ export class ExternalAgents implements RunnerHost {
   private readonly scanned: KeptScan;
   /** What each CLI runs on, as last read (`parts.ts`): `/status` names the CLI's own version from it. */
   private readonly parts = new KeptParts();
+  private readonly watches = new KeyWatches();
   /** Which account each agent is on, and the accounts at a limit: an agent moved to its next (`rotation.ts`). */
   readonly rotation: AccountRotation;
   /** Each account's use, asked of its maker or said by its CLI (`account-use.ts`). */
@@ -261,7 +263,7 @@ export class ExternalAgents implements RunnerHost {
   /** The accounts signed in on the Models page whose sign-in is files: copied into each agent's folder on them. */
   private readonly signIns: AccountSignIns;
   /** What an agent's running CLI was given of its account's sign-in, to copy back what it changed after each turn. */
-  private readonly given = new Map<string, { row: CliRow; account: string; target: string; paths: string[] }>();
+  private readonly given = new Map<string, GivenSignIn>();
 
   get steerHoldMs(): number | undefined {
     return this.deps.steerHoldMs;
@@ -284,7 +286,7 @@ export class ExternalAgents implements RunnerHost {
     this.efforts = new OfferedModels(deps.efforts);
     this.signIns = new AccountSignIns({ dir: deps.signInsDir ?? (() => join(deps.workspaceDir(), ".cli-accounts")), ...(deps.run ? { run: deps.run } : {}) });
     this.accounts = new CliAccounts({ ...(deps.accounts ?? {}), signedIn: (row, account) => this.signIns.signedIn(row, account), forget: (cli, account) => this.signIns.forget(cli, account) });
-    this.rotation = new AccountRotation({ usable: (row, account) => this.accounts.token(row, account) !== undefined || (!row.sharedLogin && this.signIns.signedIn(row, account)), record: (action, details) => deps.audit?.record({ action, actor: "nouride:system", details }), ...(deps.limits ? { file: deps.limits } : {}), ...(deps.now ? { now: deps.now } : {}) });
+    this.rotation = new AccountRotation({ usable: (row, account) => this.accounts.token(row, account) !== undefined || (!row.sharedLogin && this.signIns.signedIn(row, account)), signedOut: (agentId, account) => this.checks.foundOut(agentId, account), record: (action, details) => deps.audit?.record({ action, actor: "nouride:system", details }), ...(deps.limits ? { file: deps.limits } : {}), ...(deps.now ? { now: deps.now } : {}) });
     this.skills = new CliSkills({ privateDir: (agentId) => this.privateDir(agentId), given: (agent, row) => this.signInGiven(agent, row), projectSkills: deps.projectSkills });
     this.uses = new AccountUses({
       sharedToken: (row, account) => this.accounts.token(row, account),
@@ -305,6 +307,7 @@ export class ExternalAgents implements RunnerHost {
     this.groups = new SessionGroups(deps.groupOs ?? MACHINE_GROUPS);
     this.updates = new CliUpdates({
       runningEntries: () => this.processes.running().map((one) => [one.cli.agentId, one.cli]),
+      startingOf: (cliId) => [...this.starting.values()].filter((one) => one.cli === cliId).length,
       occupied: (cli) => cli.busy || cli.held || this.processes.commandsOf(cli) > 0,
       stopAgent: (agentId) => this.stop(agentId),
       connection: (agent) => this.connection(agent),
@@ -454,9 +457,11 @@ export class ExternalAgents implements RunnerHost {
     return cli ? (this.row(cli)?.name ?? cli) : null;
   }
 
-  setUnavailable(agentId: string, reason: string | null): void {
+  setUnavailable(agentId: string, reason: string | null, out = false): void {
     // A turn that found the CLI signed out, or answering again, is newer than what a check said.
     if ((this.reasons.get(agentId) ?? null) !== reason) this.checks.forget((agent) => agent === agentId);
+    // Kept of the account it was: a restart starts the agent on its first account unless that is known to be signed out.
+    if (reason && out) this.checks.outInTurn(agentId, this.rotation.accountOf(agentId), reason);
     this.noteUnavailable(agentId, reason);
   }
 
@@ -553,12 +558,17 @@ export class ExternalAgents implements RunnerHost {
     }
   }
 
+  watchKey(agentId: string, key: string): KeyWatch {
+    return this.watches.watch(`${agentId}|${key}`);
+  }
+
   /** The same by the session's key: a chat's, or a helper's own (`TurnRequest.cliSession`). */
   forgetKey(agentId: string, key: string): void {
     this.contexts.forget(agentId, key);
     this.keptOwn.set(agentId, key, null);
+    this.lent.forget(agentId, key);
     this.moved.forget(agentId, key);
-    const open = this.processes.holding(agentId, key)?.cli;
+    const open = this.watches.forgot(`${agentId}|${key}`) ? undefined : this.processes.holding(agentId, key)?.cli;
     const sessionId = open?.sessionOf(key);
     if (sessionId) this.ownWords.forget(ownKey(agentId, sessionId));
     open?.forget(key);
@@ -608,8 +618,8 @@ export class ExternalAgents implements RunnerHost {
   }
 
   /** The agent's skills copied where its CLI reads them (`skills.ts`), one copy at a time per agent. */
-  syncSkills(agent: LoadedAgent, row: CliRow): Promise<string[]> {
-    return this.skills.sync(agent, row);
+  syncSkills(agent: LoadedAgent, row: CliRow, own?: (names: string[]) => void): Promise<string[]> {
+    return this.skills.sync(agent, row, own);
   }
 
   /** Whether the agent's Nouride skills reach its CLI, and whether an account would bring them where they do not. */
@@ -698,7 +708,7 @@ export class ExternalAgents implements RunnerHost {
           void current.cli.close();
         }
         const takers: ((process: CliProcess) => void)[] = [];
-        starting = { stamp, takers, process: this.begin(row, who, model, { account, stamp, secrets }, takers) };
+        starting = { cli: row.id, stamp, takers, process: this.begin(row, who, model, { account, stamp, secrets }, takers) };
         this.starting.set(agentId, starting);
         const over = () => void this.starting.delete(agentId);
         starting.process.then(over, over);
@@ -715,6 +725,8 @@ export class ExternalAgents implements RunnerHost {
     // An account signed in on the Models page gives the agent its sign-in, written into its folder before the CLI
     // starts; one that was not leaves the agent's own, from its Brain tab (`account-sign-in.ts`).
     const target = row.profileEnv ? profileDirOf(ownFolder(this.privateDir(agentId)), row.id, profile) : ownFolder(this.privateDir(agentId));
+    // The next account's sign-in goes over the last one's in that folder: what its CLI renewed there is taken first.
+    if (this.given.get(agentId)?.account !== account) await this.keepSignIn(agentId).catch((err: unknown) => log.warn("could not keep the sign-in an agent's CLI renewed before it moved to another account", { agent_id: agentId, error: String(err) }));
     const given = row.sharedLogin ? [] : await this.signIns.copyIn(row, account, agentId, target);
     const lent = row.mcpEnvHeaders && this.deps.mcpUrl?.() ? this.lent.env(agentId) : {};
     const launch = launchFor({ row, profile, privateDir: ownFolder(this.privateDir(agentId)), secrets: { ...secrets, ...this.tokenEnv(row, account), ...lent }, given: given.length > 0 });
@@ -854,6 +866,7 @@ export class ExternalAgents implements RunnerHost {
         log.info("an external agent's sign-in ended", { agent_id: agentId, cli: row.id, code, signed_in: login.signedIn });
         if (!login.signedIn) return;
         this.checks.forget((agent, profile) => agent === agentId && profile === on);
+        await this.signIns.signedInItself(this.given.get(agentId), agentId, on);
         if (on !== inUse) return;
         this.setUnavailable(agentId, null);
         await this.processes.stop(agentId, on);
@@ -900,7 +913,7 @@ export class ExternalAgents implements RunnerHost {
    */
   async keepSignIn(agentId: string): Promise<void> {
     const given = this.given.get(agentId);
-    if (!given) return;
+    if (!given || signsInOver(given, this.logins.get(agentId))) return;
     const changed = await this.signIns.copyBack(given.row, given.account, agentId, given.target, given.paths);
     if (changed.length === 0) return;
     log.info("an account's sign-in, changed by an agent's CLI, kept as the account's", { agent_id: agentId, cli: given.row.id, account: given.account, files: changed.length });
@@ -972,8 +985,7 @@ export class ExternalAgents implements RunnerHost {
    */
   private startFilesLogin(row: CliRow, account: string, actor: string): ProfileLogin {
     const key = `@${row.id}/${account}`;
-    const home = this.signIns.home(row.id, account);
-    const signing = `${home}.signing`;
+    const signing = `${this.signIns.home(row.id, account)}.signing`;
     removePath(signing);
     const launch = accountLaunch(row, signing, row.login ?? []);
     const login = new CliLogin((this.deps.interactive ?? spawnInteractive)(launch.cmd, { cwd: launch.cwd, env: launch.env }));
@@ -986,8 +998,7 @@ export class ExternalAgents implements RunnerHost {
         const signedIn = login.signedIn && signInFiles(row, signInRoot(row, signing)).length > 0;
         log.info("a coding-CLI account's sign-in ended", { cli: row.id, account, code, signed_in: signedIn });
         if (!signedIn) return removePath(signing);
-        removePath(home);
-        renamePath(signing, home);
+        this.signIns.replace(row.id, account, signing);
         this.accounts.add(row.id, account);
         this.deps.audit?.record({ action: "cli_account_signed_in", actor, details: { cli: row.id, account } });
         this.checks.forget((_agent, profile) => profile === account);

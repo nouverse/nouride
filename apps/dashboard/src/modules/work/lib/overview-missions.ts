@@ -11,7 +11,7 @@ import type { MissionView } from "@nouride/wire";
 import { ago, howLong } from "@/commons/lib/format";
 import { isHeldUp, onTheRoad } from "@/commons/lib/mission-road";
 import { missionsWaiting } from "@/commons/hooks/use-needs-you";
-import { isDraft, openQuestion, waitingLine } from "@/commons/lib/mission-waits";
+import { isDraft, openQuestion, stoppedOrDropped, waitingLine } from "@/commons/lib/mission-waits";
 import { questionLine } from "@/commons/lib/question";
 import { doneHow } from "@/commons/lib/mission-notices";
 import { daysAgo } from "@/commons/lib/when";
@@ -96,7 +96,7 @@ export function roadRowLine(mission: MissionView, name: string): string {
 export function finishedLine(mission: MissionView, name: string): string {
   const at = clockOf(mission.endedAt ?? mission.updatedAt);
   if (mission.status === "failed") return [`${name} · failed at ${at}`, ...(mission.reason ? [oneLine(mission.reason)] : [])].join(" · ");
-  if (mission.status === "stopped") return `${name} · stopped at ${at}`;
+  if (mission.status === "stopped") return `${name} · ${stoppedOrDropped(mission)} at ${at}`;
   const how = doneHow(mission);
   return [`${name} · done at ${at}`, ...(how ? [how] : [])].join(" · ");
 }

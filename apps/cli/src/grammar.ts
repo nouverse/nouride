@@ -17,7 +17,8 @@
  * a value, which is skipped rather than read as a flag, so `--arg -y` passes `-y` to a server.
  */
 
-import { COMMAND_ALIASES, plain, usageError } from "@nouride/cli-kit";
+import { COMMAND_ALIASES, commandNamed, plain, usageError } from "@nouride/cli-kit";
+import { entryOf } from "@nouride/shared";
 import { refuseRetired } from "./retired.ts";
 import { nearest } from "./nearest.ts";
 
@@ -58,7 +59,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
   chat: { forms: { "": NONE, "*": NONE } },
   status: { forms: { "": NONE } },
   agents: { forms: { "": NONE, scan: NONE, login: NONE, install: NONE, update: NONE, uninstall: NONE } },
-  acp: { forms: { "": ["--agent <id>"] } },
+  acp: { forms: { "": ["--agent <id>", "--url <address>"] } },
   // `pause` and `resume`, what asleep was called before 0.8.0: kept, untaught.
   agent: {
     forms: { "": NONE, sleep: NONE, wake: NONE, pause: NONE, resume: NONE, reload: NONE, enable: NONE, disable: NONE, external: ["--profile <name>"], internal: NONE, "skill-root add": NONE, "skill-root rm": NONE, "folder add": ["--read-only"], "folder rm": ["--now-at <path>", "--gone", "--drive-gone"], "folder list": NONE, "machine-group add": NONE, "machine-group rm": NONE, "machine-group list": NONE, delete: NONE },
@@ -71,12 +72,12 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
       status: NONE,
       restart: WAKE,
       add: ["--platform <platform>", "--name <name>", "--agent <id>", "--stdin", "--token <value>", "--token-secret <name>", "--session-dir <path>", "--disabled"],
-      set: ["--platform <platform>", "--name <name>", "--agent <id>", "--stdin", "--token <value>", "--token-secret <name>", "--session-dir <path>", "--disabled"],
+      set: ["--platform <platform>", "--name <name>", "--agent <id>", "--stdin", "--token <value>", "--token-secret <name>", "--session-dir <path>", "--disabled", "--enabled"],
       rm: NONE,
       delete: NONE,
       rename: ["--apply"],
     },
-    untaught: ["status", "set", "delete"],
+    untaught: ["status", "delete"],
   },
   db: { forms: { "": NONE, backup: NONE, list: NONE, verify: NONE, restore: NONE, adopt: NONE } },
   users: { forms: { "": NONE, reset: NONE } },
@@ -131,6 +132,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
       proposals: NONE,
       approve: NONE,
       deny: NONE,
+      keep: NONE,
       changes: ["--person <key>"],
       failed: NONE,
       retry: NONE,
@@ -164,7 +166,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
     },
   },
   jobs: { forms: { "": ["--all"], list: ["--all"], log: NONE, kill: NONE } },
-  mission: { forms: { "": ["--all"], list: ["--all"], show: NONE, stop: NONE, pause: NONE, continue: NONE, accept: NONE, answer: NONE, tell: NONE, delete: ["--force"] } },
+  mission: { forms: { "": ["--all"], list: ["--all"], show: NONE, stop: NONE, pause: NONE, continue: NONE, accept: ["--outside"], answer: NONE, tell: NONE, delete: ["--force"] } },
   cron: {
     forms: {
       "": ["--all"],
@@ -266,6 +268,9 @@ export const flagName = (spec: string): string => spec.split(" ")[0]!;
 
 const isFlag = (token: string): boolean => /^--?[a-zA-Z]/.test(token);
 
+/** What a command reads, by its name or its plural. */
+const grammarOf = (command: string): CommandGrammar | undefined => entryOf(GRAMMAR, commandNamed(command));
+
 /** The form `args` asks for, and how many of its leading words name it — or null where no form matches. */
 function formOf(grammar: CommandGrammar, args: readonly string[]): { key: string; words: number } | null {
   const words: string[] = [];
@@ -275,7 +280,7 @@ function formOf(grammar: CommandGrammar, args: readonly string[]): { key: string
   }
   for (let depth = Math.min(words.length, 2); depth > 0; depth -= 1) {
     const key = words.slice(0, depth).join(" ");
-    if (grammar.forms[key]) return { key, words: depth };
+    if (entryOf(grammar.forms, key)) return { key, words: depth };
   }
   if (words.length === 0) return grammar.forms[""] ? { key: "", words: 0 } : null;
   return grammar.forms["*"] ? { key: "*", words: 0 } : null;
@@ -286,7 +291,7 @@ function formOf(grammar: CommandGrammar, args: readonly string[]): { key: string
  * the command's own to refuse — it says which actions it has — so it is passed on unchecked.
  */
 export function unreadFlag(command: string, args: readonly string[]): string | null {
-  const grammar = GRAMMAR[COMMAND_ALIASES[command] ?? command];
+  const grammar = grammarOf(command);
   if (!grammar) return null;
   const form = formOf(grammar, args);
   if (!form) return null;
@@ -303,13 +308,46 @@ export function unreadFlag(command: string, args: readonly string[]): string | n
   return null;
 }
 
+/** The flags an empty value says something for: an argument of another program's, a note cleared, no prefix. */
+const MAY_BE_EMPTY: ReadonlySet<string> = new Set(["--arg", "--note", "--prefix"]);
+/** The flags whose command reads the words beside them, written behind a `=` or not. */
+const WORDS_BESIDE: ReadonlySet<string> = new Set(["--outside"]);
+
+/**
+ * What is wrong with a flag's value, or null: one given to a flag that takes none (`--apply=false` applied), or none
+ * given to a flag that takes one, which its command read as not given. `valued` is `dispatchedArgv`'s.
+ */
+function misgivenValue(command: string, args: readonly string[], valued: readonly string[]): string | null {
+  if (valued.includes("--json")) return "`--json` takes no value.";
+  const grammar = grammarOf(command);
+  const form = grammar && formOf(grammar, args);
+  if (!grammar || !form) return null;
+  const specs = grammar.forms[form.key]!;
+  if (specs.includes(VERBATIM)) return null;
+  const takes = new Map(specs.map((spec) => [flagName(spec), spec.includes(" ")]));
+  const extra = valued.find((flag) => takes.get(flag) === false && !WORDS_BESIDE.has(flag));
+  if (extra) return `\`${extra}\` takes no value.`;
+  for (let at = form.words; at < args.length; at += 1) {
+    const token = args[at]!;
+    if (token === "--") return null;
+    if (!takes.get(token)) continue;
+    const next = args[at + 1];
+    // What follows `--arg` is another program's word, whatever it looks like.
+    if (next === undefined || (token !== "--arg" && (next === "--" || takes.has(next)))) return `\`${token}\` takes a value.`;
+    // An empty variable reads as the flag not given, and one that narrows then covers everything.
+    if (next.trim() === "" && !MAY_BE_EMPTY.has(token)) return `\`${token}\` was given an empty value.`;
+    at += 1;
+  }
+  return null;
+}
+
 /**
  * The first word `args` gives `command` that is none of its actions, where it takes no word of its own (no `"*"` form)
  * — or null. Found in 0.7.7 → 0.7.10's upgrade run: `nouride agents reload` (exit 2 now) listed the agents and dropped `reload`, as
  * `--dry-run` was dropped before a flag was checked. A command not in the grammar is its own to refuse, and passes.
  */
 export function unreadWord(command: string, args: readonly string[]): string | null {
-  const grammar = GRAMMAR[COMMAND_ALIASES[command] ?? command];
+  const grammar = grammarOf(command);
   if (!grammar || formOf(grammar, args)) return null;
   return args.find((token) => !isFlag(token)) ?? null;
 }
@@ -317,7 +355,7 @@ export function unreadWord(command: string, args: readonly string[]): string | n
 /** The command a word was meant for, when this one's name is a letter from it: `agents reload` is `agent reload`. */
 function meantFor(command: string, word: string): string | null {
   for (const other of [command.replace(/s$/, ""), `${command}s`]) {
-    if (other !== command && GRAMMAR[other]?.forms[word]) return other;
+    if (other !== command && entryOf(entryOf(GRAMMAR, other)?.forms ?? {}, word)) return other;
   }
   return null;
 }
@@ -329,7 +367,7 @@ export function meantCommand(typed: string): string | null {
 
 /** The action of `command` a mistyped word most likely meant, among those its help teaches (0.8.23): `lst` is `list`. */
 function meantAction(command: string, word: string): string | null {
-  const grammar = GRAMMAR[COMMAND_ALIASES[command] ?? command];
+  const grammar = grammarOf(command);
   if (!grammar) return null;
   const actions = Object.keys(grammar.forms)
     .filter((key) => key !== "" && key !== "*")
@@ -342,10 +380,12 @@ function meantAction(command: string, word: string): string | null {
  * Exit 2 when `args` gives `command` a word or a flag it does not read — before anything is asked of the daemon or
  * written. A word is said as an unknown action is (`unknownAction`), with the command's lines of help.
  */
-export function refuseUnread(command: string, args: readonly string[], help: string | null): void {
+export function refuseUnread(command: string, args: readonly string[], help: string | null, valued: readonly string[] = []): void {
+  const misgiven = misgivenValue(command, args, valued);
+  if (misgiven) usageError(misgiven, plain(help ?? "Run `nouride help`."));
   const word = unreadWord(command, args);
   if (word !== null) {
-    refuseRetired(COMMAND_ALIASES[command] ?? command, { action: word });
+    refuseRetired(commandNamed(command), { action: word });
     const other = meantFor(command, word);
     const close = other ? null : meantAction(command, word);
     usageError(
@@ -359,10 +399,10 @@ export function refuseUnread(command: string, args: readonly string[], help: str
   }
   const flag = unreadFlag(command, args);
   if (!flag) return;
-  const grammar = GRAMMAR[COMMAND_ALIASES[command] ?? command]!;
+  const grammar = grammarOf(command)!;
   const form = formOf(grammar, args)!;
   const what = form.key === "" || form.key === "*" ? `nouride ${command}` : `nouride ${command} ${form.key}`;
-  refuseRetired(COMMAND_ALIASES[command] ?? command, { flag, what, reads: grammar.forms[form.key]!.map(flagName) });
+  refuseRetired(commandNamed(command), { flag, what, reads: grammar.forms[form.key]!.map(flagName) });
   const reads = grammar.forms[form.key]!.map(flagName).filter((name) => !grammar.untaught?.includes(name));
   usageError(
     `\`${what}\` does not take ${flag}${reads.length ? `: it reads ${reads.join(", ")}` : ": it takes no flags"}.`,

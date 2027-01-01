@@ -40,9 +40,7 @@ export function wireJobs(params: {
   if (params.naming) jobs.setOnStarted(jobNamer({ jobs, registry, config: params.config, providers: params.naming.providers, usage: params.naming.usage, turns: params.naming.turns }));
 
   const watchdog = new JobWatchdog({
-    // Newest first and capped at a hundred: running jobs are recent, and a daemon with a hundred
-    // running at once has a problem this is not going to be the one to find.
-    running: () => jobs.listSnapshots({ limit: 100 }).filter((job) => job.status === "running"),
+    running: () => jobs.listSnapshots({ running: true }),
     quietAfterMs: (agentId) =>
       resolveQuietAfterMs(registry.get(agentId)?.config.jobQuietAfterMinutes, params.config().jobs.quietAfterMinutes),
     // A job leads its own process group (`job-spawn.ts`), so its pid names everything it started.
@@ -82,14 +80,20 @@ export function reportInterruptedJobs(params: {
   jobs: JobStore;
   orphanedJobs: JobRecord[];
   pipeline: Pick<Pipeline, "wakeForJob" | "startAgain">;
-  wakes?: Pick<JobWakePort, "unwoken">;
+  wakes?: Pick<JobWakePort, "unwoken" | "markWoken">;
   /** Where a stop the deadline made is still written down, when its wake-up was lost — the row says only `killed`. */
   audit?: Pick<AuditPort, "ofActions">;
   now?: number;
+  /** One started before this is another machine's, which is still at it and tells of its end there (`transfer/held.ts`). */
+  workFrom?: number;
 }): void {
+  const workFrom = params.workFrom ?? 0;
+  for (const job of params.orphanedJobs) if (job.startedAt < workFrom) params.wakes?.markWoken(job.id, params.now ?? Date.now());
   // An ask or a helper is started again, once, where it can be (`pipeline/start-again.ts`); the rest are told as before.
-  params.jobs.reportInterrupted(params.orphanedJobs, (completion) => {
-    if (!params.pipeline.startAgain(completion)) params.pipeline.wakeForJob(completion);
+  params.jobs.reportInterrupted(params.orphanedJobs.filter((job) => job.startedAt >= workFrom), (completion) => {
+    if (!params.pipeline.startAgain(completion)) return params.pipeline.wakeForJob(completion);
+    // Carried on, not told: the next start must not take it for a wake-up that was lost.
+    params.wakes?.markWoken(completion.job.id, params.now ?? Date.now());
   });
   reportUnwokenJobs(params);
 }
@@ -106,7 +110,9 @@ function reportUnwokenJobs(params: Parameters<typeof reportInterruptedJobs>[0]):
   const now = params.now ?? Date.now();
   // A job that ended while the daemon was down is among them, its wake-up not taken yet: told once, above.
   const told = new Set(params.orphanedJobs.map((job) => job.id));
-  const ids = params.wakes.unwoken(now - INTERRUPTED_REPORT_WINDOW_MS, INTERRUPTED_REPORT_MAX).filter((id) => !told.has(id));
+  // Left out before the three are taken, not after: they would fill the three places and the others go untold.
+  const lost = params.wakes.unwoken(Math.max(now - INTERRUPTED_REPORT_WINDOW_MS, params.workFrom ?? 0), INTERRUPTED_REPORT_MAX + told.size);
+  const ids = lost.filter((id) => !told.has(id)).slice(0, INTERRUPTED_REPORT_MAX);
   const stops = ids.length > 0 ? deadlineStops(params.audit) : new Map<string, JobStop>();
   for (const id of ids) {
     const job = params.jobs.get(id);

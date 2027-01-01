@@ -19,6 +19,7 @@ import { FactList, factsOf } from "./facts";
 import { useNames } from "./names";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { Leaving } from "@/commons/components/ui/OverPage";
+import { showsError } from "@/commons/lib/held-read";
 
 /** `[memory] propose_shared`, saved at once. */
 function ProposeShared({ editable }: { editable: boolean }) {
@@ -34,7 +35,7 @@ function ProposeShared({ editable }: { editable: boolean }) {
     },
     onError: (err) => toast.error("Could not save", err),
   });
-  if (settings.error) return <ErrorNote error={settings.error} />;
+  if (showsError(settings)) return <ErrorNote error={settings.error} />;
   if (!settings.data) return null;
   return (
     <div className="border-base-content/[0.08] bg-base-200/40 rounded-2xl border px-5 py-3.5">

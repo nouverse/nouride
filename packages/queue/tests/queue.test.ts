@@ -331,6 +331,32 @@ describe("KeyedQueue resilience", () => {
   test("idle resolves immediately when nothing is queued", async () => {
     const queue = new KeyedQueue<Job>({ key: (j) => j.chat, handler: async () => {} });
     await expect(queue.idle()).resolves.toBeUndefined();
+    await expect(queue.idle("a")).resolves.toBeUndefined();
+  });
+
+  test("of one key, idle waits for what runs and waits there, what goes ahead of the line too, and for nothing else", async () => {
+    const held: (() => void)[] = [];
+    const queue = new KeyedQueue<Job>({ key: (j) => j.chat, urgent: (j) => j.text === "/now", handler: () => new Promise((done) => held.push(done)) });
+    const endOne = async () => (held.shift()!(), await tick());
+    queue.push({ chat: "a", n: 1 });
+    queue.push({ chat: "b", n: 2 });
+    queue.push({ chat: "a", n: 3 });
+    queue.push({ chat: "c", n: 4, text: "/now" });
+    const over: string[] = [];
+    for (const key of ["a", "b", "c", "d"]) void queue.idle(key).then(() => over.push(key));
+    void queue.idle().then(() => over.push("all"));
+    await tick();
+    expect(over).toEqual(["d"]);
+
+    // In the order they began: the first of a, b's, the urgent one of c, then the second of a, which waited for the first.
+    await endOne();
+    expect(over).toEqual(["d"]);
+    await endOne();
+    expect(over).toEqual(["d", "b"]);
+    await endOne();
+    expect(over).toEqual(["d", "b", "c"]);
+    await endOne();
+    expect(over).toEqual(["d", "b", "c", "a", "all"]);
   });
 });
 

@@ -19,17 +19,19 @@
  * Nouride's own trust anchors are the one refusal: the secret store, the control token and the
  * credentials directory hold nothing but secrets, and no task needs them read.
  *
- * A command is a wider door than a file tool, and it is held in two ways (0.7.17). One that names the store or the
- * control token is refused at every approval level (`ownSecretNamed`). The credentials directory is not refused —
+ * A command is a wider door than a file tool, and it is held in two ways (0.7.17). One that reads the store or the
+ * control token is refused at every approval level (`ownSecretRead`). The credentials directory is not refused —
  * commands use its files by path, which is what it is for — but what those files hold is masked out of every tool's
  * result and everything that leaves the daemon, as the store's values are (`ownSecretValues`).
  */
 
-import { commandSegments, looseSegments } from "@nouride/policy";
-import { basename, isAbsolute, join, listDir, normalize, readTextFileSync, relative, statFile } from "@nouride/runtime";
-import { plural } from "@nouride/shared";
-import { containsSecret, maskSecrets } from "@nouride/secrets";
+import { commandSegments, completesTo, looseSegments, ownSecretReached } from "@nouride/policy";
+import { agentCommandsHaveOwnUsers, basename, dirname, isAbsolute, join, linkAt, linksIn, listDir, namesIn, readHeadSync, readTextAsAgent, readTextFileSync, realPath, statFile } from "@nouride/runtime";
+import { clip, plural, type ToolContext } from "@nouride/shared";
+import { containsSecret, maskSecrets, swapKeyBlocks } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
+import { besideAccount, isWords, looksHeld, saysLittle } from "./credential-words.ts";
+import { LONGEST_PATH } from "./drives.ts";
 
 export type CredentialKind = "own" | "env" | "credential";
 
@@ -54,7 +56,7 @@ const CREDENTIAL = [
   // libpq's password file: `host:port:db:user:password`, one per line.
   /(^|\/)\.pgpass$/,
   // A cloud service account's key, as the consoles name the download.
-  /(^|\/)[^/]*service[-_]?account[^/]*\.json$/i,
+  /(^|\/)(?=[^/]*\.json$)[^/]*?service[-_]?account/i,
   // `credentials` on its own — AWS's, and the many tools that copied it — and `secrets.env`, `secrets.txt`.
   /(^|\/)credentials$/,
   /(^|\/)secrets?\.(env|txt|properties)$/i,
@@ -66,7 +68,7 @@ const CREDENTIAL = [
    * The coding CLIs keep their logins like this in HOME, and HOME is readable by path. Masking goes by
    * key, so a near miss such as `author.json` loses nothing it should show.
    */
-  /(^|\/)[^/]*(auth|creds?|credentials?|tokens?|secrets?)[^/]*\.(json|ya?ml|toml|ini|conf|cfg)$/i,
+  /(^|\/)(?=[^/]*\.(json|ya?ml|toml|ini|conf|cfg)$)[^/]*?(auth|creds?|credentials?|tokens?|secrets?)/i,
   /\.tfvars(\.json)?$/,
   /(^|\/)id_(rsa|ed25519|ecdsa|dsa)$/,
   /\.(pem|key)$/,
@@ -81,21 +83,41 @@ const CREDENTIAL = [
 let credentialsDir: string | null = null;
 
 export function setCredentialsDir(dir: string): void {
-  credentialsDir = dir.replace(/\/+$/, "");
+  credentialsDir = dir.replace(/(?<!\/)\/+$/, "");
 }
 
-/** `[daemon] data_dir`, set once at boot: where the store and the control token are, wherever the operator put them. */
-let dataDir: string | null = null;
+/** `[daemon] data_dir`, set once at boot: where the store and the control token are, as the operator wrote it and as the disk knows it. */
+let dataDirs: readonly string[] = [];
 
 export function setDataDir(dir: string): void {
-  dataDir = dir.replace(/\/+$/, "");
+  const written = dir.replace(/(?<!\/)\/+$/, "");
+  dataDirs = [...new Set([written, realPath(written)])];
 }
 
 export function credentialKind(path: string): CredentialKind | null {
   if (OWN.some((pattern) => pattern.test(path))) return "own";
   if (credentialsDir && path.startsWith(`${credentialsDir}/`)) return "own";
   if (ENV.test(path) && !ENV_TEMPLATE.test(path)) return "env";
-  return CREDENTIAL.some((pattern) => pattern.test(path)) ? "credential" : null;
+  if (!CREDENTIAL.some((pattern) => pattern.test(path))) return null;
+  return path.endsWith(".key") && isKeynote(path) ? null : "credential";
+}
+
+/**
+ * Whether a file with this text in it is one of credentials, for whoever would refuse it for that. By its name alone, but
+ * for one whose name says little (`saysLittle`): that one is where a value of it would be hidden, or looks like a key.
+ */
+export function holdsCredentials(path: string, text: string): boolean {
+  if (credentialKind(path) === null) return false;
+  if (!saysLittle(path)) return true;
+  // Saved with two bytes for a letter, every second one of a login's is a zero, and nothing in it is found.
+  const plain = text.replaceAll("\0", "");
+  return credentialValues(path, plain).length > 0 || looksHeld(plain);
+}
+
+/** Apple's Keynote ends its documents in `.key` too: a zip, or a folder. One that cannot be looked at stays a key. */
+function isKeynote(path: string): boolean {
+  if (!isAbsolute(path)) return false;
+  return statFile(path)?.isDirectory === true || String.fromCharCode(...(readHeadSync(path, 4) ?? [])) === "PK\x03\x04";
 }
 
 export function ownSecretRefusal(raw: string): string {
@@ -141,6 +163,9 @@ const PLACEHOLDER = /^(|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|<[^>]*>|x{3,}|\*+|changem
 /** `KEY=value` (the key may hold a colon, as `.npmrc`'s `//host/:_authToken` does), then `key: value`. */
 const ASSIGNMENTS = [/^(\s*(?:export\s+)?["']?([^\s"'=#]+?)["']?\s*=\s*)(.*)$/, /^(\s*["']?([^\s"'=:#]+)["']?\s*:\s*)(.*)$/];
 
+/** `KEY="one` … `two"`: a value quoted over several lines, with one quote or with three, up to the one that closes it. */
+const OVER_LINES = /^([ \t]*(?:export[ \t]+)?([^\s"'=#]+)[ \t]*=[ \t]*)("""|'''|["'])((?:(?!\3)[^\\\n]|\\.)*\n(?:(?!\3)[^\\]|\\[\s\S])*)\3/gm;
+
 /**
  * The file with its secret values hidden, and a line saying how many — or the text unchanged when it is
  * not a credential file. Line count is kept, so an `offset` the agent computes still lands where it meant.
@@ -163,21 +188,83 @@ export function credentialValues(path: string, text: string): string[] {
  * Every value of every credential file a command names, by a label that says where it came from (`.env#1`) — read
  * here, for the command's output to be masked of them (`exec`). The words of its command line are tried as paths, the
  * way the classifier finds one (`classifySensitivePath`): `cat .env`, `. ./.env`, `python3 -c "open('.env')"`. A file
- * that is not there, or too big to be one, gives nothing.
+ * that is not there, or too big to be one, gives nothing, and nor does a folder: a Python project's is often `.env`.
+ * `unread`: why the command is not run, where a file it may read is one whose values nobody here can say.
  */
-export function valuesForCommand(argv: readonly string[], cwd: string, home?: string): Record<string, string> {
+export async function valuesForCommand(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "agentId" | "privateDir" | "ownCliTool">): Promise<{ values: Record<string, string>; unread?: string }> {
+  const { values, add } = labelled();
+  let looked = 0;
+  for (const path of credentialFilesNamed(argv, cwd, ctx)) {
+    if (++looked > MOST_NAMED) return { values, unread: `what credential files hold is masked in what a command prints, and this line may read more than ${MOST_NAMED} of them: split it` };
+    const file = statFile(path);
+    if (file && (file.isDirectory || file.size > LARGEST)) continue;
+    let text: string | null;
+    try {
+      text = readTextFileSync(path);
+    } catch (err) {
+      try {
+        text = await readByItself(path, file !== null, err, ctx.agentId);
+      } catch (why) {
+        return { values, unread: `what a credential file holds is masked in what a command prints, and this one could not be read for that: ${why instanceof Error ? why.message : String(why)}` };
+      }
+    }
+    if (text !== null) for (const value of credentialValues(path, text)) add(path, value);
+  }
+  return { values };
+}
+
+/** Values by a label that says where each came from. Numbered over all of them: two files of one name are two. */
+function labelled(): { values: Record<string, string>; add: (path: string, value: string) => void } {
   const values: Record<string, string> = {};
+  let held = 0;
+  return { values, add: (path, value) => (values[`${basename(path)}#${(held += 1)}`] = value) };
+}
+
+/** Each path a command may read a credential file at, by its words alone, and no more than one past `MOST_NAMED`. */
+export function* credentialFilesNamed(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "privateDir" | "ownCliTool">): Generator<string> {
+  const home = homeOf(ctx);
   // Relative to where it runs, and to wherever it `cd`s first: `cd app && cat .env` reads app's.
-  const bases = [cwd, ...workingDirs(argv, cwd, home)];
+  const bases = [...new Set([cwd, ...workingDirs(argv, cwd, home)])];
+  const named = new Set<string>();
   for (const word of commandWords(argv)) {
-    for (const path of new Set(bases.map((base) => pathFrom(base, word, home)))) {
+    // Most words are no such name in any folder. Each was held against every folder of the line, which took minutes.
+    if (!TELLING_FOLDERS.some((folder) => credentialKind(`${folder}/${basename(word)}`))) continue;
+    for (const base of bases) {
+      const path = pathFrom(base, word, home);
       const kind = credentialKind(path);
-      const size = kind === "env" || kind === "credential" ? statFile(path)?.size : undefined;
-      if (size === undefined || size > 256 * 1024) continue;
-      credentialValues(path, readTextFileSync(path)).forEach((value, index) => (values[`${basename(path)}#${index + 1}`] = value));
+      if ((kind !== "env" && kind !== "credential") || named.has(path)) continue;
+      named.add(path);
+      yield path;
+      if (named.size > MOST_NAMED) return;
     }
   }
-  return values;
+}
+
+/** The home folder a command of an agent's has: its own folder where it has a user of its own. */
+export function homeOf(ctx: Pick<ToolContext, "privateDir" | "ownCliTool">): string | undefined {
+  return !ctx.ownCliTool && ctx.privateDir && agentCommandsHaveOwnUsers() ? ctx.privateDir : process.env.HOME;
+}
+
+/** The folders that make one of a name that is none by itself: `config` is a credential file in `.kube` alone. */
+const TELLING_FOLDERS = [".kube", ".docker", "gh"];
+/** So many credential files of one line are looked for: many times what anybody names in one. */
+const MOST_NAMED = 1_000;
+
+/** A credential file is small. What is longer is none, whatever it is called. */
+const LARGEST = 256 * 1024;
+
+/**
+ * A credential file the daemon could not read, as `err` says: read as its agent where that is a matter of rights, since
+ * `chmod 600 .env` is what every guide says to do. Null where the command cannot read it either, or nothing is there.
+ */
+async function readByItself(path: string, there: boolean, err: unknown, agent: string): Promise<string | null> {
+  const { code } = err as { code?: string };
+  if (code !== "EACCES" && code !== "EPERM") {
+    if (there) throw err;
+    return null;
+  }
+  const text = await readTextAsAgent(agent, path, LARGEST + 1);
+  return text !== null && text.length > LARGEST ? null : text;
 }
 
 /**
@@ -185,18 +272,44 @@ export function valuesForCommand(argv: readonly string[], cwd: string, home?: st
  * (`ssh box "cat /srv/app/.env"`, 2026-10-21). `file` for a credential file, `template` for an env file that only shows
  * what to fill in (`.env.example`), null for anything else. An env file only by its own name — `.env`, `.env.production`
  * — and not `process.env` in a script: `read` can ask the disk whether `prod.env` is a file; a name elsewhere cannot.
+ * A pattern that begins as such a name does is one: `cat .env*` prints what `cat .env` prints.
  */
 export function namedCredential(word: string): "file" | "template" | null {
   if (ENV_FILE_NAME.test(word)) return ENV_TEMPLATE.test(word) ? "template" : "file";
   // Not `credentialKind` alone: it reads `secrets.env` as an env file first, and an env file goes by the rule above.
-  return credentialKind(word) === "own" || CREDENTIAL.some((pattern) => pattern.test(word)) ? "file" : null;
+  return credentialKind(word) === "own" || CREDENTIAL.some((pattern) => pattern.test(word)) || standsForOne(word.slice(word.lastIndexOf("/") + 1)) ? "file" : null;
+}
+
+/** What a pattern is tried with: the names of credential files that begin in a way of their own. */
+const PLAIN_NAMES = [".env", ".env.local", ".envrc", ".netrc", ".npmrc", ".pgpass", ".pypirc", ".vault-token", "credentials", "secrets.env", "secrets.txt", "id_rsa", "id_ed25519"];
+
+/**
+ * Whether a pattern stands for one of them. Only where its own letters say so: `*` and `*.json` take one in as they take
+ * in everything, and a search for `secrets.*` is no file. What lies where it runs is not asked: it may run elsewhere.
+ */
+function standsForOne(part: string): boolean {
+  const said = /^(\.[a-z][\w.-]*|\w{2,}[\w-])[*?[]/i.exec(part)?.[1];
+  return said !== undefined && PLAIN_NAMES.some((name) => name.startsWith(said) && completesTo(part, name));
+}
+
+/** Whether a file a search found something in is one of credentials. Not a JSON or YAML one: `locales/en/auth.json` is a list of words. */
+export function foundInCredentials(file: string): boolean {
+  return credentialKind(file) !== null && !CONFIG_FORMAT.test(file);
 }
 
 const ENV_FILE_NAME = /(^|\/)(\.env(\.[^/]+)?|\.envrc)$/;
 
+/** A word with the home folder in its place, where it begins with it as a shell reads one: `~/x`, `$HOME/x`. And `$PWD/x` and `~+/x` as `./x`. */
+export function withHome(word: string, home?: string): string {
+  if (!/^[~$]/.test(word)) return word;
+  const here = word.replace(/^(?:\$PWD|\$\{PWD\}|~\+)(?=\/|$)/, ".");
+  return home ? here.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, () => home) : here;
+}
+
 /** A path as a shell would read it from `base`. */
 export function pathFrom(base: string, word: string, home?: string): string {
-  return word.startsWith("~/") && home ? join(home, word.slice(2)) : isAbsolute(word) ? word : join(base, word);
+  const said = withHome(word, home);
+  return isAbsolute(said) ? said : join(base, said);
 }
 
 /** Every directory a command moves into with `cd` or `pushd`, in order — what its later words are relative to. */
@@ -204,54 +317,53 @@ function workingDirs(argv: readonly string[], cwd: string, home?: string): strin
   const dirs: string[] = [];
   let dir = cwd;
   for (const segment of commandSegments(argv) ?? looseSegments(argv)) {
-    if ((segment[0] === "cd" || segment[0] === "pushd") && segment[1] && segment[1] !== "-") dirs.push((dir = pathFrom(dir, segment[1], home)));
+    if (!((segment[0] === "cd" || segment[0] === "pushd") && segment[1] && segment[1] !== "-")) continue;
+    const to = pathFrom(dir, segment[1], home);
+    if (to.length <= LONGEST_PATH) dirs.push((dir = to));
   }
   return dirs;
 }
 
 /** The words of a command line that could be paths — inside a `-c` script too, split where a path cannot go on. */
 export function commandWords(argv: readonly string[]): string[] {
-  return [...new Set(argv.join(" ").split(/[\s"'`;&|<>(){}=,@]+/))].filter((word) => word && !word.startsWith("-"));
+  // Split at its brackets, `${HOME}/x` would be a path of its own, `/x`.
+  return [...new Set(argv.join(" ").replaceAll("${HOME}", "$HOME").replaceAll("${PWD}", "$PWD").split(/[\s"'`;&|<>(){}=,@]+/))].filter((word) => word && !word.startsWith("-"));
 }
 
 /**
- * The store (plain until 0.8.19, encrypted since), a copy of it beside it (`secrets.json.bak-…`), its key where the
- * daemon or `install.sh` keeps one, and the control token, by the default layout's names.
+ * Why a command is refused for what it would have read of this daemon's own secrets, or null: the store, a copy of it,
+ * its key, the control token. `exec` refuses such a command at every approval level, `trusted` included: the store holds
+ * every credential the daemon has and the token is the key to its control API, so no task needs either read, and a prompt
+ * for one would only teach a person to wave it through.
+ *
+ * By their names, by a pattern the shell completes to one, and by a program that is given the folder they are in
+ * (`@nouride/policy` own-secrets). A link in the agents' workspace is followed where its name stands or a pattern takes
+ * it in, and for an app where all of the folder it is in is read. A path a script builds as it runs gets past this, as
+ * it gets past every check on a command line. What the store holds is masked out of every tool's result regardless
+ * (`ownSecretValues`, `tools/registry.ts`), and where each agent is its own user the system keeps these files closed to it.
  */
-const OWN_SECRET_NAMES = [
-  /(^|\/)\.control-token$/,
-  /(^|\/)\.nouride\/data\/secrets\.(json|enc)(\.[^/]*)?$/,
-  /(^|\/)\.nouride\/encryption\.key$/,
-  /^\/etc\/nouride\/nouride\.env$/,
-];
-
-/**
- * The word of a command that names one of this daemon's own secrets — the store, a copy of it, the control token — or
- * null (0.7.17). `exec` refuses such a command at every approval level, `trusted` included: the store holds every
- * credential the daemon has and the token is the key to its control API, so no task needs either read, and a prompt for
- * one would only teach a person to wave it through. Found as `valuesForCommand` finds a credential file — each word as a
- * path, from where the command runs and wherever it `cd`s, and `$HOME` read as `~` — and by name for the default
- * layout. A path a script builds as it runs gets past this, as it gets past every check on a command line; what the
- * store holds is masked out of every tool's result regardless (`ownSecretValues`, `tools/registry.ts`).
- */
-export function ownSecretNamed(argv: readonly string[], cwd: string, home?: string): string | null {
-  const bases = [cwd, ...workingDirs(argv, cwd, home)];
-  for (const word of commandWords(argv.map((arg) => arg.replace(/\$\{HOME\}|\$HOME\b/g, "~")))) {
-    if (OWN_SECRET_NAMES.some((pattern) => pattern.test(word))) return word;
-    if (bases.some((base) => isOwnSecretFile(pathFrom(base, word, home)))) return word;
+export function ownSecretRead(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "app" | "ownCliTool" | "privateDir">): string | null {
+  // A link where it runs, or anywhere in the agents' workspace: what they can put there. A look elsewhere can wait on a
+  // disk that is away.
+  const workspace = ctx.privateDir ? dirname(dirname(ctx.privateDir)) : cwd;
+  const reached = ownSecretReached(argv, cwd, {
+    folders: dataDirs,
+    names: (folder) => (dataDirs.includes(folder) ? listDir(folder).map(({ name }) => name) : []),
+    env: { ...(process.env.HOME ? { HOME: process.env.HOME } : {}), ...(credentialsDir ? { NOURIDE_CREDENTIALS_DIR: credentialsDir } : {}) },
+    forApp: ctx.app !== undefined,
+    links: { in: cwd.startsWith(`${workspace}/`) ? workspace : cwd, at: linkAt, names: namesIn, among: linksIn },
+  });
+  // The daemon's own command line may be given its folder: it reads what it does there by itself.
+  if (!reached || (ctx.ownCliTool && reached.how !== "is")) return null;
+  if (reached.how === "unread") return "it is too long to be read to its end before it runs: split it, or write a part of it to a file first";
+  const what = "Nouride's own secrets (the secret store, its key or the control token), which no command may read, at any approval level";
+  const path = `\`${clip(reached.path, 200)}\``;
+  if (reached.how === "holds") return `${path} holds ${what}. Name the file or the folder in it that you need`;
+  if (reached.how === "beside") {
+    return `${path} is, or may be, in or around the folder of ${what}. An app's command that goes there says every path in full: with a variable, a \`cd\` in a loop, or a path handed from one command to the next, nobody can tell what it opens`;
   }
-  return null;
-}
-
-function isOwnSecretFile(path: string): boolean {
-  if (!dataDir) return false;
-  const name = relative(dataDir, normalize(path));
-  return name === ".control-token" || /^secrets\.(json|enc)(\.[^/]*)?$/.test(name) || name === join("..", "encryption.key") || normalize(path) === "/etc/nouride/nouride.env";
-}
-
-export function ownSecretCommandRefusal(raw: string): string {
   return (
-    `\`${raw}\` is one of Nouride's own secrets (the secret store, its key or the control token), which no command may read, at any approval level. ` +
+    `${path} ${reached.how === "is" ? "is" : "takes in"} one of ${what}. ` +
     "A command uses a credential by name instead: the agent's `exec_secrets`, a `$TMP_SECRET_…` handle, or a file in `$NOURIDE_CREDENTIALS_DIR`"
   );
 }
@@ -264,9 +376,9 @@ export function ownSecretCommandRefusal(raw: string): string {
  * refresh, and the new token is the one to mask.
  */
 export function ownSecretValues(): Record<string, string> {
-  const values: Record<string, string> = {};
-  const files = [...(dataDir ? [join(dataDir, ".control-token")] : []), ...(credentialsDir ? filesUnder(credentialsDir, 3) : [])];
-  for (const path of files) valuesOfFile(path).forEach((value, index) => (values[`${basename(path)}#${index + 1}`] = value));
+  const { values, add } = labelled();
+  const files = [...dataDirs.slice(0, 1).map((dir) => join(dir, ".control-token")), ...(credentialsDir ? filesUnder(credentialsDir, 3) : [])];
+  for (const path of files) for (const value of valuesOfFile(path)) add(path, value);
   return values;
 }
 
@@ -275,7 +387,7 @@ const fileValues = new Map<string, { stamp: string; values: string[] }>();
 /** What one of those files holds, read as a credential file whatever it is called: the directory says it is one. */
 function valuesOfFile(path: string): string[] {
   const stat = statFile(path);
-  if (!stat || stat.isDirectory || stat.size > 256 * 1024) return [];
+  if (!stat || stat.isDirectory || stat.size > LARGEST) return [];
   const stamp = `${stat.mtimeMs}:${stat.size}`;
   const cached = fileValues.get(path);
   if (cached?.stamp === stamp) return cached.values;
@@ -301,16 +413,21 @@ function filesUnder(dir: string, depth: number): string[] {
   return files;
 }
 
-function hideValues(path: string, text: string, seen?: (value: string) => void, kind = credentialKind(path)): { text: string; note: string } {
+/** `lies`: what the file is by where it lies, whatever it is called. */
+function hideValues(path: string, text: string, seen?: (value: string) => void, lies?: "env" | "credential"): { text: string; note: string } {
+  const kind = lies ?? credentialKind(path);
   if (kind === null || kind === "own") return { text, note: "" };
   let hidden = 0;
+  // Of a page's words, `"password": "Password"` is one to read, and "your password again" is no login's `password again`.
+  const page = lies === undefined && saysLittle(path);
+  const isSecret = (key: string, value: string, all: string, at: number) => isSecretKey(key) && !PLACEHOLDER.test(value) && !isAddress(key, value) && !(page && isWords(value) && !besideAccount(all, at));
   const hide = (value: string) => {
     hidden += 1;
     seen?.(value);
     return `<hidden, ${value.length} chars>`;
   };
 
-  let out = text.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, (block) => {
+  let out = swapKeyBlocks(text, (block) => {
     hidden += 1;
     // The block, and each line of it: a print of part of a key is as much a leak as the whole. In a JSON file the key is
     // one string with its line breaks written `\n`, and a program that loads the file prints the key itself.
@@ -319,27 +436,46 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
     for (const line of key.match(/^(?!-----).{16,}$/gm) ?? []) seen?.(line);
     return block.replace(/^(?!-----).+$/gm, "[private key hidden]");
   });
-  // `scheme://user:password@host`: the password, wherever it sits — an `.env` DSN, `.git-credentials`.
-  out = out.replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@'"]+:)([^\s@/'"]+)(@)/gi, (_m, head: string, secret: string, at: string) => `${head}${hide(secret)}${at}`);
+  // `scheme://user:password@host`: the password, wherever it sits — an `.env` DSN, `.git-credentials`. Looked for from
+  // its `://`: a scheme may hold a dash or a dot, and a long run of those was tried again from each.
+  out = out.replace(/(:\/\/[^\s:/@'"]*:)([^\s@/'"]+)(?=@)/g, (_m, head: string, secret: string) => `${head}${hide(secret)}`);
   // JSON pairs wherever they are — a login file is often one minified line, which the line pass below,
   // reading `key: value` from the start of a line, never sees into.
-  out = out.replace(/"([^"\\]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"/g, (whole, key: string, colon: string, value: string) =>
-    isSecretKey(key) && !PLACEHOLDER.test(value) && !isAddress(key, value) ? `"${key}"${colon}"${hide(value)}"` : whole,
+  out = out.replace(/"([^"\\]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"/g, (whole, key: string, colon: string, value: string, at: number, all: string) =>
+    isSecret(key, value, all, at) ? `"${key}"${colon}"${hide(value)}"` : whole,
   );
   // `.netrc`: `machine x login y password z`, on one line or several.
   out = out.replace(/\b(password|passwd)(\s+)(\S+)/g, (whole, word: string, space: string, secret: string) =>
-    secret.startsWith("<hidden") ? whole : `${word}${space}${hide(secret)}`,
+    page || secret.startsWith("<hidden") ? whole : `${word}${space}${hide(secret)}`,
   );
 
-  out = out
+  // Before the lines are read one by one: of a value over several, only the first stands beside its key.
+  out = out.replace(OVER_LINES, (whole, head: string, key: string, quote: string, value: string) => {
+    if (!isSecretKey(key) || value.includes("[private key hidden]")) return whole;
+    hidden += 1;
+    seen?.(value);
+    // Each line by itself too: a command may print one of them.
+    const lines = value.split(/(\r?\n)/).map((line, at) => {
+      if (at % 2 === 1) return line;
+      if (line.trim() !== "") seen?.(line);
+      return `<hidden, ${line.length} chars>`;
+    });
+    return `${head}${quote}${lines.join("")}${quote}`;
+  });
+
+  const all = out;
+  let from = 0;
+  out = all
     .split("\n")
     .map((line) => {
+      const at = from;
+      from += line.length + 1;
       const match = ASSIGNMENTS.map((pattern) => pattern.exec(line)).find((found) => found !== null);
       if (!match || /^\s*[#;]/.test(line) || !isSecretKey(match[2] ?? "")) return line;
       const value = match[3] ?? "";
       const quoted = /^(["'])(.*)\1(,?)\s*$/.exec(value);
       const bare = quoted ? (quoted[2] ?? "") : value.replace(/,\s*$/, "").trim();
-      if (PLACEHOLDER.test(bare) || bare.startsWith("<hidden") || isAddress(match[2] ?? "", bare)) return line;
+      if (/^["']*<hidden/.test(bare) || !isSecret(match[2] ?? "", bare, all, at)) return line;
       return quoted ? `${match[1]}${quoted[1]}${hide(bare)}${quoted[1]}${quoted[3]}` : `${match[1]}${hide(bare)}${value.trimEnd().endsWith(",") ? "," : ""}`;
     })
     .join("\n");

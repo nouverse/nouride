@@ -39,6 +39,6 @@ export function extractJson(text: string): Record<string, unknown> | null {
   return (
     attempt(text.trim()) ??
     attempt(braced(text)) ??
-    attempt(braced(/```(?:json)?\s*([\s\S]*?)```/.exec(text)?.[1] ?? ""))
+    attempt(braced(/```(?:json)?([\s\S]*?)```/.exec(text)?.[1] ?? ""))
   );
 }

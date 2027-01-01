@@ -6,7 +6,7 @@
  * only looks right in a unit file is the silent no-op this repo keeps finding.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -193,6 +193,29 @@ describe("the new version confirming itself", () => {
     }
   });
 
+  test("a wall clock set forward does not end the window: it is time that has passed that counts", async () => {
+    // A board with no clock of its own starts in the past, and is set months forward while the version comes up.
+    markPendingUpdate(dir, { from: "0.5.11", to: "0.5.12" });
+    let looks = 0;
+    const restarts: string[] = [];
+    const timers: ReturnType<typeof setInterval>[] = [];
+    let passed = 0;
+    const clock = spyOn(performance, "now").mockImplementation(() => passed);
+    try {
+      setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      watchPendingUpdate({ installDir: dir, version: "0.5.12", edition: "basic", healthy: () => ((looks += 1), false), requestRestart: (reason) => void restarts.push(reason), timers, pollMs: 5 });
+      setSystemTime(new Date("2026-09-01T00:00:00Z"));
+      await eventually(() => looks >= 3, 4_000, "three looks");
+      expect(restarts).toEqual([]);
+      passed = CONFIRM_WITHIN_MS;
+      await eventually(() => restarts.length > 0, 4_000, "giving up once the window has passed");
+    } finally {
+      timers.forEach(clearInterval);
+      setSystemTime();
+      clock.mockRestore();
+    }
+  });
+
   test("a health check that throws is not proof: logged, and the update is still given up on at the deadline", async () => {
     // Each look runs on the poll's timer. Thrown out of it, the update was neither confirmed nor given up on — every
     // poll an uncaught exception, which the daemon shuts down on. Bun fails this test on one.
@@ -228,6 +251,43 @@ describe("the new version confirming itself", () => {
     }
     expect(warnings[0]).toMatchObject({ message: "could not tell whether this update is healthy", data: { to: "0.5.12", error: "Error: the gateway map is being rebuilt" } });
   });
+
+  for (const healthy of [true, false]) {
+    const verdict = healthy ? "confirmed" : "given up on";
+    test(`a newer release installed meanwhile keeps its marker: the one watched is not ${verdict} over it`, async () => {
+      markPendingUpdate(dir, { from: "0.5.11", to: "0.5.12" });
+      let clock = 0;
+      let looks = 0;
+      const restarts: string[] = [];
+      const reports: UpdateReport[] = [];
+      const timers: ReturnType<typeof setInterval>[] = [];
+      watchPendingUpdate({
+        installDir: dir,
+        version: "0.5.12",
+        edition: "basic",
+        healthy: () => {
+          looks += 1;
+          // Installed while this look is out, its restart still waiting.
+          markPendingUpdate(dir, { from: "0.5.12", to: "0.5.13" });
+          clock = CONFIRM_WITHIN_MS;
+          return healthy;
+        },
+        report: async (r) => void reports.push(r),
+        requestRestart: (reason) => void restarts.push(reason),
+        timers,
+        now: () => clock,
+        pollMs: 5,
+      });
+      try {
+        await eventually(() => looks > 0);
+        await settle(30);
+      } finally {
+        timers.forEach(clearInterval);
+      }
+      expect(JSON.parse(readFileSync(join(dir, PENDING_FILE), "utf8"))).toMatchObject({ to: "0.5.13" });
+      expect({ counted: existsSync(attempts()), restarts, reports, looks }).toEqual({ counted: false, restarts: [], reports: [], looks: 1 });
+    });
+  }
 
   test("never healthy: gives up on itself, and the next start's guard restores", async () => {
     markPendingUpdate(dir, { from: "0.5.11", to: "0.5.12" });

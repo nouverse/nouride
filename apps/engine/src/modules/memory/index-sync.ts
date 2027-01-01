@@ -16,25 +16,12 @@ import { frontList, frontText, parseFront, unlink } from "./frontmatter.ts";
 import type { FileState, IndexedEpisode, MemoryIndexPort } from "./memory-index.store.ts";
 import { factsOf, readProfile } from "./profile.ts";
 import { normalizeTag } from "./tags.ts";
-import { ftsDoc, type FtsDoc } from "./terms.ts";
+import { ftsDoc, textHash, type FtsDoc } from "./terms.ts";
 import { SHARED, subjectFile, type Vault } from "./vault.ts";
 
 const log = createLogger("memory.index");
 
-/**
- * FNV-1a — a fact's id from its text, so a vector follows the fact and not its line number; and the
- * text a vector was made from, so a changed summary is embedded again.
- */
-export function textHash(text: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16).padStart(8, "0");
-}
-
-function factId(subject: string, text: string): string {
+export function factId(subject: string, text: string): string {
   return `fact:${subject}:${textHash(text.toLowerCase())}`;
 }
 
@@ -121,6 +108,8 @@ export async function indexProfile(vault: Vault, index: MemoryIndexPort, subject
     text: fact.text,
     ...(fact.source ? { source: fact.source } : {}),
     ...(fact.readers ? { readers: fact.readers } : {}),
+    ...(fact.doubts ? { doubts: fact.doubts } : {}),
+    ...(fact.still ? { still: fact.still } : {}),
     doc: ftsDoc({ body: `${fact.section} ${fact.text}` }),
   }));
   index.putFacts(subject, facts, { path, state });
@@ -133,6 +122,9 @@ export interface SyncReport {
   /** Files that exist and could not be read as what they claim to be. */
   problems: { file: string; problem: string }[];
 }
+
+/** Somebody else's file, or a pipe of that name: said as a problem of its own, and the others are read. */
+const unreadable = (err: unknown) => ({ problem: `it cannot be read: ${err instanceof Error ? err.message : String(err)}` });
 
 /** Re-read every changed file, drop rows of files that are gone, and refresh the tag and group stubs. */
 export async function syncIndex(vault: Vault, index: MemoryIndexPort): Promise<SyncReport> {
@@ -147,7 +139,8 @@ export async function syncIndex(vault: Vault, index: MemoryIndexPort): Promise<S
     present.add(path);
     const state = stateOf(file);
     if (!state || same(known.get(path), state)) continue;
-    const parsed = parseEpisode((await readTextFileIfExists(file)) ?? "", id);
+    const text = await readTextFileIfExists(file).catch(unreadable);
+    const parsed = typeof text === "object" && text ? text : parseEpisode(text ?? "", id);
     if ("problem" in parsed) {
       report.problems.push({ file: path, problem: parsed.problem });
       // What the file said before it broke is not what it says now: the row goes, and with no file state
@@ -174,8 +167,12 @@ export async function syncIndex(vault: Vault, index: MemoryIndexPort): Promise<S
     const state = stateOf(join(vault.root, path));
     if (state && same(profiles.get(path), state)) continue;
     if (!state && !profiles.has(path)) continue;
-    await indexProfile(vault, index, subject);
-    report.profiles += 1;
+    try {
+      await indexProfile(vault, index, subject);
+      report.profiles += 1;
+    } catch (err) {
+      report.problems.push({ file: path, ...unreadable(err) });
+    }
   }
   for (const subject of index.subjects()) {
     if (subjects.has(subject)) continue;
@@ -214,7 +211,7 @@ async function syncStubs(vault: Vault, index: MemoryIndexPort): Promise<void> {
     const aliases = new Map<string, string>();
     for (const path of tagFiles.keys()) {
       const tag = path.slice(path.lastIndexOf("/") + 1, -3);
-      const front = parseFront((await readTextFileIfExists(join(vault.root, path))) ?? "")?.front ?? {};
+      const front = parseFront((await readTextFileIfExists(join(vault.root, path)).catch(() => null)) ?? "")?.front ?? {};
       for (const alias of frontList(front, "aliases")) {
         const normal = normalizeTag(unlink(alias), new Map());
         if (normal && normal !== tag) aliases.set(normal, tag);
@@ -227,7 +224,7 @@ async function syncStubs(vault: Vault, index: MemoryIndexPort): Promise<void> {
   if (!unchangedFolder(groupFiles, index.indexedFiles("groups/"))) {
     const groups = new Map<string, string>();
     for (const path of groupFiles.keys()) {
-      const chat = frontText(parseFront((await readTextFileIfExists(join(vault.root, path))) ?? "")?.front ?? {}, "chat");
+      const chat = frontText(parseFront((await readTextFileIfExists(join(vault.root, path)).catch(() => null)) ?? "")?.front ?? {}, "chat");
       if (chat) groups.set(chat, path.slice(path.lastIndexOf("/") + 1, -3));
     }
     index.replaceGroups(groups, groupFiles);

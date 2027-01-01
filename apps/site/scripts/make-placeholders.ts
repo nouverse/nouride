@@ -49,7 +49,7 @@ const SLOTS: { name: string; label: string; hint: string; w: number; h: number }
   { name: "dashboard-people", label: "People", hint: "one entry per person and the ids they are reachable at", w: 1600, h: 1000 },
   { name: "dashboard-webhooks", label: "Automations, a webhook", hint: "an automation a webhook starts: its address, how to call it, its steps", w: 1600, h: 1000 },
   { name: "dashboard-models", label: "Models", hint: "provider profiles, credential names, used by", w: 1600, h: 1000 },
-  { name: "dashboard-integrations", label: "Integrations", hint: "the MCP server address and its tokens", w: 1600, h: 1000 },
+  { name: "dashboard-connected-apps", label: "Connected apps", hint: "the apps that are let in, one of them open", w: 1600, h: 1000 },
   { name: "skills-learning", label: "Skills — Self-Improving Skill", hint: "the panel open: the mode, the model, the weekly review", w: 1600, h: 1000 },
   { name: "cli-chat", label: "nouride chat", hint: "terminal session, a turn with its tool steps", w: 1400, h: 800 },
   { name: "memory-page", label: "Memory", hint: "the tabs, one agent's notes open", w: 1600, h: 1000 },

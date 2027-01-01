@@ -28,12 +28,14 @@ const missions = (list: MissionView[]) => answer({ "/status": STATUS, "/missions
 /** The browser's notifications, as a page would make them. */
 const made: { title: string; body: string }[] = [];
 let asked = 0;
-function browserNotices(permission: NotificationPermission, answerWith: NotificationPermission = "granted") {
+/** `fromPages` false is Chrome on Android, which refuses to make one from a page. */
+function browserNotices(permission: NotificationPermission, answerWith: NotificationPermission = "granted", fromPages = true) {
   class Shown {
     static permission = permission;
     static requestPermission = async () => ((asked += 1), (Shown.permission = answerWith));
     onclick: (() => void) | null = null;
     constructor(title: string, options: { body: string }) {
+      if (!fromPages) throw new TypeError("Failed to construct 'Notification': Illegal constructor. Use ServiceWorkerRegistration.showNotification() instead.");
       made.push({ title, body: options.body });
     }
     close() {}
@@ -42,8 +44,22 @@ function browserNotices(permission: NotificationPermission, answerWith: Notifica
 }
 const behind = (hidden: boolean) => Object.defineProperty(dom.document, "visibilityState", { value: hidden ? "hidden" : "visible", configurable: true });
 
+/** The browser's service worker: what it was asked to show, and what it tells the page. */
+function browserWorker() {
+  const shown: unknown[] = [];
+  const listening = new Set<(event: { data: object }) => void>();
+  const worker = {
+    getRegistration: async () => ({ showNotification: async (title: string, options: object) => void shown.push({ title, ...options }) }),
+    addEventListener: (_type: "message", listen: (event: { data: object }) => void) => void listening.add(listen),
+    removeEventListener: (_type: "message", listen: (event: { data: object }) => void) => void listening.delete(listen),
+  };
+  Object.defineProperty(navigator, "serviceWorker", { value: worker, configurable: true });
+  return { shown, tells: (data: object) => listening.forEach((listen) => listen({ data })) };
+}
+
 afterEach(() => {
   delete (globalThis as { Notification?: unknown }).Notification;
+  delete (navigator as { serviceWorker?: unknown }).serviceWorker;
   behind(false);
   made.length = 0;
   asked = 0;
@@ -176,6 +192,34 @@ describe("a mission's notice, on any page", () => {
     expect(made).toEqual([{ title: "Mission done: Nouride Home 0.2.3", body: "Nix · checks passed, reviewed" }]);
     // Never asked of the browser by any of it.
     expect(asked).toBe(0);
+  });
+
+  test("Chrome on Android makes none from a page: its worker shows it, a tap opens the mission, and the page stands", async () => {
+    const seen: { stands: boolean; at: string }[] = [];
+    let shown: unknown[] = [];
+    for (const worker of [browserWorker(), null]) {
+      if (!worker) delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+      browserNotices("granted", "granted", false);
+      behind(true);
+      missions([AT_WORK]);
+      await renderPage("/agents", async (host, app) => {
+        await eventually(() => app.queryClient.getQueryState(["missions", "home"])?.status === "success", 3_000, "the missions read");
+        missions([DONE]);
+        await app.queryClient.invalidateQueries({ queryKey: ["missions"] });
+        await eventually(() => notices().length === 1, 3_000, "the toast");
+        const stands = !(host.textContent ?? "").includes("ran into an error");
+        if (worker) {
+          await eventually(() => worker.shown.length === 1, 3_000, "the worker's notification");
+          shown = worker.shown;
+          worker.tells({ type: "nouride-open", page: "/missions/msn_n" });
+          await eventually(() => app.location() === "/missions/msn_n", 3_000, "the mission's page");
+        }
+        seen.push({ stands, at: app.location() });
+      });
+      dom.localStorage.clear();
+    }
+    expect(shown).toEqual([{ title: "Mission done: Nouride Home 0.2.3", body: "Nix · checks passed, reviewed", tag: "msn_n:done", data: { page: "/missions/msn_n" } }]);
+    expect(seen).toEqual([{ stands: true, at: "/missions/msn_n" }, { stands: true, at: "/agents" }]);
   });
 
   test("the list is read on its timer with the tab behind another, which is when the browser's notification is for", async () => {

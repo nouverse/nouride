@@ -14,7 +14,7 @@ import type { ExportPlan, ExportStatus, ImportChecked, ImportReport, TransferSta
 import { forgetImportFailure, importStaged, installFolder, lastImportFailure, stageImport, stagingOf, unstageImport } from "@/boot/staged-import.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import { exportPlan, placesOf, writeExport, type HoldsCredential, type SnapshotSource } from "./archive.ts";
-import { heldBack, importedOf, markLive } from "./held.ts";
+import { heldBack, importedOf, markLive, putAway } from "./held.ts";
 import { openImport, type ImportRefusal, type OpenedImport } from "./import.ts";
 
 const log = createLogger("transfer");
@@ -151,7 +151,7 @@ export class Transfer {
       .then((made) => {
         removePath(join(this.exportDir, "work"));
         this.exporting = made.ok
-          ? { state: "ready", name, bytes: made.bytes, madeAt: made.manifest.madeAt, secrets: made.manifest.secrets !== null, folders: made.manifest.folders }
+          ? { state: "ready", name, bytes: made.bytes, madeAt: made.manifest.madeAt, secrets: made.manifest.secrets !== null, folders: made.manifest.folders, ...(made.manifest.passed.unread ? { unread: made.manifest.passed.unread } : {}), ...(made.manifest.passed.credentials ? { named: made.manifest.passed.credentials } : {}) }
           : { state: "failed", error: made.error };
         if (made.ok) log.info("an export was made", { name, bytes: made.bytes, secrets: made.manifest.secrets, folders: made.manifest.folders });
         else log.error("an export could not be made", { error: made.error });
@@ -255,9 +255,6 @@ export class Transfer {
 
   /** The note of an import put away, once it is live: the page stops showing it. */
   putAway(): boolean {
-    const imported = importedOf(this.deps.state);
-    if (!imported?.live) return false;
-    this.deps.state.set("imported", "null");
-    return true;
+    return putAway(this.deps.state);
   }
 }

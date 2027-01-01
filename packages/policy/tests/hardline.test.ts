@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { autoApprovable, strictest } from "../src/class-levels.ts";
 import { classifyHardline, classifyOnHost, classifyOwnState, credentialPath } from "../src/hardline.ts";
 import { shellScript } from "../src/shell-commands.ts";
+import { workOf } from "./wait.ts";
 
 const cls = (argv: string[]) => classifyHardline(argv)?.class ?? null;
 
@@ -39,6 +40,12 @@ describe("delete — for good, outside the workspace", () => {
     ["parent traversal", ["rm", "-f", "../outside.txt"]],
   ])("%s", (_label, argv) => {
     expect(cls(argv)).toBe("delete");
+  });
+
+  test("behind a program that runs another, or that is all of them by the word behind it", () => {
+    for (const line of ["nohup rm -rf /var/lib/app", "timeout 5 rm -rf /var/lib/app", "busybox rm -rf /var/lib/app", "toybox rm -rf /var/lib/app", "busybox sh -c 'rm -rf /var/lib/app'", "/bin/busybox dd if=/dev/zero of=/dev/sdb"]) expect([line, cls(["sh", "-c", line])]).toEqual([line, "delete"]);
+    expect(cls(["busybox", "poweroff"])).toBe("stop");
+    for (const argv of [["busybox"], ["busybox", "--list"], ["busybox", "ls", "/var"], ["busybox", "rm", "-rf", "build"]]) expect([argv, classifyHardline(argv)]).toEqual([argv, null]);
   });
 
   test.each([["dd"], ["shred"], ["mkfs"], ["mkfs.ext4"], ["fdisk"]])("%s is on the list", (program) => {
@@ -473,6 +480,14 @@ describe("ordinary commands are on no list", () => {
     expect(classifyHardline(argv)).toBeNull();
   });
 
+  test("a program named as something every object has by itself is one like any other", () => {
+    for (const name of Object.getOwnPropertyNames(Object.prototype)) {
+      for (const argv of [[name], [name, "a", "b"], [name, "--purge", "a"], ["bash", "-lc", `echo x | xargs ${name} a`]]) expect([argv, classifyHardline(argv)]).toEqual([argv, null]);
+    }
+    // What stands behind it on its line is read all the same.
+    expect(classifyHardline(["bash", "-lc", "constructor a; terraform destroy"])?.class).toBe("teardown");
+  });
+
   test("empty argv is not listed — decideExec refuses it earlier", () => {
     expect(classifyHardline([])).toBeNull();
   });
@@ -587,11 +602,12 @@ describe("this daemon's own CLI", () => {
   });
 
   test("a call of Bun with thirty thousand words is read in one pass", () => {
-    const started = performance.now();
-    expect(cls(["bun", ...Array.from({ length: 30_000 }, () => "a")])).toBeNull();
-    expect(cls(["bun", "run", ...Array.from({ length: 30_000 }, (_, at) => (at % 2 ? "x/nouride.bundle" : "-r"))])).toBeNull();
-    expect(cls(["bun", "run", ...Array.from({ length: 30_000 }, (_, at) => (at % 3 ? "--" : "nouride.bundle"))])).toBeNull();
-    expect(performance.now() - started).toBeLessThan(1_000);
+    const work = workOf(() => {
+      expect(cls(["bun", ...Array.from({ length: 30_000 }, () => "a")])).toBeNull();
+      expect(cls(["bun", "run", ...Array.from({ length: 30_000 }, (_, at) => (at % 2 ? "x/nouride.bundle" : "-r"))])).toBeNull();
+      expect(cls(["bun", "run", ...Array.from({ length: 30_000 }, (_, at) => (at % 3 ? "--" : "nouride.bundle"))])).toBeNull();
+    });
+    expect(work).toBeLessThan(1_000);
   });
 
   test("a command put in a job is classified as itself, or as the job", () => {

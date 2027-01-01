@@ -64,6 +64,8 @@ export interface StepHands {
   progress(outcomes: readonly StepOutcome[]): void;
   /** The daemon is going down: the run stops before its next step. */
   stopping(): boolean;
+  /** Its job was removed: nothing more of it is done, whatever the step just ended with. */
+  removed(): boolean;
   now(): number;
 }
 
@@ -192,6 +194,7 @@ export async function runSteps(job: Job, steps: readonly JobStep[], hands: StepH
       went = await runStep(job, step, { index, total: steps.length, label, handedOn: goesOn(steps, index, "done") }, hands, carry, mark);
     }
 
+    if (hands.removed()) return end({ status: "interrupted", result: `stopped at ${label}: the automation was removed while it ran` });
     if ("halt" in went) return end(went.halt);
     if ("wait" in went) {
       return {

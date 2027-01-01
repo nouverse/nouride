@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadToml, loadTomlIfExists, removePath, writeTextFileAtomic } from "../src/index.ts";
@@ -59,6 +60,21 @@ describe("loadToml", () => {
   ])("a table header missing its bracket fails when %s", async (_label, source) => {
     await writeTextFileAtomic(path, source);
     await expect(loadToml(path)).rejects.toThrow();
+  });
+});
+
+describe("what is no settings file", () => {
+  test("is not waited for, nor read for ever: a pipe, a device without an end, one as long as a disk", async () => {
+    expect(spawnSync("mkfifo", [path]).status).toBe(0);
+    await expect(loadToml(path)).rejects.toThrow("is a pipe and no file");
+    await expect(loadTomlIfExists(path)).rejects.toThrow("is a pipe and no file");
+    removePath(path);
+    symlinkSync("/dev/zero", path);
+    await expect(loadTomlIfExists(path)).rejects.toThrow("not found");
+    removePath(path);
+    writeFileSync(path, "x = 1\n");
+    truncateSync(path, 1024 * 1024 * 1024);
+    await expect(loadToml(path)).rejects.toThrow("is 1.0GB, more than");
   });
 });
 

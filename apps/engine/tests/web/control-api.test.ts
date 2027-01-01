@@ -154,6 +154,24 @@ describe("who gets in", () => {
     expect(await res.json()).toEqual({ error: "unauthorized" });
   });
 
+  test("somebody not signed in who opens an address in their browser is told so on a page", async () => {
+    const browser = { accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" };
+    const page = await request("/auth/me", { headers: browser });
+    expect(page.status).toBe(401);
+    expect(page.headers.get("content-type")).toStartWith("text/html");
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    const said = await page.text();
+    expect(said).toContain("<h1>Sign in to open this</h1>");
+    expect(said).toContain('href="/dashboard/login"');
+    // The dashboard, a program, and whatever would change something read data, as before.
+    for (const init of [{ headers: { accept: "*/*" } }, { method: "DELETE", headers: browser }]) {
+      expect(await (await request("/auth/me", init)).json()).toEqual({ error: "unauthorized" });
+    }
+    // Signed in, the address is what it was.
+    const cookie = cookieFrom(await login("admin", ADMIN_PASSWORD));
+    expect(await (await request("/auth/me", { headers: { ...browser, cookie } })).json()).toMatchObject({ user: { username: "admin" } });
+  });
+
   test("a wrong control token is a 401 and not a thrown request", async () => {
     /**
      * `identify` compares buffers, and `timingSafeEqual` throws on a length mismatch rather than
@@ -237,6 +255,16 @@ describe("what a role may do", () => {
 
     expect((await post("/auth/logout", own)).status).toBe(200);
     expect((await request("/auth/me", { headers: { cookie: own } })).status).toBe(401);
+  });
+
+  test("the same username typed with a capital is no rename: the other devices stay signed in", async () => {
+    const here = cookieFrom(await login("vera", VIEWER_PASSWORD));
+    const elsewhere = cookieFrom(await login("vera", VIEWER_PASSWORD));
+
+    const saved = await request("/auth/profile", { method: "POST", headers: { cookie: here, "content-type": "application/json" }, body: JSON.stringify({ username: " Vera " }) });
+    expect(saved.status).toBe(200);
+    expect(saved.headers.get("set-cookie")).toBeNull();
+    expect((await request("/auth/me", { headers: { cookie: elsewhere } })).status).toBe(200);
   });
 
   test("an operator gets past the guard and is still refused an admin-only route", async () => {

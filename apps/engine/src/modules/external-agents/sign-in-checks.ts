@@ -32,7 +32,8 @@ export interface SignInGlance extends SignInFound {
   checking?: true;
 }
 
-type Kept = SignInFound & { at: number };
+/** `turn`: found by a turn, not by a look. It is what is known, and the next look asks again. */
+type Kept = SignInFound & { at: number; turn?: true };
 
 export interface SignInChecksDeps {
   /** The ask itself: the CLI's status words, or a session opened on the account. Says why where it could not tell. */
@@ -65,8 +66,24 @@ export class SignInChecks {
     const running = this.running.get(key);
     if (running) return running;
     const kept = this.known.get(key);
-    if (kept && !fresh && this.deps.now() - kept.at < this.deps.standsMs) return Promise.resolve({ signedIn: kept.signedIn, reason: kept.reason });
+    if (kept && !fresh && this.stands(kept)) return Promise.resolve({ signedIn: kept.signedIn, reason: kept.reason });
     return this.start(agent, profile);
+  }
+
+  /** Whether it was last found signed out, by a look however old or by a turn: nothing is asked. */
+  foundOut(agentId: string, profile: string): boolean {
+    return this.known.get(keyOf(agentId, profile))?.signedIn === false;
+  }
+
+  /** A turn found it signed out: known from now on, after a restart too. None: an agent that has not moved between accounts. */
+  outInTurn(agentId: string, profile: string | undefined, reason: string): void {
+    if (profile === undefined) return;
+    this.known.set(keyOf(agentId, profile), { signedIn: false, reason, at: this.deps.now(), turn: true });
+    this.save();
+  }
+
+  private stands(kept: Kept): boolean {
+    return !kept.turn && this.deps.now() - kept.at < this.deps.standsMs;
   }
 
   /**
@@ -76,7 +93,7 @@ export class SignInChecks {
   glance(agent: LoadedAgent, profile: string, fresh = false): SignInGlance {
     const key = keyOf(agent.config.id, profile);
     const kept = this.known.get(key);
-    const stands = kept !== undefined && !fresh && this.deps.now() - kept.at < this.deps.standsMs;
+    const stands = kept !== undefined && !fresh && this.stands(kept);
     if (!stands && !this.running.has(key)) void this.start(agent, profile);
     const checking = this.running.has(key) ? { checking: true as const } : {};
     return kept ? { signedIn: kept.signedIn, reason: kept.reason, checkedAt: kept.at, ...checking } : { signedIn: null, reason: null, ...checking };

@@ -13,7 +13,7 @@ import { ApprovalCard } from "@/commons/components/approvals/ApprovalCard";
 import { Words } from "@/commons/components/ui/Words";
 
 const REASON = 'it sends a message with `laporan.pdf` to the telegram group "Keluarga", outside this conversation';
-const request: ApprovalRequest = { id: "ap1", agentId: "nouva", chatId: "web-1", tool: "send", params: { to: "Keluarga", path: "laporan.pdf", text: "Laporan" }, reason: REASON, grantable: false, requestedAt: 1, timeoutMs: 600_000 };
+const request: ApprovalRequest = { id: "ap1", agentId: "nouva", gateway: "web:dashboard", chatId: "web-1", tool: "send", params: { to: "Keluarga", path: "laporan.pdf", text: "Laporan" }, reason: REASON, grantable: false, requestedAt: 1, timeoutMs: 600_000 };
 const text = (markup: string) => markup.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"');
 
 const drawn = (asked: ApprovalRequest) => renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ApprovalCard, { request: asked, onAnswer: () => {}, pending: false })));
@@ -27,6 +27,31 @@ test("a command that names another agent's private folder is shown as the comman
   expect(text(drawn(asked)).replace(/&#x27;/g, "'")).toContain(why);
   // The copy's own question says all of it, and its arguments under it would say it twice.
   expect(text(drawn({ ...asked, tool: "agent_copy" }))).not.toContain(command);
+});
+
+test("a file to write is said by its size: one line as one line, and the lines of one too large to count left out", () => {
+  const asked = (preview: ApprovalRequest["preview"]) => text(drawn({ ...request, tool: "write", params: {}, reason: "it writes a file", ...(preview ? { preview } : {}) }));
+  expect(asked({ kind: "new_file", path: "a.txt", lines: 1, bytes: 6 })).toContain("a.txt · new file · 1 line, 6");
+  expect(asked({ kind: "new_file", path: "a.txt", lines: 2, bytes: 6 })).toContain("a.txt · new file · 2 lines, 6");
+  const replaced = asked({ kind: "overwrite", path: "a.txt", lines: 1, bytes: 6, wasLines: 40, wasBytes: 2048 });
+  expect(replaced).toMatch(/replaces 40 lines \(2(\.0)? ?KB\)with 1 line \(6 ?B\)/);
+  expect(asked({ kind: "overwrite", path: "dump.sql", lines: 3, bytes: 6, wasLines: -1, wasBytes: 2 * 1024 ** 3 })).toMatch(/replaces 2(\.0)? ?GBwith 3 lines/);
+});
+
+test("a yes to what stays is Allow, and only a tool's use is allowed once", () => {
+  const presses = (asked: Partial<ApprovalRequest>) => [...drawn({ ...request, ...asked }).matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((found) => text(found[1]!).trim());
+  const command = "nouride mcp add crm";
+  const asCommand = { preview: { kind: "command", command, clipped: false } } as const;
+  for (const stays of [
+    { tool: "glob", hardlineClass: "folder", reason: "Nova asks to read /srv/notes." },
+    { tool: "folder", hardlineClass: "folder", reason: "Nova asks to read and write /srv/notes. A yes opens it for good." },
+    { tool: "agent_copy", hardlineClass: "agent-copy", reason: "Nestor asks for a copy of Nova's sign-in to x.com." },
+    { tool: "nouride", hardlineClass: "setting", reason: "nova asks to change a setting of its own: look.title, from nothing to \"Builder\"." },
+    { tool: "nouride", hardlineClass: "admin-setting", reason: "nova asks to add the connector `crm` for itself", ...asCommand },
+  ]) expect(presses(stays)).toEqual(["Allow", "Deny"]);
+  // The command is asked about again the next time, whatever it does.
+  for (const once of [{}, { tool: "exec", hardlineClass: "agent-copy", reason: "names fina's private folder", ...asCommand }, { tool: "exec", hardlineClass: "delete", reason: "it deletes a folder", ...asCommand }]) expect(presses(once)).toEqual(["Allow once", "Deny"]);
+  expect(presses({ tool: "exec", grantable: true, reason: "first time this agent has run this command", ...asCommand })).toEqual(["Allow once", "Always allow", "Deny"]);
 });
 
 test("a setting an agent asks to change is its question and what it sets, with no command line and no tool's name", () => {
@@ -44,6 +69,33 @@ test("a setting an agent asks to change is its question and what it sets, with n
   // Past that tool it is a command, and is read as one.
   const command = "/srv/app/nouride config set look.title Builder";
   expect(text(drawn({ ...asked, tool: "exec", params: { command }, preview: { kind: "command", command, clipped: false }, hardlineClass: "admin-setting" }))).toContain(command);
+});
+
+describe("asked for a connected app", () => {
+  const heading = (asked: ApprovalRequest) => text(/<p class="font-display[^"]*">(.*?)<\/p>/.exec(drawn(asked))?.[1] ?? "");
+  const command = "rm -rf build";
+  const asked: ApprovalRequest = { ...request, tool: "exec", params: { command }, preview: { kind: "command", command, clipped: false }, reason: "it deletes a folder" };
+
+  test("by its agent at work: the agent asks, and the app is named under it", () => {
+    expect(heading({ ...asked, app: { name: "Zed" } })).toBe("nouva asks to use exec");
+    expect(text(drawn({ ...asked, app: { name: "Zed" } }))).toContain("Asked for Zed, a connected app.");
+    expect(text(drawn(asked))).not.toContain("a connected app");
+  });
+
+  test("by itself: the app asks, as that agent, and is named once", () => {
+    const card = text(drawn({ ...asked, app: { name: "Zed", itself: true } }));
+    expect(heading({ ...asked, app: { name: "Zed", itself: true } })).toBe("Zed, a connected app, asks to use exec as nouva");
+    expect(card.split("a connected app")).toHaveLength(2);
+    expect(card).toContain("it deletes a folder");
+    expect(card).toContain(command);
+  });
+
+  test("a question that names the agent as the one asking is followed by whose call it was", () => {
+    const why = "nouva asks to change a setting of this install: missions.max_running, from 3 to 2. What it sets: How many missions work at once.";
+    const setting: ApprovalRequest = { ...asked, tool: "nouride", params: {}, preview: { kind: "params", json: "{}", clipped: false }, hardlineClass: "admin-setting", reason: why, app: { name: "Zed", itself: true } };
+    expect(heading(setting)).toBe("nouva asks to change a setting of this install: missions.max_running, from 3 to 2.");
+    expect(text(drawn(setting))).toContain("Asked by Zed, a connected app.");
+  });
 });
 
 describe("another command of the nouride tool, asked under a setting's class", () => {

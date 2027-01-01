@@ -56,6 +56,7 @@ export {
   type McpLibrary,
 } from "./mcp-library.ts";
 export { backupAgents, newestAgentBackupAt, prepareBackupDir, type BackupResult } from "./backup.ts";
+export { readPackFile } from "./pack-file.ts";
 export { CANDIDATES, resolveBuiltinSkillsDir } from "./builtin-skills.ts";
 export { assertCredentialsUnreadable, type CredentialsGuardInput } from "./credentials-guard.ts";
 export { OutboundRegistry } from "./outbound-registry.ts";
@@ -83,6 +84,7 @@ export {
   deletePoolSkill,
   skillBodyIsEnglish,
   renderSkillMarkdown,
+  saveSkillSource,
   updateExistingSkill,
   validateSupportFiles,
   VALID_SKILL_NAME,

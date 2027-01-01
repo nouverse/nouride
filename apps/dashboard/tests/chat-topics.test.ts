@@ -40,9 +40,17 @@ describe("the words", () => {
     expect(suggestName("@nouva @nix Look into the port permits\nfor the new berth")).toBe("Look into the port permits");
     expect(suggestName("> an old quote\n\n**Plan** the launch")).toBe("Plan the launch");
     // An underscore is a mark around a word, and part of a name inside one.
-    expect(suggestName("_Maybe_ look at `build_pro.ts` (__today__), then Q3_plan.pdf_")).toBe("Maybe look at build_pro.ts (today), then Q3_plan.pdf");
+    expect(suggestName("_Maybe_ look at `build_pro.ts` (__today__), _then Q3_plan.pdf_")).toBe("Maybe look at build_pro.ts (today), then Q3_plan.pdf");
+    expect(suggestName("@nix Clean `src/**/*.test.ts` out, C# too")).toBe("Clean src/**/*.test.ts out, C# too");
     const long = suggestName("word ".repeat(40));
     expect([long.length <= 60, long.endsWith("word")]).toEqual([true, true]);
+  });
+
+  test("a line with no word to cut at is cut at the limit, never inside a character", () => {
+    expect(suggestName("请".repeat(80))).toBe("请".repeat(60));
+    expect(suggestName(`https://example.com/${"a".repeat(80)}`)).toBe(`https://example.com/${"a".repeat(40)}`);
+    // The 60th unit is half of a face: the whole of it is left out.
+    expect(suggestName(`a${"🙂".repeat(40)}`)).toBe(`a${"🙂".repeat(29)}`);
   });
 
   test("a quote says whose words they are, on every line", () => {

@@ -113,3 +113,17 @@ describe("an agent's skills, by what a row is", () => {
     expect(line).toStartWith("2 of 5 off. ");
   });
 });
+
+describe("an agent's skills that could not be read", () => {
+  test("say the error, and nothing of an empty pool or of a role", async () => {
+    daemon();
+    answer({ "/agents/nouva/skills": { status: 500, body: { error: "the skills folder cannot be read" } } });
+    let said = "";
+    await renderPage("/agents/nouva/skills", async (host) => {
+      await eventually(() => host.textContent!.includes("the skills folder cannot be read"), 3_000, "the error");
+      said = host.textContent!;
+    });
+    expect(said).not.toContain("No skills yet");
+    expect(said).not.toContain("Read only");
+  });
+});

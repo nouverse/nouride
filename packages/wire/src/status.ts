@@ -267,6 +267,8 @@ export interface StatusPayload {
   uptime: number;
   configSource: string | null;
   dataDir: string;
+  /** The address its people open it at, with no slash at its end; null where none is set. Absent from an older daemon. */
+  publicUrl?: string | null;
   /** Who answers a message that names no agent, and is the front desk of rooms (`[daemon] orchestrator`). */
   orchestrator: string | null;
   /**

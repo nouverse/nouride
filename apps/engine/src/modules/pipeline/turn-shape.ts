@@ -8,7 +8,9 @@
  */
 
 import type { Attachment, MessageEnvelope, ModelTier } from "@nouride/shared";
+import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { TurnResult } from "@/modules/llm/executor/index.ts";
+import { DECLINED, OUT_OF_OUTPUT } from "@/modules/llm/executor/settle.ts";
 import type { Unattended } from "@/modules/llm/executor/types.ts";
 
 /** How a shaped turn went, for whoever shaped it. */
@@ -23,6 +25,8 @@ export interface TurnOutcome {
   tokens: number;
   /** A coding CLI's turn that reported no tokens (0.8.7): `tokens` is 0 because nothing was said, not because none went. */
   tokensUnknown?: boolean;
+  /** Its replies were cut off at the output limit while the model still thought, the last one too: it ended there, its work not done. */
+  outOfOutput?: true;
   /** The turn threw, or ended without an answer: `error` says what. */
   failed: boolean;
   error?: string;
@@ -85,7 +89,7 @@ function workedSteps(steps: readonly { name: string; ok: boolean }[]): number {
 }
 
 /** A turn that ran to a result, as its shape is told it. */
-export function outcomeOf(result: Pick<TurnResult, "toolCalls" | "toolSteps" | "usage" | "externalTokens">, interrupted: boolean): TurnOutcome {
+export function outcomeOf(result: Pick<TurnResult, "toolCalls" | "toolSteps" | "usage" | "externalTokens"> & Partial<Pick<TurnResult, "text" | "stopReason" | "wrappedUp">>, interrupted: boolean): TurnOutcome {
   // A coding CLI's turn: what it reported over ACP, its `usage` being nothing Nouride metered (0.8.7).
   const cli = result.externalTokens !== undefined;
   return {
@@ -93,8 +97,18 @@ export function outcomeOf(result: Pick<TurnResult, "toolCalls" | "toolSteps" | "
     worked: workedSteps(result.toolSteps),
     tokens: cli ? (result.externalTokens ?? 0) : result.usage.inputTokens + result.usage.outputTokens,
     ...(cli && result.externalTokens === null ? { tokensUnknown: true } : {}),
-    failed: false,
+    ...(result.wrappedUp === OUT_OF_OUTPUT || (result.stopReason === "max_tokens" && !result.text?.trim()) ? { outOfOutput: true as const } : {}),
+    ...(result.wrappedUp === DECLINED ? { failed: true, error: "the provider declined to answer" } : { failed: false }),
     interrupted,
     readOutside: result.toolSteps.some((step) => step.outside === true),
   };
+}
+
+/**
+ * What a turn that threw had spent, read from the meter: it has no result to count, and a mission charged nothing never
+ * reached its token limit on a model that failed late in every turn. A coding CLI that reported none leaves it unknown.
+ */
+export function spentBeforeThrow(usage: Pick<UsagePort, "turnTokens"> | undefined, turn: { sessionId: string; turnId: string | undefined; cli: boolean }): Pick<TurnOutcome, "tokens" | "tokensUnknown"> {
+  const tokens = turn.turnId ? (usage?.turnTokens(turn.sessionId, turn.turnId) ?? 0) : 0;
+  return { tokens, ...(turn.cli && tokens === 0 ? { tokensUnknown: true } : {}) };
 }

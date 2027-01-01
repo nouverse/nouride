@@ -5,16 +5,19 @@
  * wrote from, else the next of theirs whose connection is up.
  */
 
-import type { Gateway, GlobalConfig, Person } from "@nouride/shared";
+import type { ApprovalRequest, Gateway, GlobalConfig, Job, Person } from "@nouride/shared";
 import type { Notifier } from "@/commons/notify.ts";
 import { morningLinesState } from "@/commons/daemon-state.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
+import { cronJobOfChat } from "@/modules/cron/session.ts";
+import { askedForApp } from "@/modules/gateways/app.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { MissionsPort } from "@/modules/missions/missions.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
-import { personIdMatches } from "@/modules/people/match.ts";
+import type { Mission } from "@/modules/missions/types.ts";
+import { idsOf, personIdMatches } from "@/modules/people/match.ts";
 import { startMorningLines, type MorningFacts } from "@/modules/people/morning-line.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
@@ -46,6 +49,12 @@ export interface MorningSources {
   missions: Pick<MissionsPort, "open" | "endedBetween"> | undefined;
   approvals: () => Pick<ApprovalGate, "pending">;
   usage: Pick<UsagePort, "since" | "spenders">;
+  /** Whose a one-to-one is (`whoseOneToOne`): in the dashboard, in an app and on Discord its id is no account of theirs. */
+  whose: (gatewayId: string, chatId: string) => string | undefined;
+  /** What a connected app is called, by its connection: a call it makes by itself is asked by it, as the agent it names. */
+  nameOfApp: (connection: string) => string | null;
+  /** The name people know an agent by. */
+  nameOf: (agentId: string) => string;
   now?: () => number;
 }
 
@@ -53,34 +62,50 @@ export interface MorningSources {
 export function morningFacts(params: MorningSources): (person: Person, from: number, admin: boolean) => MorningFacts {
   const theirs = (person: Person) => {
     const accounts = accountsOf(person).filter((one) => one.platform !== "web").map((one) => one.account);
-    return { chat: (chatId: string) => accounts.includes(chatId), sender: (senderId: string) => accounts.includes(senderId) };
+    const ids = idsOf(person);
+    const chat = (gatewayId: string, chatId: string) => accounts.includes(chatId) || ids.includes(params.whose(gatewayId, chatId) ?? "");
+    const owns = (owner: string | null | undefined) => typeof owner === "string" && ids.includes(owner);
+    return {
+      chat,
+      mission: (mission: Pick<Mission, "owner" | "startedBy" | "gatewayId" | "chatId">) => owns(mission.owner) || accounts.includes(mission.startedBy) || chat(mission.gatewayId, mission.chatId),
+      job: (job: Job) => owns(job.owner) || chat(job.target.gatewayId, job.target.chatId) || (job.turnedOnBy !== undefined && accounts.includes(job.turnedOnBy)),
+    };
   };
 
   return (person: Person, from: number, admin: boolean): MorningFacts => {
     const mine = theirs(person);
     const now = (params.now ?? Date.now)();
-    const missionOf = (id: string) => params.missions?.open().find((mission) => mission.id === id);
+    /** Asked in a chat of theirs, or in the conversation of a mission or an automation that is theirs. */
+    const askedOfThem = (request: ApprovalRequest): boolean => {
+      const gatewayId = String(request.gateway);
+      const mission = gatewayId === MISSION_GATEWAY_ID ? params.missions?.open().find((one) => one.id === request.chatId) : undefined;
+      const job = params.cron.get(cronJobOfChat(request.chatId) ?? "");
+      return mine.chat(gatewayId, request.chatId) || (mission !== undefined && mine.mission(mission)) || (job !== null && mine.job(job));
+    };
     const failed = params.cron
       .recentRuns(500)
       .filter((run) => run.status === "error" && run.startedAt >= from)
       .filter((run) => {
         if (admin) return true;
         const job = params.cron.get(run.jobId);
-        return job !== null && (mine.chat(job.target.chatId) || (job.turnedOnBy !== undefined && mine.sender(job.turnedOnBy)));
+        return job !== null && mine.job(job);
       })
       .map((run) => ({ job: run.jobName, why: run.result ?? "failed" }));
     const approvals = params
       .approvals()
       .pending()
-      .filter((request) => admin || mine.chat(request.chatId) || (String(request.gateway) === MISSION_GATEWAY_ID && mine.sender(missionOf(request.chatId)?.startedBy ?? "")))
-      .map((request) => ({ agent: request.agentId, what: request.tool }));
-    const missionIsMine = (mission: { startedBy: string; chatId: string }) => admin || mine.sender(mission.startedBy) || mine.chat(mission.chatId);
-    // A step of a job that waits for a person's yes is theirs as its failed run would be: by its chat, or who turned it on.
+      .filter((request) => admin || askedOfThem(request))
+      .map((request) => {
+        const app = askedForApp(request, params.nameOfApp);
+        const agent = params.nameOf(request.agentId);
+        return app?.itself ? { agent: app.name, what: `${request.tool} as ${agent}` } : { agent, what: request.tool };
+      });
+    const missionIsMine = (mission: Mission) => admin || mine.mission(mission);
+    // A step of a job that waits for a person's yes is theirs as its failed run would be.
     const steps = params.cron.waitingRuns().flatMap(({ run, state }) => {
       const job = state.wait.kind === "approval" ? params.cron.get(run.jobId) : null;
       if (!job || state.wait.kind !== "approval") return [];
-      const theirOwn = admin || mine.chat(job.target.chatId) || (job.turnedOnBy !== undefined && mine.sender(job.turnedOnBy));
-      return theirOwn ? [{ goal: job.name, what: state.wait.ask }] : [];
+      return admin || mine.job(job) ? [{ goal: job.name, what: state.wait.ask }] : [];
     });
     const needsYou = [
       ...(params.missions?.open() ?? [])
@@ -100,7 +125,7 @@ export function morningFacts(params: MorningSources): (person: Person, from: num
           .spenders(from, 50)
           .sort((a, b) => (priced ? b.usd - a.usd : b.tokens - a.tokens))
           .slice(0, 3)
-          .map((one) => ({ agent: one.agentId, model: one.model, usd: one.usd, tokens: one.tokens }))
+          .map((one) => ({ agent: params.nameOf(one.agentId), model: one.model, usd: one.usd, tokens: one.tokens }))
       : [];
     return {
       failed,

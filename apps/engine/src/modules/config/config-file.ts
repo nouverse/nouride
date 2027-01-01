@@ -21,7 +21,7 @@
  */
 
 import { ensureDir, fileMode, join, parseToml, readTextFileIfExists, removePath, writeTextFileAtomic } from "@nouride/runtime";
-import { parseSkillStates, renderSkillStates, SKILL_STATES_FILE, type RawSkillStates } from "@nouride/persona";
+import { parseSkillStates, readPackFile, renderSkillStates, SKILL_STATES_FILE, type RawSkillStates } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
 import { rotateBackups } from "@/commons/backups.ts";
 import { withFileLock } from "@/commons/file-lock.ts";
@@ -106,8 +106,7 @@ async function editPersonFile(
   if (next === (before ?? null) || (next === null && before === null)) return { ok: true, changed: false };
   if (next !== null) {
     // This person as the next load would read them, beside everyone else's file as it is on disk now.
-    const read = readPeopleDir(dir, { key, text: next }) ?? { people: [], problems: [] };
-    const mine = read.problems.find((problem) => problem.startsWith(`people/${key}.toml:`));
+    const mine = readPeopleDir(dir, { key, text: next })?.problems.find((problem) => problem.startsWith(`people/${key}.toml:`));
     if (mine) return { ok: false, error: `Saved nothing: ${mine}` };
   }
   ensureDir(dir, 0o750);
@@ -138,7 +137,7 @@ export function editPackFile(input: {
   backup?: boolean;
 }): Promise<Edited> {
   return withFileLock(input.path, async () => {
-    const before = await readTextFileIfExists(input.path);
+    const before = await readPackFile(input.path);
     const next = applyEdit(input.edit, before ?? "");
     if ("error" in next) return { ok: false, error: next.error };
     if (next.text === (before ?? "")) return { ok: true, changed: false };

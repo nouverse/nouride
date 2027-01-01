@@ -5,8 +5,11 @@
  * mount where one still hangs.
  */
 
-import { describe, expect, test } from "bun:test";
-import { lookedUpWithin, MOST_HANGING, placeOf } from "../src/path-later.ts";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { lookedUpWithin, MOST_HANGING, onAnotherDrive, placeOf } from "../src/path-later.ts";
 
 const TABLE = [
   "22 1 0:21 / / rw,relatime - ext4 /dev/sda1 rw",
@@ -83,5 +86,46 @@ describe("lookups under the same mount", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(await lookedUpWithin("/mnt/d/new", 30, quick, table)).toBe(true);
+  });
+});
+
+// Last: what answers a lookup here is known to answer from then on, which the tests above begin without.
+describe("a link that leads to another mount", () => {
+  let dir: string;
+  beforeAll(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "nr-later-")));
+    mkdirSync(join(dir, "own"));
+    symlinkSync("/mnt/nas/photos", join(dir, "own", "photos"));
+    symlinkSync("own/photos", join(dir, "again"));
+    symlinkSync("round", join(dir, "about"));
+    symlinkSync("about", join(dir, "round"));
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("hangs as that mount does, and what is beside the link is still looked up", async () => {
+    let answers: () => void = () => {};
+    const asked: string[] = [];
+    const lookUp = async (path: string) => {
+      asked.push(path);
+      if (path.includes("photos")) await new Promise<void>((done) => (answers = done));
+    };
+    const looked = (path: string) => lookedUpWithin(path, 30, lookUp, () => TABLE);
+    expect(await looked(join(dir, "own", "photos", "a.jpg"))).toBe(false);
+    asked.length = 0;
+    for (const other of [join(dir, "own", "notes.md"), dir, "/home/peb/x"]) expect([other, await looked(other)]).toEqual([other, true]);
+    // By another link, or by its own name: the same mount, which is not asked again.
+    for (const same of [join(dir, "again", "b.jpg"), "/mnt/nas/other"]) expect([same, await looked(same)]).toEqual([same, false]);
+    expect(asked).toEqual([join(dir, "own", "notes.md"), dir, "/home/peb/x"]);
+    // It answers at last, and is looked up again.
+    answers();
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+    expect(await looked("/mnt/nas/other")).toBe(true);
+  });
+
+  test("is another drive than the folder it is in, and a link round in a circle is none", () => {
+    const table = () => TABLE;
+    const elsewhere = (path: string, from = dir) => onAnotherDrive(path, from, table);
+    expect([elsewhere(join(dir, "own", "photos")), elsewhere(join(dir, "again", "b.jpg")), elsewhere("/mnt/my disk/a")]).toEqual([true, true, true]);
+    expect([elsewhere(join(dir, "own", "new", "x")), elsewhere(join(dir, "about", "x")), elsewhere("/mnt/nas/a", "/mnt/nas/work"), elsewhere("/etc/hosts", "/mnt/nas/work")]).toEqual([false, false, false, false]);
   });
 });

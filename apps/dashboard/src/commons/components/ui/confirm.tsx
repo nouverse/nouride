@@ -141,10 +141,15 @@ export function useConfirm(): Confirmation {
 
   // The question stays drawn once answered, so its box is seen to close (`main.css`, "Dialogs") rather than emptied
   // under the closing dialog; the next `ask` replaces it.
+  // A browser says a dialog closed a moment after it did: by then the next question may be waiting, and the close an
+  // answer made must not answer it.
+  const closing = useRef(0);
   const settle = useCallback((answer: boolean) => {
     resolve.current?.(answer);
     resolve.current = null;
-    ref.current?.close();
+    if (!ref.current?.open) return;
+    closing.current += 1;
+    ref.current.close();
   }, []);
 
   const danger = request?.danger !== false;
@@ -160,7 +165,7 @@ export function useConfirm(): Confirmation {
       className="modal"
       // Escape and the backdrop both mean no. Without this the promise would hang on the one
       // dismissal route that does not go through a button.
-      onClose={() => settle(false)}
+      onClose={() => (closing.current > 0 ? void (closing.current -= 1) : settle(false))}
     >
       {request ? (
         // `text-start`: a dialog inherits from where it sits in the tree, not from the top layer it is shown

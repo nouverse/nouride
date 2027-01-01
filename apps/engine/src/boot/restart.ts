@@ -14,7 +14,24 @@ import { createLogger } from "@nouride/shared";
 
 const log = createLogger("daemon");
 
+/**
+ * Set from the first signal on, ours or one from outside. A second SIGTERM means a person has stopped waiting and ends
+ * the process at once, so the daemon never sends itself one: two restarts that waited for the same turn did, and the
+ * second cut the shutdown off before the database was closed.
+ */
+let stopping = false;
+
+export function shutdownBegun(): void {
+  stopping = true;
+}
+
 export function requestRestart(reason: string): void {
-  log.info("restart requested", { reason });
+  if (stopping) {
+    log.info("restart requested while the daemon is already stopping: it goes on", { reason });
+    return;
+  }
+  stopping = true;
+  // Before the line in the log: one that cannot be written must not keep the daemon running after what asked for this.
   process.kill(process.pid, "SIGTERM");
+  log.info("restart requested", { reason });
 }

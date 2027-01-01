@@ -357,7 +357,7 @@ describe("read over the control API", () => {
     expect(momentOf("30m", now, "UTC")).toBe(now - 1_800_000);
     expect(momentOf("1d", now, "UTC")).toBe(now - 86_400_000);
     expect(momentOf("1w", now, "UTC")).toBe(now - 7 * 86_400_000);
-    for (const unread of ["yesterday", "2h ago", "12", "2026-13", ""]) expect(momentOf(unread, now, "UTC")).toBeNull();
+    for (const unread of ["yesterday", "2h ago", "12", "2026-13", "", "2026-13-01", "2027-02-29 09:00", "2026-12-03T25:00", "2027-02-29T09:00Z"]) expect(momentOf(unread, now, "UTC")).toBeNull();
   });
 
   test("a page, with the cursor to ask from next", async () => {

@@ -102,7 +102,7 @@ function quietCli(workspaceDir: () => string, ends: "1" | "dot"): ExternalAgents
   let server: HttpServer | undefined;
   const service = new ExternalAgents({ rows: () => [row], workspaceDir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} }, mcpUrl: () => (server ? `http://127.0.0.1:${server.port}/mcp/agent` : undefined) });
   const app = new Hono();
-  mountAgentMcp(app, { lent: service.lent, version: "test" });
+  mountAgentMcp(app, { config: { attachments: { maxSizeMb: 1 } }, lent: service.lent, version: "test" });
   server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (req, info) => app.fetch(req, { peerAddress: info.address }) });
   clis.push(async () => {
     await service.stopAll();
@@ -287,6 +287,17 @@ describe("an agent asked in a room it is a member of", () => {
       expect(d.bench.turns.forChat(WEB, "web-1").map((turn) => turn.reply)).toEqual([expect.stringMatching(FAULTS)]);
     });
 
+    test("an ask that waited behind another to the same agent is one ask: both answers read, its silence is nothing", async () => {
+      const twice: Said = { toolCalls: [{ id: "a-twice", name: "ask_agent", args: { asks: [{ agent: "nox", task: TASK }, { agent: "nox", task: TASK }] } }] };
+      for (const words of [{}, { text: "." }]) {
+        const d = await daemon({ answer: (who, body) => (who !== "nouva" ? { text: ANSWER } : toolResults(body).length === 0 ? twice : words) });
+        await d.say("@nouva kenapa build-nya gagal?");
+        expect(d.said().filter((turn) => turn.via === "shown answer")).toHaveLength(2);
+        expect(d.said().find((turn) => turn.by === "nouva")!.reply).toBe("");
+        expect(d.requestsOf("nouva")).toHaveLength(2);
+      }
+    });
+
     test("with one more agent asked whose answer the room did not read, its words are still owed", async () => {
       // Nera is not in the room: its answer went back to Nouva alone, and only Nouva can say it there.
       const both: Said = { toolCalls: [{ id: "a-both", name: "ask_agent", args: { asks: [{ agent: "nox", task: TASK }, { agent: "nera", task: TASK }] } }] };
@@ -404,6 +415,17 @@ describe("in a group on a chat app, where each agent has a bot of its own", () =
     expect(toolResults(h.requestsOf("nouva")[1]!.body)[0]).toContain(SHOWN_TO_THE_ROOM("nox"));
     // Kept as Nox's turn in that group, on its own connection.
     expect(h.bench.turns.forChat("telegram:nox", GROUP).map((turn) => ({ by: turn.agentId, reply: turn.reply, via: turn.cause?.via }))).toEqual([{ by: "nox", reply: ANSWER, via: "shown answer" }]);
+  });
+
+  test("held by its own bot's connection, which is down, it is said there once, when that is back: not passed on by the asking agent too", async () => {
+    const h = await twoBots(asksThenSays(ask("nox")));
+    const back = h.noxBot.away();
+    await h.person("kenapa build-nya gagal?");
+    expect(toolResults(h.requestsOf("nouva")[1]!.body)[0]).toContain(SHOWN_TO_THE_ROOM("nox"));
+    const kept = () => h.bench.turns.forChat("telegram:nox", GROUP).map((turn) => turn.reply);
+    expect([h.answers(h.noxBot), kept()]).toEqual([[], []]);
+    await back();
+    expect([h.answers(h.noxBot), kept()]).toEqual([[ANSWER], [ANSWER]]);
   });
 
   /** The step lines one bot sent for one agent: "[nox] ✓ 0 steps · 1s". */

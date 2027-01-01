@@ -36,6 +36,17 @@ export function folderReach(path: string): FolderReach {
   }
 }
 
+/** Whether this process may read the file at `path`, by the account it runs as, its groups and the mount. */
+export function isReadable(path: string): boolean {
+  try {
+    // R_OK.
+    accessSync(path, 4);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Under a Mac home, the folders macOS keeps from a process in the background, whatever their rights say. */
 const PRIVACY_KEPT = ["Desktop", "Documents", "Downloads", "Library/Mobile Documents"];
 

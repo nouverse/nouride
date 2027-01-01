@@ -111,6 +111,7 @@ export function situationOf(req: TurnRequest, told?: Situation, commands = "", c
     gateway: req.gateway,
     ...(req.fromPeer ? { fromPeer: req.fromPeer } : {}),
     ...(req.person ? { person: req.person } : {}),
+    ...(req.app ? { app: req.app } : {}),
     ...(req.senderName ? { senderName: req.senderName } : {}),
     ...(req.senderVerified ? { senderVerified: true } : {}),
     ...(req.peopleConfigured ? { peopleConfigured: true } : {}),

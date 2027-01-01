@@ -13,9 +13,11 @@
  */
 
 import type { AgentRegistry } from "@nouride/persona";
-import { envNamesFor, findSecrets, type TransientSecrets } from "@nouride/secrets";
-import { createLogger, type Gateway, type MessageEnvelope, type TakenSecret } from "@nouride/shared";
+import { envNamesFor, findSecrets, holdsKey, type SecretMatch, type TransientSecrets } from "@nouride/secrets";
+import { createLogger, type Gateway, type LoadedAgent, type MessageEnvelope, type TakenSecret } from "@nouride/shared";
+import { afterAddress } from "@/modules/hooks/parse.ts";
 import type { SecretsHookPort } from "@/modules/hooks/types.ts";
+import { stripAddressPrefix } from "@/modules/router/index.ts";
 import { secretScope, type SecretKeeping } from "@/modules/tools/held-secrets.ts";
 import type { Admission } from "./admission.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
@@ -23,9 +25,26 @@ import { EDIT_WINDOW_MS, quotedId } from "./edit-rules.ts";
 
 const log = createLogger("pipeline.secrets");
 
-/** `/secret set <name> <value>`: the value is taken whatever it looks like — the person said it is a secret. */
-const KEEP = /^(\/secret(?:@\S+)?\s+(?:set|replace)\s+\S+\s+)(\S[\s\S]*?)\s*$/i;
+/** What a person says for "keep this", and what asks for something else or begins a question. */
+const PUTS = "set|replace|add|save|store|put|new|update|change|keep|create";
+const ASKS = [
+  "undo|help|list|ls|show|get|forget|delete|del|remove|rm|names?|info|tell|explain|about",
+  "what|how|why|where|who|whose|which|when|can|could|will|would|should|may|is|are|am|was|were|do|does|did|has|have",
+  "apa|apakah|siapa|gimana|bagaimana|kenapa|mengapa|mana|kapan|bisa|lihat|hapus|daftar",
+].join("|");
+/**
+ * `/secret set <name> <value>`: the value is taken whatever it looks like — the person said it is a secret. So is that of
+ * a word the command does not know, `/secret add wifi …` or `/secret wifi …`, and of `wifi=…` and `wifi: …`: refused, each
+ * stayed in the record as typed. Not what follows one of `ASKS`, as a word of its own: `new-wifi` and `can/bus` are names.
+ */
+const KEEP = new RegExp(String.raw`^(/secrets?(?:@\S+)?\s+(?:(?:${PUTS})(?:\s+|:\s*)(?:\S+\s+|[^\s=:]+[=:](?=\S+\s*$))|(?!(?:${PUTS}|${ASKS})(?:[\s?!,;'’"]|:\s|$))[^\s=:]+(?:[=:]\s*|\s+)))(\S(?:[\s\S]*\S)?)\s*$`, "i");
+/** A name written on to a value, before another word: what follows the first `=` or `:` of the last word there. */
+const JOINED = /(?<=\s[^\s=:]+[=:])\S+(?=\s+$)/;
+/** So many tags and names a message opens with are taken off. */
+const MOST_ADDRESSED = 8;
 const HANDLE = /^\$TMP_SECRET_[0-9A-F]{12}$/;
+/** As far back as a provider's name is looked for. */
+const LONGEST_PROVIDER = 100;
 
 /** A message something was taken from, as it was written — for `/secret undo`, and only while an edit is answered. */
 interface Taken {
@@ -43,6 +62,10 @@ export class ChatSecrets {
   constructor(
     readonly held: TransientSecrets,
     private readonly now: () => number = Date.now,
+    /** Whether a provider here is called so. */
+    private readonly isProvider: (name: string) => boolean = () => false,
+    /** The agents a message may open with the name of. */
+    private readonly agents: () => readonly LoadedAgent[] = () => [],
   ) {}
 
   /**
@@ -55,36 +78,55 @@ export class ChatSecrets {
     const scope = secretScope(envelope);
     const before = new Set(Object.keys(this.held.valuesFor(scope)));
     const original: MessageEnvelope = { ...envelope, raw: null };
-    const taken: TakenSecret[] = [];
+    const byHandle = new Map<string, TakenSecret>();
     const hold = (value: string, label: string) => {
       const handle = this.held.hold(value, { scope, label, from: envelope.senderId });
-      if (!taken.some((secret) => secret.handle === handle)) taken.push({ handle, label });
+      if (!byHandle.has(handle)) byHandle.set(handle, { handle, label });
       return handle;
     };
     const swap = (text: string) => {
       let out = "";
       let at = 0;
       for (const match of findSecrets(text, "ingress")) {
+        if (this.isModel(text, match)) continue;
         out += text.slice(at, match.start) + hold(match.value, match.pattern.label);
         at = match.end;
       }
       return out + text.slice(at);
     };
 
-    envelope.text = swap(envelope.text);
-    const keep = KEEP.exec(envelope.text);
-    if (keep && !HANDLE.test(keep[2]!)) envelope.text = keep[1]! + hold(keep[2]!, "a secret to keep");
-    if (envelope.quotedText) envelope.quotedText = swap(envelope.quotedText);
+    // The value of a `/secret set` the text is, taken whole and whatever it looks like. Null for any other text. Read
+    // before anything is taken out of it: a password was, from inside an address, and the address was then kept with the
+    // handle's name in its place.
+    const keeping = (text: string): string | null => {
+      const keep = this.toKeep(text);
+      if (!keep) return null;
+      if (HANDLE.test(keep.value)) return text;
+      const whole = (value: string) => {
+        const known = findSecrets(value, "ingress").find(({ start, end }) => start === 0 && end === value.length);
+        return hold(value, known?.pattern.label ?? "a secret to keep");
+      };
+      // The two typed the wrong way round: the key stands where the name goes, and the name's refusal kept nothing of it
+      // but left it in the inbox, the turn and memory.
+      return swap(keep.before.replace(JOINED, (value) => (HANDLE.test(value) ? value : whole(value)))) + whole(keep.value);
+    };
+
+    const kept = keeping(envelope.text);
+    envelope.text = kept ?? swap(envelope.text);
+    // Answered with a "yes, do", or by another person: the command stands in the quote with its value.
+    if (envelope.quotedText) envelope.quotedText = keeping(envelope.quotedText) ?? swap(envelope.quotedText);
+    const taken = [...byHandle.values()];
     if (taken.length === 0) return [];
 
     const known = envelope.secrets ?? [];
-    envelope.secrets = [...known, ...taken.filter((secret) => !known.some((had) => had.handle === secret.handle))];
+    const had = new Set(known.map((secret) => secret.handle));
+    envelope.secrets = [...known, ...taken.filter((secret) => !had.has(secret.handle))];
     // The platform's own object still says it. Nothing reads it past the adapter, and the inbox never kept it — but
     // nothing is left holding it either.
     envelope.raw = null;
     // `/secret set` says what it did itself, and is not put back: written out again it would be the value in the inbox
     // and the room's record. Telling the person it was taken, with an undo that does nothing, only confuses it.
-    if (keep) {
+    if (kept !== null) {
       log.info("credentials taken out of a message", { gateway: envelope.gatewayId, chat_id: envelope.chatId, taken: taken.map((secret) => secret.label) });
       return [];
     }
@@ -93,6 +135,37 @@ export class ChatSecrets {
     if (!this.remember(scope, envelope.senderId, original, taken)) return [];
     log.info("credentials taken out of a message", { gateway: envelope.gatewayId, chat_id: envelope.chatId, taken: taken.map((secret) => secret.label) });
     return taken.filter((secret) => !before.has(secret.handle.slice(1)));
+  }
+
+  /**
+   * The value of a `/secret set` this text is, and what stands before it. In a room it may open with whom it is for:
+   * a tag, or an agent's name as that agent is called, which routing takes off after this has been read.
+   */
+  private toKeep(text: string): { before: string; value: string } | null {
+    if (!/\/secret/i.test(text)) return null;
+    // Several, and in any order: "@NouvaHomeBot nouva, /secret set …", "nouva, nero, /secret set …".
+    let said = text;
+    for (let at = 0; at < MOST_ADDRESSED; at += 1) {
+      const keep = KEEP.exec(said);
+      if (keep) return { before: text.slice(0, text.length - said.length) + keep[1]!, value: keep[2]! };
+      // A name first: "@Nero | Infra Agent" is one, whose first word alone reads as a tag.
+      const named = this.agents().reduce((left, agent) => stripAddressPrefix(left, agent), said);
+      const rest = named.length < said.length ? named : afterAddress(said);
+      if (rest.length >= said.length) return null;
+      said = rest;
+    }
+    return null;
+  }
+
+  /**
+   * A model said with its provider, which may be called anything: the `glm-5.2` of `acme-token-plan:glm-5.2` is no secret.
+   * Only what was taken for one by the word before it: a key known by its own shape is a key behind any word. A plain
+   * password said so stays, since nothing tells it from a model's name.
+   */
+  private isModel(text: string, { start, value, pattern }: SecretMatch): boolean {
+    if (pattern.tier !== "context") return false;
+    const before = /(?<![\w.-])([\w.-]+):$/.exec(text.slice(Math.max(0, start - LONGEST_PROVIDER), start))?.[1];
+    return before !== undefined && this.isProvider(before) && !holdsKey(value, { hex: true });
   }
 
   /**

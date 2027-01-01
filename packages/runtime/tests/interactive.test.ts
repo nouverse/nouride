@@ -13,6 +13,7 @@ import { existsSync } from "node:fs";
 import {
   shellQuote,
   spawnInteractive,
+  spawnLongLived,
   withBackgroundPriority,
   withLimits,
 } from "../src/process.ts";
@@ -173,6 +174,21 @@ describe("spawnInteractive", () => {
     }
   });
 
+  test("what nobody reads is not taken in as fast as it can be printed", async () => {
+    const proc = spawnInteractive(["yes", "hello"], { tty: false, maxBufferBytes: 4096 });
+    try {
+      await eventually(() => proc.drain().includes("earlier output dropped"), 4_000, "a drain past the ceiling");
+      const [began, before] = [performance.now(), process.cpuUsage()];
+      const gone = (): number => performance.now() - began;
+      await eventually(() => gone() >= 1_000, 4_000, "a second of it");
+      const { user, system } = process.cpuUsage(before);
+      // A whole core went into it for as long as the session was open.
+      expect((user + system) / 1_000 / gone()).toBeLessThan(0.5);
+    } finally {
+      proc.kill();
+    }
+  });
+
   test("drain clears, so the same output is never read twice", async () => {
     const proc = spawnInteractive(["cat"], { tty: false });
     try {
@@ -282,6 +298,18 @@ describe("background priority", () => {
     const [program, ...args] = scored;
     const out = spawnSync(program!, args, { encoding: "utf8" });
     expect(out.stdout.trim()).toBe("500");
+  });
+
+  // A coding CLI is an agent's whole shell, and what it starts has the score it has.
+  test.skipIf(!hasChoom)("so is what stays: a coding CLI, an MCP server, a program held in a terminal, and all each starts", async () => {
+    const env = { PATH: process.env.PATH ?? "/usr/bin:/bin" };
+    const score = ["sh", "-c", "sh -c 'cat /proc/self/oom_score_adj'"];
+    const server = spawnLongLived(score, { env });
+    const said: string[] = [];
+    for await (const line of server.lines()) said.push(line);
+    expect(said).toEqual(["500"]);
+    const held = spawnInteractive(score, { env, tty: false });
+    expect((await drainUntil(held, "\n")).trim()).toBe("500");
   });
 
   test("and the wrapped command actually runs", async () => {

@@ -14,9 +14,11 @@ import { truncateContext } from "@/modules/llm/context.ts";
 import { outputCap } from "@/modules/llm/output-cap.ts";
 import { carriesAudio, resolveAudio, withoutAudio } from "@/modules/llm/audio.ts";
 import { resolveImages } from "@/modules/llm/images.ts";
+import { chatCounted } from "@/modules/llm/metered.ts";
 import { foldDefinitions } from "@/modules/tools/fold.ts";
 import { withoutForgedSections } from "@/modules/llm/prompt/index.ts";
 import { createReasoningStream } from "@/modules/llm/reasoning.ts";
+import { withNote } from "./cut-off.ts";
 import { failedBecause, fallbackNote } from "./fallback-holds.ts";
 import { createGenerationProgress } from "@/modules/llm/progress.ts";
 import { tailOf } from "./request-tail.ts";
@@ -78,6 +80,15 @@ interface ProviderAnswer {
   counted?: { input: number; messages: number };
 }
 
+/** What a turn's closing call came back with (`wrapUp`). */
+export interface Closing {
+  text: string;
+  /** Its words stopped at the output limit: they end in the middle. */
+  cut?: true;
+  /** No words came of it: `text` is the daemon's sentence for that, which a person reads and no asking agent does. */
+  wordless?: true;
+}
+
 /**
  * The conversation as a provider is told it: a digest of its root session's id, never the id. A session's id is built
  * from the agent, the gateway and the chat, and a chat's id is a person's account or phone number on its platform.
@@ -128,6 +139,11 @@ export class ProviderCaller {
     const effort = req.effort ?? req.agent.config.llm.effort;
     if (!effort) return {};
     return req.effort ? { effort, onEffortRefused: (refusal) => this.refusedEffort.set(req, refusal) } : { effort };
+  }
+
+  /** Who a request of this turn is from. The conversation is the root one: a `delegate` helper's requests share its parent's prefix, and its cache. */
+  private identityOf(req: TurnRequest): NonNullable<ChatParams["identity"]> {
+    return { agentId: req.agent.config.id, conversation: conversationKey(req.sessionId) };
   }
 
   /** The model this turn's next call goes to: its fallback once it has fallen back, else `/model`'s, else the agent's. */
@@ -186,10 +202,7 @@ export class ProviderCaller {
     const note = this.pendingNote.get(req);
     if (!note) return messages;
     this.pendingNote.delete(req);
-    const last = messages.at(-1);
-    if (!last || last.role === "assistant") return [...messages, { role: "user", content: note }];
-    const content = typeof last.content === "string" ? `${last.content}\n\n${note}` : [...last.content, { type: "text" as const, text: `\n\n${note}` }];
-    return [...messages.slice(0, -1), { ...last, content }];
+    return withNote(messages, note);
   }
 
   /**
@@ -381,8 +394,7 @@ export class ProviderCaller {
       model: this.modelFor(req),
       system: prompt.blocks,
       messages: resolved,
-      // The conversation is the root one: a `delegate` helper's requests share its parent's prefix, and its cache.
-      identity: { agentId: agent.config.id, conversation: conversationKey(req.sessionId) },
+      identity: this.identityOf(req),
       // Read now, at every request, so a note written in the step before is in this one (`ChatParams.tail`) — after who
       // is speaking, which is sent there too, out of the cached prefix (`BuiltPrompt.situation`).
       ...tailOf(prompt, req, messages),
@@ -395,8 +407,7 @@ export class ProviderCaller {
     };
 
     if (!this.deps.llm.streaming.enabled) {
-      const response = await provider.chat(params);
-      counted(response.usage, response.model);
+      const response = await chatCounted(provider, params, counted);
       return answer(response.text, response.toolCalls, response.stopReason, response.cutAtLimit === true);
     }
 
@@ -503,7 +514,7 @@ export class ProviderCaller {
       /** A tool ended the turn on purpose — a job it started — rather than the turn running out of road. */
       asked?: boolean;
     } = {},
-  ): Promise<string> {
+  ): Promise<Closing> {
     const notApproved = how.notApproved ?? 0;
     const fields = {
       agent_id: req.agent.config.id, turn_id: req.turnId,
@@ -547,10 +558,13 @@ export class ProviderCaller {
      * kicks off a job now always wraps up, so every screenshot sent to an agent that starts one hit
      * it.
      */
+    const counted = (delta: TokenUsage, model: string): void => this.record(usage, delta, req.agent, model, this.profileFor(req));
     const request = async (offered: boolean) =>
-      await this.providerFor(req).chat({
+      await chatCounted(this.providerFor(req), {
         model: this.modelFor(req),
         system: prompt.blocks,
+        // The turn's own conversation, as its other requests say it: what an endpoint routes and caches by.
+        identity: this.identityOf(req),
         // Audio too — the lesson above, not relearned: a voice-note turn that reached the wrap-up would
         // otherwise die in the serializer on its `audio_ref`.
         messages: await resolveAudio(
@@ -577,7 +591,7 @@ export class ProviderCaller {
         maxTokens: outputCap(req.agent.config.llm.maxTokens, this.modelFor(req), this.deps.llm.limits.maxTokensPerTurn, this.deps.outputOf?.(this.modelFor(req)) ?? null),
         ...(req.signal ? { signal: req.signal } : {}),
         onRetry: this.retrying,
-      });
+      }, counted);
     // Through the agent's fallbacks, as the turn's other calls are — the next ask goes to the pair that answered.
     const ask = async (offered: boolean): Promise<ChatResponse> => {
       try {
@@ -589,24 +603,29 @@ export class ProviderCaller {
     };
 
     let response = await ask(true);
-    this.record(usage, response.usage, req.agent, response.model, this.profileFor(req));
     // An endpoint that does not honour `none` can still answer with a call and no words: asked once more with the tools
     // withheld, as this did before, so silence is never what comes back.
-    if (!response.text && response.toolCalls.length > 0) {
+    if (!response.text.trim() && response.toolCalls.length > 0) {
       response = await ask(false);
-      this.record(usage, response.usage, req.agent, response.model, this.profileFor(req));
     }
-    if (response.text) return response.text;
-
-    // Twice-empty is possible, and silence is the one answer this must never return. What it says is
-    // the difference between a useful message and the guess this replaced: the approval hint appears
-    // only when an approval was actually refused this turn.
-    if (notApproved > 0) {
-      return (
-        "I stopped without finishing that. A tool call did not get past the approval gate: it was " +
-        "denied, it expired, or there was nobody to ask. `nouride approvals` shows anything still waiting."
-      );
-    }
-    return "I did the work but could not put an answer together. Ask me again and I will summarize it.";
+    const cut = response.cutAtLimit === true;
+    if (response.text.trim()) return { text: response.text, ...(cut ? { cut } : {}) };
+    return { text: withoutWords({ notApproved, cut }), wordless: true };
   }
+}
+
+/**
+ * What a person reads where the closing call brought no words either: silence is the one answer it must never be. What it
+ * says is the difference between a useful message and the guess this replaced: an approval is named only when one was
+ * refused this turn, and work is not called done where the model ran out of room before it could say so.
+ */
+function withoutWords(why: { notApproved: number; cut: boolean }): string {
+  if (why.notApproved > 0) {
+    return (
+      "I stopped without finishing that. A tool call did not get past the approval gate: it was " +
+      "denied, it expired, or there was nobody to ask. `nouride approvals` shows anything still waiting."
+    );
+  }
+  if (why.cut) return "I ran out of room before I could put an answer together, so part of this may not be done. Ask me what I got done, or for a smaller piece of it.";
+  return "I did the work but could not put an answer together. Ask me again and I will summarize it.";
 }

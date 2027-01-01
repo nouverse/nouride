@@ -59,6 +59,8 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
     // From one of the install's own addresses: the daemon's words by their id, a person's on that phone without it.
     ownWords: ["from the other number:true", "typed on its phone:false"],
     ownSendKept: true,
+    // A voice note and a round video note are their sender speaking; a song they picked is a file.
+    recorded: ["audio:true", "audio:false", "video:true"],
     bothSaved: [true, true],
     // One reconnects on a socket of its own; the other's socket is not ended and still hands its messages up.
     aReconnect: { reconnected: true, shop: ["status:connecting"], home: ["message:for the home, after the shop reconnected"], shopsOldSocketEnded: true, homesSocketEnded: false, homeLinked: true },
@@ -110,4 +112,17 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
       openedAs: ["2.3000.1", "2.3000.2"],
     },
   });
+});
+
+/**
+ * A message sent while the number was not connected (a restart, an update, a dropped link) is delivered by WhatsApp
+ * once, with its receipt given, as `append` and not `notify`. Left there, its sender saw two ticks and got nothing.
+ */
+test("what was sent while the number was not connected is handed up with the time it was sent, and nothing that is not somebody writing", () => {
+  const run = spawnSync(process.execPath, [join(import.meta.dir, "fixtures/offline.ts"), dir], { encoding: "utf8", timeout: 30_000 });
+  expect(run.status).toBe(0);
+  expect(JSON.parse(run.stdout.trim().split("\n").at(-1) ?? "[]")).toEqual([
+    { id: "A1", text: "sent during the restart", timestamp: 1_700_000_000_000, quoted: "sent during the restart" },
+    { id: "A5", text: "sent now", timestamp: 1_700_000_000_000, quoted: "sent now" },
+  ]);
 });

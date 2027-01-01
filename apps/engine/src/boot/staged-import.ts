@@ -12,7 +12,7 @@
  * applied: seconds, on the disk that holds the store they are about to be in.
  */
 
-import { dirname, fileExistsSync, join, openAesGcm, randomBytes, readBytesSync, readTextFileSync, removePath, sealAesGcm, writeBytesSync } from "@nouride/runtime";
+import { dirname, fileExistsSync, join, openAesGcm, randomBytes, readBytesSync, readTextFileSync, removePath, sealAesGcm, WHOLE, writeBytesSync } from "@nouride/runtime";
 import type { StoredSecret } from "@nouride/secrets";
 import { createLogger } from "@nouride/shared";
 import { daemonKeyLayout } from "@/boot/secret-store.ts";
@@ -63,6 +63,15 @@ export function lastImportFailure(dataDir: string): { at: number; error: string;
   }
 }
 
+/**
+ * Said before an import begins, and taken back once it has ended: one stopped in the middle, by a power cut or by the
+ * person at its terminal, has moved a part of what this install held, and nothing else says so at the next start.
+ */
+export function importBegins(dataDir: string, kept: string, at: number): void {
+  const error = `It was stopped before it had ended. What this install held is in ${kept}.`;
+  writeBytesSync(join(installFolder(dataDir), FAILED), new TextEncoder().encode(JSON.stringify({ at, error, restored: false })), 0o600);
+}
+
 export const forgetImportFailure = (dataDir: string): void => removePath(join(installFolder(dataDir), FAILED));
 
 /**
@@ -100,12 +109,13 @@ export async function applyStagedImport(now: () => number = Date.now): Promise<"
   try {
     const manifest = JSON.parse(readTextFileSync(join(note.staging, "manifest.json"))) as ExportManifest;
     const sealed = join(note.staging, SECRETS);
-    const secrets = note.key ? (JSON.parse(new TextDecoder().decode(openAesGcm(Buffer.from(note.key, "hex"), readBytesSync(sealed)))) as Record<string, StoredSecret>) : null;
+    const secrets = note.key ? (JSON.parse(new TextDecoder().decode(openAesGcm(Buffer.from(note.key, "hex"), readBytesSync(sealed, WHOLE)))) as Record<string, StoredSecret>) : null;
     removePath(sealed);
     const kept = join(installFolder(dataDir), keptName(now()));
+    importBegins(dataDir, kept, now());
     const done = await applyImport({ opened: { ok: true, manifest, staging: note.staging, secrets }, config, configPath, kept, store: { env: { ...process.env }, layout: daemonKeyLayout({ dataDir, configPath }) }, now });
     if (!done.ok) return fail(done.error, done.restored);
-    removePath(join(installFolder(dataDir), FAILED));
+    forgetImportFailure(dataDir);
     log.info("the import left ready was applied", { from: manifest.version, kept });
     return "applied";
   } catch (err) {

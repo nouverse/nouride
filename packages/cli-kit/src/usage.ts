@@ -4,11 +4,15 @@
  * One screen, grouped the way the commands are actually reached for rather than alphabetically.
  */
 
+import { entryOf } from "@nouride/shared";
 import { hasFlag } from "./args.ts";
 import { BOLD, DIM, RESET, emit, plain, say, usageError } from "./ui.ts";
 
 /** The plurals the CLI dispatches to the same command. */
 export const COMMAND_ALIASES: Readonly<Record<string, string>> = { artifacts: "artifact", providers: "provider", secrets: "secret", webhooks: "webhook" };
+
+/** The command a typed word is, by its own name: `secrets` is `secret`. */
+export const commandNamed = (typed: string): string => entryOf(COMMAND_ALIASES, typed) ?? typed;
 
 /**
  * `nouride <command> <action>` with an action the command does not have: exit 2, with the command's own lines of
@@ -57,7 +61,7 @@ export function helpFor(command: string): void {
  * command takes, so this reads it rather than keeping a second copy per command.
  */
 export function usageFor(command: string): string | null {
-  const name = COMMAND_ALIASES[command] ?? command;
+  const name = commandNamed(command);
   const lines = usageText().split("\n");
   const picked: string[] = [];
   let inside = false;
@@ -72,10 +76,12 @@ export function usageFor(command: string): string | null {
 
 /**
  * The help a command line asks for in place of its command, which then runs nothing; null where it asks for none:
- * `--help` or `-h` anywhere before `--`. `argv` is `dispatchedArgv`'s. One function for the CLI, which answers it before
- * a command reads its words, and for the `nouride` tool, which asks nobody about a call that only shows how one is used.
+ * `--help` or `-h` anywhere before `--`, save inside the command `policy check` asks about. `argv` is
+ * `dispatchedArgv`'s. One function for the CLI, which answers it before a command reads its words, and for the
+ * `nouride` tool, which asks nobody about a call that only shows how one is used.
  */
-export function helpAsked([command, ...args]: readonly string[]): string | null {
+export function helpAsked([command, ...words]: readonly string[]): string | null {
+  const args = command === "policy" && words[0] === "check" ? words.slice(0, 2) : words;
   return command !== undefined && hasFlag(args, "--help", "-h") ? usageFor(command) : null;
 }
 
@@ -143,7 +149,7 @@ ${BOLD}Without a running daemon${RESET} ${DIM}(these read the install's own file
   nouride config explain <path>    What one config key is, and what it needs
   nouride policy                   What always asks, and what never does
   nouride policy check <command…>  Would this command be gated? Answers without running it.
-                                   After --, the words are the command's own: policy check -- ls --help
+                                   The words after check are the command's own, flags included.
   nouride pkg [status]             System packages: whether this box can install them, and with what
   nouride pkg check <install|remove|upgrade> <name…>   What it would change, changing nothing
   nouride pkg install|remove <name…>   From this host's repositories; protected packages are refused
@@ -174,7 +180,8 @@ ${BOLD}Talking to a running daemon${RESET}
                                    <version>; run by the daemon as the Models page's Update, then checked
   nouride agents uninstall <cli>   A coding CLI Nouride installed, taken off this server: the program only, its
                                    accounts stay signed in; its agents cannot answer until it is installed again
-  nouride acp [--agent <id>]       An agent in Zed or another ACP editor: the editor runs this, on this machine
+  nouride acp [--agent <id>] [--url <address>]   An agent in Zed, OpenBot or another app that speaks ACP, which runs
+                                   this itself; with a connected app's key in $NOURIDE_TOKEN, one of the Nouride there
   nouride agent <sleep|wake|reload> <id>    asleep, it takes no work until wake, a restart included
   nouride agent <enable|disable> <id>       written to config.toml, so it survives one
   nouride agent external <id> <cli> [--profile <name>]   a coding CLI answers it instead of its model
@@ -189,10 +196,10 @@ ${BOLD}Talking to a running daemon${RESET}
                                    commands may then do what that group may; rm <id> <group> takes it away
   nouride agent machine-group list <id>     the groups Nouride gave it
   nouride gateway [list]           Gateway connection status
-  nouride gateway add --platform <p> --name <n> --agent <id> --stdin
+  nouride gateway add|set --platform <p> --name <n> --agent <id> --stdin
                                    --token <value> inline instead (kept forever in the grant and the
                                    audit log), --token-secret <name> for one already stored,
-                                   --session-dir <path> for WhatsApp, --disabled to write it unconnected
+                                   --session-dir <path> for WhatsApp, --disabled to write it unconnected (set --enabled: on again)
   nouride gateway rm <id>
   nouride gateway restart <id> --then "<follow-up>" [--in <seconds>] [--gateway <id> --chat <id> --agent <id>]
                                    --then is how an agent comes back to check; --no-then for a person watching
@@ -241,7 +248,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride jobs log|kill <id>
   nouride mission [list] [--all]   Missions: what needs you first, then what runs, drafts, and the last five ended
   nouride mission show <id>        One mission: its goal, checks, checklist, limits and report
-  nouride mission stop|pause|continue|accept <id> [text]
+  nouride mission stop|pause|continue|accept <id> [text]   accept --outside "<where>": done another way, its checks not run
   nouride mission answer <id> <answer>
   nouride mission tell <id> <words> Tell a mission something while it works: read before its next step
   nouride mission delete <id> [--force]
@@ -298,7 +305,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride access mode [allowlist|pair]   What happens to somebody new; no word says which is in force
   nouride access approve <code> [--me | --as <person key> | --new "<name>"]
                                    Approve a pairing request, and say who they are
-  nouride access allow <gateway:sender> [--name <name>]   Let somebody in before they ask
+  nouride access allow <gateway:sender> [--name <name>]   Let somebody in before they ask: +62812…, an id or @username
   nouride access allow --from <file|-> --gateway <connection> [--dry-run]
                                    A whole list of them, one a line (a phone number for WhatsApp)
   nouride access deny|block <gateway:sender>
@@ -311,8 +318,9 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride memory episodes [words] [--agent <id>] [--person <key>] [--tag <tag>] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--status raw|summarized|compacted] [--limit N]
   nouride memory show <episode>    One conversation, whole
   nouride memory pass              Run the nightly pass now: cut today's conversations and file them
-  nouride memory proposals         What the nightly pass proposed and waits for you
-  nouride memory approve|deny <id>
+  nouride memory proposals         What waits for you: changes the nightly pass proposed, facts that disagree, old plans
+  nouride memory approve|deny <id> Apply a change, or not; of an old plan: remove it, or say it still holds
+  nouride memory keep <id> 1|2|both   Of two facts that disagree, the one that is true
   nouride memory changes [--person <key>]   What memory changed, and why, newest first
   nouride memory failed            Conversations the pass could not file
   nouride memory retry [<episode>] Try those again on the next pass
@@ -372,7 +380,10 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride mcp logout --server <name> [--agent <id>]   Delete a login; the servers using it wait for one again
   nouride mcp-server               Nouride as an MCP server for other tools (Claude Code, VS Code): on/off, tokens
   nouride mcp-server on|off
-  nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes memory,memory:write,personas] [--ttl <days>]
+  nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes <scope,scope>] [--ttl <days>]
+                                   Scopes: agents, missions, missions:start, schedules, approvals, memory,
+                                   memory:write, sessions, personas, exec, admin, secrets. With none named it has
+                                   agents alone
   nouride mcp-server token list|revoke <id>
   nouride auth device --name "<label>"   A sign-in for a Home app on this machine that does not expire:
                                    printed once, traded for a session, revoked on the Users page. Refused to an agent

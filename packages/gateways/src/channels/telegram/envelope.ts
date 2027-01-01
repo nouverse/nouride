@@ -20,6 +20,14 @@ export function foldChatId(chatId: number | string, threadId: number | undefined
   return threadId ? `${chatId}:${threadId}` : String(chatId);
 }
 
+/**
+ * The chat a message is in, its forum topic folded in. A thread id alone is not a topic: in a group without topics a
+ * reply carries the reply chain's, and folding that in made every reply a new, empty conversation.
+ */
+export function chatIdOf(message: { chat: { id: number }; message_thread_id?: number; is_topic_message?: boolean }): string {
+  return foldChatId(message.chat.id, message.is_topic_message ? message.message_thread_id : undefined);
+}
+
 /** A group's or a channel's title — its name on Telegram (0.7.24). Nothing for a one-to-one: a person is not a room. */
 export function telegramRoomTitle(chat: { type: string; title?: string }): string | undefined {
   if (chat.type === "private") return undefined;
@@ -61,6 +69,20 @@ export function usernameAlso(from: { username?: string } | undefined): { senderA
   return from?.username ? { senderAlso: [`@${from.username.toLowerCase()}`] } : {};
 }
 
+/**
+ * What to say where Telegram keeps back who wrote a message: an admin who remains anonymous writes as the group, and
+ * anybody with a channel may write as that. Either comes from a bot of Telegram's own. A post that a channel's group is
+ * handed by itself does not: nobody wrote that one to us.
+ */
+export function hiddenSender(message: Pick<Message, "from" | "sender_chat" | "chat">): { senderHidden?: string } {
+  if (!message.from?.is_bot || !message.sender_chat) return {};
+  const [name, way] =
+    message.sender_chat.id === message.chat.id
+      ? ["the group's", "Turn off “Remain anonymous” in your admin rights here"]
+      : ["a channel's", "Pick your own account beside the message box"];
+  return { senderHidden: `I can't tell who wrote this, because it was sent in ${name} name, so I don't answer it. ${way}, then send it again.` };
+}
+
 /** Who wrote it, as a person reads a name — their name, else their username. */
 export function displayName(from: { first_name?: string; last_name?: string; username?: string } | undefined): string {
   return [from?.first_name, from?.last_name].filter(Boolean).join(" ") || from?.username || "unknown";
@@ -83,11 +105,12 @@ export function telegramEnvelope(message: Message, self: TelegramSelf): MessageE
     gatewayId: self.gatewayId,
     // A topic thread is a separate conversation, so it belongs in the id that keys the
     // session — otherwise every topic in a forum group shares one context.
-    chatId: foldChatId(message.chat.id, message.message_thread_id),
+    chatId: chatIdOf(message),
     chatType: chatTypeOf(message.chat.type),
     senderId: String(message.from?.id ?? message.chat.id),
     ...usernameAlso(message.from),
     ...(message.from?.is_bot ? { senderIsBot: true } : {}),
+    ...hiddenSender(message),
     senderName: displayName(message.from),
     text,
     ...quotedContext(message),

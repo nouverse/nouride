@@ -524,8 +524,8 @@ export const DEFAULT_CONFIG: GlobalConfig = {
     // Off: it needs a provider that embeds, and naming one is a decision about where text is sent.
     semantic: { enabled: false, provider: "", model: "", dimensions: 512 },
   },
-  // Off: turning it on opens memory to whoever holds a token, and that is a decision, not a default.
-  mcpServer: { enabled: false },
+  // Off: turning it on opens agents and memory to whoever holds a token, and that is a decision, not a default.
+  mcpServer: { enabled: false, maxWaitSeconds: 90 },
   // Empty by default: a fresh install has no idea who its operator is, and inventing an entry would
   // be a config that looks wired and is not.
   people: [],

@@ -59,7 +59,7 @@ describe("a 401 that is not an OAuth server asking for a login", () => {
   test("no challenge: the server's own answer, with its code, and no login waits", async () => {
     const { status, waiting } = await statusOf(crm(refusing()));
     expect(waiting).toEqual([]);
-    expect(status).toEqual([{ agentId: "nouva", server: "fake", connected: false, tools: 0, schemaBytes: 0, error: expect.stringContaining('HTTP 401 (the server rejected the credential): {"error":"sender_required"}') }]);
+    expect(status).toEqual([{ agentId: "nouva", server: "fake", connected: false, tools: 0, schemaBytes: 0, error: expect.stringContaining("HTTP 401 (the server rejected the credential): sender_required") }]);
   });
 
   test("a header secret the server refuses: its answer, not a login (the server has a key of its own)", async () => {

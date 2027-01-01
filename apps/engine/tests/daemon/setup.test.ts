@@ -24,6 +24,7 @@ import { SetupService, SETUP_PROFILE } from "@/modules/setup/service.ts";
 /** The secret a profile the wizard makes names: the Models page's rule, one writer for both. */
 const SETUP_SECRET = `${SETUP_PROFILE}_api_key`;
 import { probeProvider } from "@/modules/setup/probe.ts";
+import { probed } from "@/modules/web/control/plain.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { everyBuiltinToolName } from "../helpers.ts";
 
@@ -161,6 +162,17 @@ describe("probeProvider", () => {
       fetchImpl: fakeFetch(200, { models: ["a"] }),
     });
     expect(result).toMatchObject({ ok: true, models: [] });
+  });
+
+  test("an address that answers with a web page says it is no model list, in the form's words too", async () => {
+    const result = await probeProvider({
+      kind: "openai",
+      baseUrl: "https://x.example",
+      apiKey: "k",
+      fetchImpl: (async () => new Response("<html>Welcome</html>")) as unknown as typeof fetch,
+    });
+    expect(result).toMatchObject({ ok: false, why: "unreadable", error: "https://x.example/models did not answer with a model list. Check the base URL: it usually ends in /v1." });
+    expect(probed(result).plain).toContain("was not a list of models");
   });
 
   test("anthropic is asked with the header its API requires", async () => {

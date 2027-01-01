@@ -7,7 +7,7 @@
  * on something else now — it does nothing and says so, rather than accepting a mission the person never looked at again.
  */
 
-import type { ButtonPress, MessageButton, PressAnswer } from "@nouride/shared";
+import { actsIn, type ButtonPress, type MessageButton, type PressAnswer } from "@nouride/shared";
 import type { MissionWaitKind } from "@nouride/wire";
 import { pressedCard } from "./cards.ts";
 import type { MissionsDeps } from "./deps.ts";
@@ -68,7 +68,7 @@ export function buttonsFor(mission: Pick<Mission, "id" | "status" | "waitKind" |
 
 /** Where a mission's buttons may be pressed, and by whom — its chat, and in a room the person who started it or an admin. */
 export function pressRefusal(mission: Pick<Mission, "chatId" | "startedBy">, press: Pick<ButtonPress, "gatewayId" | "chatId" | "chatType" | "senderId">, isAdmin: (who: { gatewayId: string; senderId: string }) => boolean): string | null {
-  if (mission.chatId !== press.chatId) return "That mission does not report to this chat.";
+  if (!actsIn(press, mission.chatId)) return "That mission does not report to this chat.";
   if (press.chatType !== "dm" && mission.startedBy !== press.senderId && !isAdmin(press)) return "Only the person who started this mission, or an admin, can answer it.";
   return null;
 }
@@ -83,6 +83,15 @@ export interface ActionPressDeps {
 const DONE: Record<Verb, string> = { accept: "accepted", continue: "told to go on", stop: "stopped" };
 /** The sign its title wears once pressed, as the notice of the same news has it. */
 const SIGNS: Record<Verb, string> = { accept: "✓", continue: "▶", stop: "✗" };
+
+/** What a press did, and the sign that goes with it: one that has not run is started or dropped, as its buttons say. */
+function whatItDid(mission: Pick<Mission, "startedAt" | "waitKind">, verb: Verb): { what: string; sign: string } {
+  const neverRan = mission.startedAt === null;
+  if (neverRan && verb === "stop") return { what: "dropped", sign: SIGNS.stop };
+  // One paused while it was queued goes back into the queue.
+  if (neverRan && mission.waitKind !== "paused") return { what: "started", sign: SIGNS.continue };
+  return { what: DONE[verb], sign: SIGNS[verb] };
+}
 
 /** A mission's words after a press, as a card's state starts: with a capital. */
 const stated = (words: string): string => `${words[0]!.toUpperCase()}${words.slice(1)}`;
@@ -111,10 +120,10 @@ export class ActionPresses {
       return { notice: `${name} has moved on (${now}), so this button no longer applies.`, ...settledIn(page, `${name}: ${moved}.`, pressedCard(mission, "▶", stated(moved))) };
     }
     const who = press.senderName || press.senderId;
-    const as = { gatewayId: press.gatewayId, senderId: press.senderId };
-    const acted = verb === "accept" ? this.deps.missions.accept(mission.id, who, as) : verb === "continue" ? this.deps.missions.continueMission(mission.id, inChat(who, press), { as }) : this.deps.missions.stop(mission.id, who);
+    const { what, sign } = whatItDid(mission, verb);
+    const as = { gatewayId: press.gatewayId, senderId: press.senderId, on: press.messageId };
+    const acted = verb === "accept" ? this.deps.missions.accept(mission.id, who, as) : verb === "continue" ? this.deps.missions.continueMission(mission.id, inChat(who, press), { as }) : this.deps.missions.stop(mission.id, who, press.messageId);
     if ("refused" in acted) return { notice: acted.refused };
-    const what = verb === "accept" && mission.startedAt === null ? "started" : DONE[verb];
-    return { notice: `${name} ${what}.`, ...settledIn(page, `${name}: ${what} by ${who}.`, pressedCard(mission, what === "started" ? "▶" : SIGNS[verb], `${stated(what)} by ${who}`)) };
+    return { notice: `${name} ${what}.`, ...settledIn(page, `${name}: ${what} by ${who}.`, pressedCard(mission, sign, `${stated(what)} by ${who}`)) };
   }
 }

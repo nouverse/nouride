@@ -14,6 +14,7 @@
  */
 
 import { describeStatus, type AgentActivity, type AgentRuntimeStatus, type AgentStatus, type ApprovalRequest, type GatewayPresence } from "@nouride/shared";
+import { isDirectChat } from "@/modules/gateways/app.ts";
 import type { PipelineDeps } from "./deps.ts";
 
 export { describeStatus };
@@ -112,7 +113,8 @@ export function statusOf(
   // A turn past its answer only tidies up (its name, a compaction): the bar read at its end said "Working" under it.
   const turns = running.filter((turn) => turn.agentId === agentId && !turn.answered);
   const jobs = deps.jobs?.runningWith(agentId) ?? [];
-  const asking = deps.approvals.pending(agentId);
+  // Not what a connected app asks to do by itself as this agent: the app waits for that, and the agent does not.
+  const asking = deps.approvals.pending(agentId).filter((request) => !isDirectChat(request.chatId));
   return agentStatus({
     state: deps.registry.status(agentId),
     enabled: agent?.config.enabled ?? false,

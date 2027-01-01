@@ -142,12 +142,31 @@ export class MemoryStateStore {
    * facts made, and the pass's failed attempts at those conversations. Kept, Recent changes went on showing
    * a forgotten person's facts word for word for 90 days, and Gave up listed conversations that were gone.
    */
-  forget(what: { subject?: string; episodes?: readonly string[] }): void {
+  forget(what: { subject?: string; episodes?: readonly string[]; facts?: readonly { subject: string; text: string }[] }): void {
     const episodes = JSON.stringify(what.episodes ?? []);
     this.db.transaction(() => {
       if (what.subject !== undefined) this.db.prepare("DELETE FROM memory_changes WHERE subject = ?").run(what.subject);
       this.db.prepare("DELETE FROM memory_changes WHERE source IN (SELECT value FROM json_each(?))").run(episodes);
       this.db.prepare("DELETE FROM memory_attempts WHERE episode_id IN (SELECT value FROM json_each(?))").run(episodes);
+      // A fact that went, wherever else the feed quotes it: what it read, or one line of what a change replaced.
+      const quoted = this.db.prepare("DELETE FROM memory_changes WHERE subject = ? AND (text = ? OR instr(char(10) || previous || char(10), char(10) || ? || char(10)) > 0)");
+      for (const fact of what.facts ?? []) quoted.run(fact.subject, fact.text, fact.text);
+    });
+  }
+
+  /**
+   * Every recorded change about these subjects that `about` picks, by what it says or said before: its words put through
+   * `instead`, or the change gone when there is none. For a forgotten person, named in a change about somebody else.
+   */
+  scrubChanges(subjects: readonly string[], about: (text: string) => boolean, instead: ((text: string) => string) | null): void {
+    const rows = this.db
+      .prepare<{ id: string; text: string; previous: string | null }>("SELECT id, text, previous FROM memory_changes WHERE subject IN (SELECT value FROM json_each(?))")
+      .all(JSON.stringify(subjects));
+    this.db.transaction(() => {
+      for (const row of rows.filter((change) => about(change.text) || about(change.previous ?? ""))) {
+        if (!instead) this.db.prepare("DELETE FROM memory_changes WHERE id = ?").run(row.id);
+        else this.db.prepare("UPDATE memory_changes SET text = ?, previous = ? WHERE id = ?").run(instead(row.text), row.previous === null ? null : instead(row.previous), row.id);
+      }
     });
   }
 

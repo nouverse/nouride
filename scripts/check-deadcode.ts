@@ -66,6 +66,9 @@ export const TEST_ONLY_EXPORTS: Readonly<Record<string, Readonly<Record<string, 
   "apps/cli/src/commands/access.ts": {
     ACCESS_CHANGES: "the verbs that change somebody's standing; own-cli-verbs.test.ts holds @nouride/policy's copy to it",
   },
+  "apps/dashboard/src/commons/cat/sprite.ts": {
+    forgetSprites: "a cat is drawn once and kept as module state; the mount harness drops each after its test, or a file drawing on a canvas of its own is handed one from another's",
+  },
   "apps/dashboard/src/commons/lib/shell-worker.ts": {
     forgetNewBuild: "whether a new build waits on a reload is module state; the mount harness clears it after each test",
   },

@@ -107,7 +107,7 @@ export interface WebDeps {
   mountHooks?: (app: Hono) => void;
   /** `/s/artifacts/<id>` — a guest link to a copy of an artifact (`artifact-guest.ts`). Outside `/api` for the reason hooks are. */
   mountArtifactGuest?: (app: Hono) => void;
-  /** `POST /mcp` — memory for other tools, by its own tokens. Outside `/api` for the reason hooks are. */
+  /** `/mcp` and the addresses an app signs in to it by: Nouride for other apps, by tokens of their own. Outside `/api` for the reason hooks are. */
   mountMcp?: (app: Hono) => void;
   /**
    * `/llm-gateway/*` — the bundled gateway's dashboard, shown as a page of this one. Only on a build
@@ -355,10 +355,10 @@ export function bindWebServer(config: GlobalConfig, startedAt: number, progress:
      * The login limiter counts failures per address, and `x-forwarded-for` is written by whoever
      * sent the request — so trusting it means an attacker sets a fresh value per attempt and the
      * per-address rule counts to one forever. `c.env.peerAddress` is the socket, which they cannot
-     * choose; `c.env.clientAddress` is the same unless the socket is a proxy named in
-     * `[dashboard] trusted_proxies`, and then the address that proxy was asked by
-     * (`client-address.ts`). Behind a proxy not named there it is the proxy's address for
-     * everybody, which is why the *account* rule exists alongside it rather than instead of it.
+     * choose; `c.env.clientAddress` is what is counted: that address, or its network where it is an
+     * IPv6 one. Where the socket is a proxy named in `[dashboard] trusted_proxies`, it is the address
+     * that proxy was asked by (`client-address.ts`). Behind a proxy not named there it is the proxy's
+     * for everybody, which is why the *account* rule exists alongside it rather than instead of it.
      */
     port: config.dashboard.port,
     hostname: config.dashboard.host,
@@ -380,7 +380,7 @@ export function bindWebServer(config: GlobalConfig, startedAt: number, progress:
 }
 
 /** Paths whose callers read JSON: everything but a page gets the `{ error, note }` a client knows how to print. */
-const API_PATHS = /^\/(api|hooks|mcp)(\/|$)/;
+const API_PATHS = /^\/(api|hooks|mcp|oauth|\.well-known)(\/|$)/;
 
 /**
  * What a request gets while the daemon starts. `Retry-After` on all of it: each is a "not yet", never a "no".

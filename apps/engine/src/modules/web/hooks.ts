@@ -32,6 +32,7 @@ import { createLogger } from "@nouride/shared";
 import { rateLimiter, retryAfterSeconds } from "@nouride/rate-limit";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
 import type { CronScheduler } from "@/modules/cron/scheduler.ts";
+import { bodyOf } from "./body.ts";
 import { TEST_HEADER, type HookTests } from "./hook-reach.ts";
 import { publicBase } from "./links.ts";
 
@@ -85,7 +86,8 @@ export function webhookUrl(
   // `0.0.0.0` is a bind address, not somewhere anyone can connect to. Shown as localhost because
   // that is at least true from the machine the daemon is on.
   const host = dashboard.host === "0.0.0.0" || dashboard.host === "::" ? "localhost" : dashboard.host;
-  return { url: `http://${host}:${dashboard.port}/hooks/${token}`, guessed: true };
+  // An IPv6 address stands in square brackets in a URL: without them its colons read as the port's.
+  return { url: `http://${host.includes(":") ? `[${host}]` : host}:${dashboard.port}/hooks/${token}`, guessed: true };
 }
 
 export interface HooksDeps {
@@ -134,9 +136,13 @@ export function mountHooks(app: Hono, deps: HooksDeps): void {
       );
     }
 
-    const body = await readBody(c.req.raw);
+    const body = await bodyOf(c.req.raw, MAX_BODY_BYTES);
     if (body === null) {
       return c.json({ error: `the body is larger than the ${MAX_BODY_BYTES} byte limit` }, 413);
+    }
+    if (body === undefined) {
+      log.warn("webhook refused: its sender went away before all of it came", { job: job.id });
+      return c.json({ error: "the body did not come whole" }, 400);
     }
 
     /**
@@ -171,14 +177,14 @@ export function mountHooks(app: Hono, deps: HooksDeps): void {
     }
 
     /**
-     * Asked before starting, because the start is not awaited and its refusal would never reach the
-     * caller: this answered 202 *accepted* for a delivery `runNow` then refused — the job still
-     * running — and no run was recorded anywhere, so the event simply vanished. Checked here and
-     * acted on in the same tick, so no other request can start the job in between.
+     * Asked before starting, because the start is not awaited and its refusal would never reach the caller: this
+     * answered 202 *accepted* for a delivery `runNow` then refused, and no run was recorded anywhere. Acted on in the
+     * same tick, so no other request can start the job in between.
      */
-    if (deps.cron.scheduler.isRunning(job.id)) {
-      log.info("webhook refused: the job is still running", { job: job.id, source });
-      return c.json({ job: job.id, accepted: false, reason: "that job is already running" }, 409);
+    const refused = deps.cron.scheduler.refusal(job.id);
+    if (refused) {
+      log.info("webhook refused", { job: job.id, source, reason: refused.result });
+      return c.json({ job: job.id, accepted: false, reason: refused.result }, refused.notLive ? 503 : 409);
     }
 
     // Not awaited, and its rejection is handled rather than left to the process: `execute` records
@@ -189,19 +195,4 @@ export function mountHooks(app: Hono, deps: HooksDeps): void {
 
     return c.json({ job: job.id, accepted: true }, 202);
   });
-}
-
-/**
- * The body as text, or null when it is over the cap.
- *
- * Checked against `content-length` first and then against what actually arrived, because the header
- * is written by the caller and a request that lies about its length is exactly the request this cap
- * exists for.
- */
-async function readBody(request: Request): Promise<string | null> {
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return null;
-
-  const text = await request.text().catch(() => "");
-  return text.length > MAX_BODY_BYTES ? null : text;
 }

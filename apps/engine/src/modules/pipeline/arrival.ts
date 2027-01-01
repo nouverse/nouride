@@ -8,7 +8,7 @@
  * its budget.
  */
 
-import { parseCommand, type HookRegistry } from "@/modules/hooks/registry.ts";
+import type { HookRegistry } from "@/modules/hooks/registry.ts";
 import type { Gateway, MessageEnvelope } from "@nouride/shared";
 import { messageAttachmentRefs } from "@/modules/attachments/chat-attachments.store.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
@@ -21,6 +21,7 @@ import { arriveEdit, type EditLedger } from "./edits.ts";
 import type { InboxDesk } from "./inbox-desk.ts";
 import type { RoomMemory } from "./room-memory.ts";
 import { quotedOf } from "./quoted.ts";
+import { commandIn } from "./command-in.ts";
 import { isSideQuestion } from "./side-question.ts";
 import { steerOnArrival } from "./steer-accept.ts";
 import { keepPersonMessage } from "./archive-said.ts";
@@ -120,7 +121,7 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
    * connection a copy of it arrives. The files of a burst it was folded into are taken back out by the side question
    * itself (`side-files.ts`).
    */
-  if (envelope.attachments?.length && !isSystemEvent(envelope) && !isSideQuestion(envelope.text)) {
+  if (envelope.attachments?.length && !isSystemEvent(envelope) && !isSideQuestion(envelope)) {
     const refs = messageAttachmentRefs(envelope, envelope.id, envelope.attachments.length);
     envelope.attachments.forEach((attachment, index) => {
       parts.deps.attachmentIndex?.register({
@@ -160,6 +161,8 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
   // for after a restart, the line about that restart was a hand-over to the next one, and woke whom it tagged.
   if (parts.turnContext.voice.wroteInbound(envelope)?.said) return;
   if (!parts.admission.admit(envelope)) return;
+  // Before anything is kept of them, or a turn asks who they are.
+  if (!isSystemEvent(envelope)) parts.deps.learnAccount?.(envelope, parts.admission.strangerOf(envelope) !== undefined);
   tellTaken(parts.deps, gateway, envelope, taken, strangerTold(parts.admission, envelope));
   if (!parts.inbox.intake(envelope)) return;
   // A direct chat's message once its sender is let in, before it is steered into a turn, batched or taken as a command:
@@ -180,7 +183,7 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
   void gateway.markRead?.(envelope.chatId, envelope.id).catch(() => {});
   // Read by the turn already at work in this one-to-one chat, at its next step — `steering.ts` — or, past what one
   // turn reads, left to wait for it with its sender told so (`steer-accept.ts`).
-  const isCommand = (text: string) => parts.hooks.has(parseCommand(text)?.command ?? "");
+  const isCommand = (text: string) => parts.hooks.has(commandIn(envelope, text)?.command ?? "");
   // Not a stranger's on an open agent's connection: each message of theirs is counted where its turn is begun (`open-door.ts`).
   if (parts.deps.config.queue.steer && !parts.admission.strangerOf(envelope) && steerOnArrival(parts.turnContext, envelope, { isCommand, gateway })) return;
   parts.batcher.accept(envelope);

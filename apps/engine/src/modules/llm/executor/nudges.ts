@@ -6,6 +6,7 @@
  */
 
 import { sha256Text } from "@nouride/runtime";
+import { commandOf } from "@nouride/shared";
 
 /** What the loop already knows about the calls before this one. */
 interface Step {
@@ -200,9 +201,31 @@ export function nudgeRead(note: string): string {
   return `${NUDGE_READ}${said.split(/(?<=\.)\s/)[0] ?? said}`;
 }
 
-/** The same call answered the same this many times in a row: told it will not change; at the second figure, the turn ends. */
+/** The same call answered the same this many times with nothing new done between: told it will not change; at the second figure, the turn ends. */
 const SAME_ANSWER_NOTE_AT = 3;
 export const SAME_ANSWER_END_AT = 5;
+
+/** A command that only lets time pass, or says a line to itself. */
+const PASSES_TIME = /^(?:|sleep [\d.]+[smhd]?|wait|true|:|date(?: -u)?(?: ['"]?\+[^&|<>`$()]*)?|echo\b[^&|<>`$()]*)$/;
+
+/** What stands in quotes or behind a backslash, also where it holds what ends a command or begins a note, and a note to the end of its line. */
+const QUOTED_OR_NOTE = /"(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S]#*|(?<=^|[\s;&|()])#.*/g;
+
+/** A line with each quoted part as one plain letter, `$` where the shell may run something in it, and with no notes. */
+const plainly = (command: string): string =>
+  command.replace(QUOTED_OR_NOTE, (part) => (part.startsWith("#") ? "" : !part.startsWith("'") && /[$`]/.test(part) ? "$" : "+"));
+
+/** One command of a line without the folder of its program, and what it sends nowhere. */
+function bare(part: string): string {
+  const said = part.trim().split(/\s+/).join(" ");
+  return said.replace(/^(?:\/usr)?\/bin\//, "").replace(/ [12&]?>>? ?\/dev\/null(?= |$)/g, "").replace(/ 2>&1(?= |$)/g, "");
+}
+
+/** Whether a call does nothing but wait: each part of its command does, and it has one. */
+function onlyWaits(call: { arguments: Record<string, unknown> }): boolean {
+  const command = commandOf(call.arguments);
+  return command !== null && command !== undefined && plainly(command).split(/&&|[;\n]/).every((part) => PASSES_TIME.test(bare(part)));
+}
 
 /**
  * The same call, answered the same, again and again — polling, inside one turn, for something that only ever arrives
@@ -211,15 +234,22 @@ export const SAME_ANSWER_END_AT = 5;
  * On the live box (0.8.0) a mission whose call was parked for a person ran `nouride approvals` 40 times in one turn —
  * 1.5M tokens — waiting for an answer that comes as a message of its own; told in the parked result not to, it did
  * anyway. A call whose answer changes is never counted, so waiting on a service that comes up is not in its way.
+ *
+ * Nor is one that is made again because the work went on: a call never made before in the turn begins every count anew.
+ * Each file edited and the types checked after it, the check says nothing each time, and that is the answer looked for:
+ * counted over the whole turn, it ended the turn at the fifth file of eight. Calls made in turns, waiting between two
+ * looks, and the same few files read over and over, are all repeats, and are counted as one alone is. A wait is no work
+ * however long it is: `sleep 1`, `sleep 2`, `sleep 3` are each a call never made before.
  */
 export class SameAnswers {
   private readonly last = new Map<string, { answer: string; times: number }>();
 
-  /** How many times in a row this call has had this answer, this one counted. */
+  /** How many times this call has had this answer since the turn last did something it had not done, this one counted. */
   count(call: { name: string; arguments: Record<string, unknown> }, content: string): number {
     const key = `${call.name}\u0000${JSON.stringify(call.arguments)}`;
     const answer = sha256Text(content);
     const before = this.last.get(key);
+    if (!before && !onlyWaits(call)) for (const kept of this.last.values()) kept.times = 0;
     const times = before?.answer === answer ? before.times + 1 : 1;
     this.last.set(key, { answer, times });
     return times;
@@ -229,7 +259,7 @@ export class SameAnswers {
 export function sameAnswerNote(times: number): string | null {
   if (times !== SAME_ANSWER_NOTE_AT) return null;
   return (
-    `[harness] The same call has given the same answer ${times} times this turn. It will not change by asking again: ` +
+    `[harness] The same call has given the same answer ${times} times, with nothing new done in between. It will not change by asking again: ` +
     "an approval's answer, a job's end and a person's reply each come to you as a message of their own, after this " +
     "turn. Go on with other work, or end your turn."
   );

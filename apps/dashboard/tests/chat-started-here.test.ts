@@ -87,3 +87,22 @@ test("a conversation opened on the send that started it is started here, and onc
   again.unmount();
   expect(startedAgain).toBe(false);
 });
+
+test("a message refused while a later one is on its way says why, where its words are put back", async () => {
+  serve();
+  const through = globalThis.fetch;
+  const held: ((answer: Response) => void)[] = [];
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).includes("/chat/send") ? new Promise<Response>((resolve) => held.push(resolve)) : through(input, init)) as typeof fetch;
+  const page = await mount({ sessionId: "s9", agentId: "ren", onSession: () => {} });
+  await eventually(() => page.latest() !== null, 2_000, "the chat");
+  const came: (string | undefined)[] = [];
+  page.latest()!.send("first", { outcome: ({ error }) => came.push(error?.message) });
+  await eventually(() => held.length === 1, 2_000, "the first on its way");
+  page.latest()!.send("second");
+  await eventually(() => held.length === 2, 2_000, "and the second");
+  held[0]!(new Response(JSON.stringify({ error: "the agent is asleep" }), { status: 409, headers: { "content-type": "application/json" } }));
+  await eventually(() => came.length === 1, 2_000, "the first refused");
+  await eventually(() => page.latest()!.error?.message === "the agent is asleep", 2_000, "why, said");
+  page.unmount();
+});

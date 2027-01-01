@@ -7,17 +7,15 @@
  */
 
 import { holdsDashboardLink } from "@/modules/web/links.ts";
-import { createLogger, newId, type Gateway, type GatewayName, type MessageButton, type MessageEnvelope, type MessageLink } from "@nouride/shared";
+import { contained, createLogger, newId, type Gateway, type GatewayName, type MessageButton, type MessageEnvelope, type MessageLink } from "@nouride/shared";
 import { OutboundRegistry } from "@nouride/persona";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { quotedId } from "./edit-rules.ts";
 import { repliesIn } from "./quoted.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
+import { TYPED_TAG } from "@/modules/router/index.ts";
 
 const log = createLogger("pipeline.voice");
-
-/** The pattern the router uses (`router/index.ts`) — duplicated here to keep the module self-contained. */
-const AT_MENTION = /@([\p{L}\p{N}_-]+)/gu;
 
 /** What a reply carries beside its words, and what is told of where it went (`Voice.reply`). */
 interface Delivery {
@@ -289,6 +287,22 @@ export class Voice {
     }
   }
 
+  /**
+   * `reply`, with words a connection that is down only holds told apart from words that did not go out: held, they are
+   * sent when it is back, and said or sent again they are there twice. `late` runs once they are there, for what is
+   * kept of them.
+   */
+  async replyOrHold(envelope: MessageEnvelope, text: string, fromAgent: string, late: () => void, delivery: Delivery = {}): Promise<"there" | "held" | "not"> {
+    let held = false;
+    const there = await this.reply(envelope, text, fromAgent, {
+      ...delivery,
+      onSent: (_via, ids) => void (held = ids.length === 0),
+      // Contained: thrown at the connection, it would read as a send that failed, and the words would be sent again.
+      onDelivered: contained(log, "could not keep words that landed later", () => (held ? late() : undefined)),
+    });
+    return there ? "there" : held ? "held" : "not";
+  }
+
   private async sendReply(envelope: MessageEnvelope, text: string, fromAgent: string | undefined, delivery: Delivery | undefined): Promise<boolean> {
     const cronJob = cronJobOfChat(envelope.chatId);
     if (cronJob !== null) return await this.replyFromCronSession(cronJob, envelope, text, fromAgent, delivery);
@@ -380,9 +394,10 @@ export class Voice {
     const delivered = ids.length > 0 || envelope.gateway === "web";
     if (!fromAgent) return delivered;
 
-    // The gateway the reply actually went out on — may differ from the inbound one when the agent
-    // has its own connection.
-    const outboundGatewayId = this.voiceGatewayId(fromAgent, envelope.gatewayId, envelope.chatId);
+    // The connection the reply went out on: the agent's own, or, where its bot cannot write here, the one it fell back to.
+    // Taken for the agent's own then, a tag of the agent whose bot carried it was left to a platform that hands no bot
+    // its own message, and reached nobody.
+    const outboundGatewayId = via.id;
 
     for (const id of line ? [] : ids) {
       // Keyed by the connection it actually went out on, not the one that triggered it: a human
@@ -472,7 +487,7 @@ export class Voice {
         agentId,
       ]),
     );
-    for (const match of text.matchAll(AT_MENTION)) {
+    for (const match of text.matchAll(TYPED_TAG)) {
       const name = match[1];
       if (!name) continue;
       const normalized = name.toLowerCase();

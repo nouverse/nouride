@@ -294,7 +294,7 @@ describe("only an admin answers it", () => {
       approvals: gate,
       // The chat the requests are asked in is the operator's own, so each is hers to see: what refuses her the first
       // is that it is an admin's to answer, not that it is somebody else's.
-      sessions: { find: () => ({ agentId: "nouva", ...DM, openedBy: `web:${opal.id}` }) },
+      sessions: { openerOfChat: () => `web:${opal.id}` },
       ...more,
     } as unknown as ControlDeps);
     const post = (path: string, body?: unknown, cookie?: string, bearer?: string) =>

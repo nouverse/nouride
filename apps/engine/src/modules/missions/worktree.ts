@@ -19,7 +19,7 @@ export type AsAgent = (argv: string[]) => Promise<{ ok: boolean; out: string }>;
 
 /** The folder the daemon makes for a mission, under its agent's own; the worktree goes inside it. */
 export function ownFolderOf(privateDir: string, missionId: string): string {
-  return `${privateDir.replace(/\/+$/, "")}/missions/${missionId}`;
+  return `${privateDir.replace(/(?<!\/)\/+$/, "")}/missions/${missionId}`;
 }
 
 /** A folder under an agent's `missions/` that is a mission's own, by the id it is named for. */
@@ -31,7 +31,7 @@ const OWN_FOLDER = /^msn_[0-9a-f]+$/;
  * rest of what an agent keeps beside them is its own.
  */
 export function ownFolders(privateDir: string): { id: string; changedAt: number }[] {
-  const missions = `${privateDir.replace(/\/+$/, "")}/missions`;
+  const missions = `${privateDir.replace(/(?<!\/)\/+$/, "")}/missions`;
   return listDir(missions).flatMap((entry) => {
     const stat = entry.isDirectory && OWN_FOLDER.test(entry.name) ? statFile(join(missions, entry.name)) : null;
     return stat ? [{ id: entry.name, changedAt: stat.mtimeMs }] : [];
@@ -104,6 +104,8 @@ export async function makeWorktree(input: {
   freeBytes: (path: string) => number | null;
   run: AsAgent;
   told: (why: string) => void;
+  /** A restart cut the last try off, before the mission had a turn: what that try left is no one's work. */
+  cutOff?: boolean | undefined;
 }): Promise<string | null> {
   const { mission } = input;
   const refuse = (why: string): null => {
@@ -123,7 +125,15 @@ export async function makeWorktree(input: {
   if (free !== null && free < size * 2) return refuse(`the disk has ${free} bytes free, and a copy needs about ${size * 2}`);
 
   const worktree = join(input.own, "worktree");
-  const made = await input.run(["git", "-C", repo, "worktree", "add", "-b", branchOf(mission), worktree, "HEAD"]);
+  let add = ["-b", branchOf(mission), worktree, "HEAD"];
+  if (input.cutOff) {
+    // Half made, it is locked and its branch is there already: `add -b` refused, and the mission worked in the folder.
+    await input.run(["git", "-C", repo, "worktree", "remove", "--force", "--force", worktree]);
+    await input.run(["rm", "-rf", worktree]);
+    const left = await input.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branchOf(mission)}`]);
+    if (left.ok) add = [worktree, branchOf(mission)];
+  }
+  const made = await input.run(["git", "-C", repo, "worktree", "add", ...add]);
   if (!made.ok) return refuse(`git worktree add refused: ${made.out.trim().slice(0, 200)}`);
   const within = relative(repo, mission.workdir);
   return within ? join(worktree, within) : worktree;
@@ -135,10 +145,12 @@ export async function makeWorktree(input: {
  * over the mission, and each hands back a branch. The mission merges it, through the gate, as it would any.
  */
 async function makeHelperWorktree(input: { mission: { id: string; branch: string | null }; own: string; exists: (path: string) => boolean; run: AsAgent }): Promise<{ path: string; branch: string } | { refused: string }> {
+  // A number is taken by its folder or by its branch, which stays where the mission removed the worktree after a merge.
+  const branchAt = (n: number) => `${branchOf(input.mission)}-helper-${n}`;
   let n = 1;
-  while (input.exists(join(input.own, "helpers", String(n)))) n += 1;
+  while (input.exists(join(input.own, "helpers", String(n))) || (await input.run(["git", "-C", join(input.own, "worktree"), "rev-parse", "--verify", "--quiet", `refs/heads/${branchAt(n)}`])).ok) n += 1;
   const path = join(input.own, "helpers", String(n));
-  const branch = `${branchOf(input.mission)}-helper-${n}`;
+  const branch = branchAt(n);
   const made = await input.run(["git", "-C", join(input.own, "worktree"), "worktree", "add", "-b", branch, path, "HEAD"]);
   return made.ok ? { path, branch } : { refused: `git worktree add refused: ${made.out.trim().slice(0, 200)}` };
 }
@@ -176,7 +188,7 @@ export async function removeOwnFolder(own: string, run: AsAgent, how: { keepUnsa
   const real = await run(["sh", "-c", 'cd "$1" && pwd -P', "sh", own]);
   const removed = await run(["rm", "-rf", own]);
   if (!removed.ok) throw new Error(removed.out.trim() || `${own} could not be removed`);
-  const written = own.replace(/\/+$/, "");
+  const written = own.replace(/(?<!\/)\/+$/, "");
   if (common.ok && common.out.trim()) await run(["sh", "-c", PRUNE_OWN, "sh", common.out.trim(), written, (real.ok && real.out.trim()) || written]);
   return [];
 }
@@ -202,18 +214,28 @@ export function removeLeftFolder(own: string, run: AsAgent, how: { keepUnsaved?:
 }
 
 /**
- * The worktrees in a mission's folder holding changes nobody committed: its own, then its helpers' (`helpers/<n>`, from 1).
- * It only reads: what a stop's notice names, and what a removal asks before it removes.
+ * The mission's worktree and each helper's (`helpers/<n>`) that is still one, with what `git status` says of it. The
+ * numbers are listed, not counted up: a mission removes a helper's worktree once it is merged, and counting stopped
+ * there, so later helpers' work was removed unasked. Listed as the agent, whose folder the daemon may not read.
+ */
+async function worktreesIn(own: string, run: AsAgent): Promise<{ path: string; within: string; status: string }[]> {
+  const listed = await run(["ls", "-1", join(own, "helpers")]);
+  const numbers = listed.ok ? listed.out.split("\n").filter((name) => /^\d+$/.test(name)).sort((a, b) => Number(a) - Number(b)) : [];
+  const found: { path: string; within: string; status: string }[] = [];
+  for (const within of ["", ...numbers.map((n) => `helpers/${n}/`)]) {
+    const path = join(own, ...(within ? within.split("/", 2) : ["worktree"]));
+    const status = await run(["git", "-C", path, "status", "--porcelain"]);
+    if (status.ok) found.push({ path, within, status: status.out });
+  }
+  return found;
+}
+
+/**
+ * The worktrees in a mission's folder holding changes nobody committed: its own, then its helpers'. It only reads: what
+ * a stop's notice names, and what a removal asks before it removes.
  */
 export async function uncommittedIn(own: string, run: AsAgent): Promise<string[]> {
-  const found: string[] = [];
-  // A helper's worktree is made only inside a mission's, numbered without a gap: the first that is not one ends the list.
-  for (let n = 0; ; n += 1) {
-    const path = n === 0 ? join(own, "worktree") : join(own, "helpers", String(n));
-    const status = await run(["git", "-C", path, "status", "--porcelain"]);
-    if (!status.ok) return found;
-    if (status.out.trim()) found.push(path);
-  }
+  return (await worktreesIn(own, run)).filter((one) => one.status.trim()).map((one) => one.path);
 }
 
 /**
@@ -223,16 +245,14 @@ export async function uncommittedIn(own: string, run: AsAgent): Promise<string[]
  */
 export async function uncommittedFiles(own: string, run: AsAgent): Promise<string[]> {
   const found: string[] = [];
-  for (let n = 0; ; n += 1) {
-    const path = n === 0 ? join(own, "worktree") : join(own, "helpers", String(n));
-    const status = await run(["git", "-C", path, "status", "--porcelain"]);
-    if (!status.ok) return found;
-    for (const line of status.out.split("\n")) {
+  for (const { within, status } of await worktreesIn(own, run)) {
+    for (const line of status.split("\n")) {
       // `XY name`, or `XY old -> new` for one renamed: the name it has now.
       const name = line.slice(3).split(" -> ").at(-1)?.trim().replace(/^"|"$/g, "");
-      if (name) found.push(n === 0 ? name : `helpers/${n}/${name}`);
+      if (name) found.push(`${within}${name}`);
     }
   }
+  return found;
 }
 
 /** Whether a folder is the mission's own worktree or one of its helpers' — the daemon's, kept with the mission's branch. */

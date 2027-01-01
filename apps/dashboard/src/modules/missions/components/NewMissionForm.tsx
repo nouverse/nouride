@@ -6,12 +6,14 @@
  * provider or coding CLI offers; left alone, it takes its agent's stronger model and that model's effort. Saved to the backlog it is a draft that
  * waits to be started, as an agent's is; "Start now" starts it at once. It reports to the dashboard's own chat;
  * nothing here parses a goal or a check, and a refusal (no such agent, a folder that is not an absolute path, a limit
- * out of its bounds) is the daemon's sentence, shown under it.
+ * out of its bounds) is the daemon's sentence, shown under it. One made and then refused its files, or its start, is not
+ * made again: the form closes onto that draft and says what is missing.
  */
 
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
+import { failureWords } from "@/commons/lib/api.client";
 import { checksIn } from "@/commons/lib/mission-checks";
 import type { AgentSummary, MissionStart, MissionView } from "@nouride/wire";
 import { useOrchestrator } from "@/commons/components/agents/AgentName";
@@ -59,13 +61,14 @@ export function startInput(draft: {
 export function NewMissionForm({
   agents,
   onSaved,
-  onStarted,
+  onOpened,
   onCancel,
 }: {
   agents: AgentSummary[];
   /** Saved to the backlog: a draft, not started. */
   onSaved: (mission: MissionView) => void;
-  onStarted: (mission: MissionView) => void;
+  /** Its own page is to open: started, or made and left a draft short of what was asked. */
+  onOpened: (mission: MissionView) => void;
   onCancel: () => void;
 }) {
   const orchestrator = useOrchestrator();
@@ -97,16 +100,26 @@ export function NewMissionForm({
       // With files it is made a draft first, given them, and started after: a started mission's files are fixed.
       const made = await api.startMission({ ...startInput({ agent: chosen, title, goal, checks, review, noReview, workdir, brief, limits, model, effort }), ...(draft || given.length > 0 ? { draft: true } : {}) });
       if (given.length === 0) return made;
-      await api.addMissionInputs(made.mission.id, given);
-      if (draft) return made;
-      const started = await api.actOnMission(made.mission.id, "accept");
-      return { ...made, mission: started.mission };
+      // The mission is made by now: what is refused from here is answered with it, not thrown. Thrown, the form stayed
+      // as if nothing had been made, and the next press made a second one.
+      let missed = `Not added: ${given.map((file) => file.name).join(", ")}. `;
+      try {
+        await api.addMissionInputs(made.mission.id, given);
+        missed = "";
+        if (draft) return made;
+        const started = await api.actOnMission(made.mission.id, "accept");
+        return { ...made, mission: started.mission };
+      } catch (error) {
+        const { said, detail } = failureWords(error);
+        return { ...made, unfinished: { detail: `${missed}${said}`, ...(detail ? { details: detail } : {}) } };
+      }
     },
-    onSuccess: ({ mission, plain }, draft) => {
+    onSuccess: (made, draft) => {
       // Made, but its brief could not be kept: said, since the page that opens next shows none.
-      if (plain) toast.error("Its brief was not kept", plain);
-      if (draft) onSaved(mission);
-      else onStarted(mission);
+      if (made.plain) toast.error("Its brief was not kept", made.plain);
+      if ("unfinished" in made) toast.show({ kind: "error", message: "Saved as a draft, not started", ...made.unfinished });
+      if ("unfinished" in made || !draft) onOpened(made.mission);
+      else onSaved(made.mission);
     },
   });
   const skips = noReview && checksIn(checks).length > 0;

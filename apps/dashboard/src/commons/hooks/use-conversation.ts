@@ -16,16 +16,18 @@
  * list.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { follow, splitForDisplay, type Followed } from "@/commons/lib/turn-display";
 import { useEventStream } from "@/commons/hooks/use-event-stream";
 import { useRevealing, useRoomRevealing } from "@/commons/hooks/use-revealing";
+import { useStops } from "@/commons/hooks/use-stops";
 import { usePageVisible } from "@/commons/hooks/use-page-visible";
-import { usePendingMessages, wordsAndFiles, type PendingMessage } from "@/commons/hooks/use-pending-messages";
+import { usePendingMessages, wordsAndFiles, type PendingMessage, type PendingMessages } from "@/commons/hooks/use-pending-messages";
 import { notesKey } from "@/commons/hooks/use-notes";
 import { paneOpenIn, type PaneReport } from "@/commons/components/pane/open";
 import { api, ApiError } from "@/commons/lib/api";
+import { joinBeginning, openedSince, sameChat, visited, visitOf, type InTurn, type OnItsWay, type Visit } from "@/commons/lib/chat-beginning";
 import type { ReadyAttachment } from "@/commons/lib/chat-box";
 import type { Answered } from "@/commons/lib/said";
 import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningHere, RunningJob } from "@nouride/wire";
@@ -77,7 +79,29 @@ function readBeside(client: QueryClient, sessionId: string, settled: Set<string>
  * hook. Without this the person's own message vanishes for the half second before the first poll
  * answers. Module scope, keyed by session, cleared on read.
  */
-const justSent = new Map<string, { message: Omit<PendingMessage, "key">; at: number }>();
+const justSent = new Map<string, { sent: readonly OnItsWay[]; at: number }>();
+
+/**
+ * Draws what a new chat's page had sent on the page its conversation opens on. One sent behind the first is answered
+ * here: the page that sent it is gone.
+ */
+function drawCarried(sent: readonly OnItsWay[], page: Pick<PendingMessages, "add" | "taken" | "drop"> & { refused: (error: Error) => void; shown: () => boolean }): void {
+  for (const one of sent) {
+    const message = page.add(one.message);
+    one.shown = page.shown;
+    void one.came.then((error) => {
+      if (!page.shown()) return;
+      if (!error) return page.taken(message, one.message.id!, one.message.text);
+      page.drop(message);
+      page.refused(error);
+    });
+  }
+}
+
+/** What the next page draws: everything behind a first message, or the one message where the chat had begun. */
+function carriedOn(turn: InTurn | undefined, { key: _, ...sent }: PendingMessage, result: { messageId: string; text?: string }): readonly OnItsWay[] {
+  return turn ? [...turn.sent] : [{ message: { ...sent, id: result.messageId, text: result.text || sent.text }, came: Promise.resolve(null) }];
+}
 
 export interface Conversation {
   session: ChatSession | null;
@@ -148,7 +172,7 @@ export interface Conversation {
   current: boolean;
   /** The conversation's event stream is open — the page's polls are a net under it. */
   streaming: boolean;
-  /** A send that was refused, or a turn that never started. */
+  /** A send that was refused, a turn that never started, or a stop that was refused. */
   error: Error | null;
   send: (text: string, more?: SentWith) => void;
   /** Everything in the chat, or one agent when a card names it. */
@@ -158,10 +182,17 @@ export interface Conversation {
 }
 
 /**
- * Told what came of a message: the conversation it is in, or why it was refused. `here`: the chat it was sent from is
- * still the one on screen; the person may have gone to another, or left the page, before the daemon answered.
+ * Told what came of a message: why it was refused, and the conversation what is written in its chat goes on in, where it
+ * has one now. `here`: the chat it was sent from is still the one on screen; the person may have gone to another, or left
+ * the page, before the daemon answered.
  */
 export type Outcome = (came: { here: boolean; sessionId?: string | undefined; error?: Error }) => void;
+
+/** The new chat a conversation began in: `Outcome`'s `here`, and the new chat with the same agent opened since, if one was. */
+export interface Began {
+  here: boolean;
+  since: Visit | undefined;
+}
 
 /** What goes with a message besides its words. */
 interface SentWith {
@@ -173,16 +204,55 @@ interface SentWith {
   outcome?: Outcome;
 }
 
-/** Whether a chat is the one on screen here: no more once another is, or the page it was on is left. */
-function useOnScreen(chat: string | undefined): (chat: string | undefined) => boolean {
-  const shown = useRef<{ chat: string | undefined } | null>(null);
+type Sending = SentWith & { text: string; message: PendingMessage; turn: InTurn | undefined; from: { visit: Visit; sessionId: string | undefined } };
+
+/** One message posted: where it goes, and what goes with it. */
+async function post(input: Sending, at: { roomChatId: string | undefined; sessionId: string | undefined; agentId: string; first: () => { model?: string; effort?: string } | undefined }) {
+  const { roomChatId, sessionId, agentId } = at;
+  // Behind a first message not answered yet: the conversation that one opens is this one's too.
+  if (input.turn) input.turn.into = await input.turn.before;
+  const to = input.turn?.into ?? sessionId;
+  /**
+   * No sender in the payload, deliberately.
+   *
+   * The daemon reads it from the login instead. A name a client asserts is a name a client can
+   * make up, and this one reaches the agent's prompt — so it is the one thing about this request
+   * that must not come from here.
+   */
+  return api.chatSend({
+    text: input.text,
+    /**
+     * A room is addressed by its chat and names no agent.
+     *
+     * Naming one would pin it: the daemon turns `agent` into a mention the message's own text
+     * cannot override, which is right for a conversation with one agent in it and the opposite
+     * of what a tag is for in a room.
+     */
+    ...(roomChatId
+      ? { chatId: roomChatId }
+      : {
+          ...(to ? { sessionId: to } : {}),
+          ...(agentId ? { agent: agentId } : {}),
+          // A conversation that has begun keeps its own choice, made on its page: only a first message carries one.
+          ...(to ? {} : at.first()),
+        }),
+    ...(input.files?.length ? { attachments: input.files } : {}),
+    ...(input.answers ? { replyTo: input.answers.id } : {}),
+    ...(input.page ? { page: input.page } : {}),
+    ...openBeside(roomChatId ? undefined : sessionId),
+  });
+}
+
+/** The chat on screen as opened this time, and whether the one a message was sent from still is, or is again. */
+function useVisit(chat: string | undefined, begun: boolean): { visit: Visit; onScreen: (from: Visit) => boolean } {
+  const visit = useMemo(() => visitOf(chat, begun), [chat, begun]);
+  const shown = useRef<Visit | null>(null);
   useEffect(() => {
-    shown.current = { chat };
-    return () => {
-      shown.current = null;
-    };
-  }, [chat]);
-  return (one) => shown.current !== null && shown.current.chat === one;
+    shown.current = visit;
+    visited(visit);
+    return () => void (shown.current = null);
+  }, [visit]);
+  return { visit, onScreen: (from) => shown.current !== null && sameChat(shown.current, from) };
 }
 
 export function useConversation(input: {
@@ -196,15 +266,15 @@ export function useConversation(input: {
    */
   roomChatId?: string;
   agentId: string;
-  /** This chat's name (`boxOf`), by which a message knows the chat it was sent from: one not begun has no id. */
+  /** This chat's name (`boxOf`): one not begun has no id to know it by. */
   chat?: string;
-  /** Called with the daemon's session id once a new conversation has one, the agent it is with, and `Outcome`'s `here`. */
-  onSession: (sessionId: string, agentId: string, here: boolean) => void;
+  /** Called with the daemon's session id once a new conversation has one, and the agent it is with. */
+  onSession: (sessionId: string, agentId: string, from: Began) => void;
   /** A model and an effort picked for a new conversation, read as its first message is sent (`ChatChoice`). */
   firstChoice?: () => { model?: string; effort?: string };
 }): Conversation {
   const { sessionId, roomChatId, agentId, onSession, chat = roomChatId ?? sessionId } = input;
-  const onScreen = useOnScreen(chat);
+  const { visit, onScreen } = useVisit(chat, (roomChatId ?? sessionId) !== undefined);
   const queryClient = useQueryClient();
   /** Read when a message is sent, not when the hook was last drawn: the pick may be a moment old. */
   const firstChoice = useRef(input.firstChoice);
@@ -385,10 +455,9 @@ export function useConversation(input: {
     justSent.delete(sessionId);
     const fresh = carried !== undefined && Date.now() - carried.at < 60_000;
     setStartedHere(fresh);
-    if (carried && fresh) addPending(carried.message);
-
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    drawCarried(fresh ? carried.sent : [], { add: addPending, taken, drop: dropPending, refused: setStartError, shown: () => !stopped });
     const schedule = (ms: number) => {
       if (stopped) return;
       if (timer) clearTimeout(timer);
@@ -514,44 +583,18 @@ export function useConversation(input: {
      * a room showed the bubble and nothing else, no working card, no steps, until the page was
      * reloaded. The daemon was reporting the running turn within two seconds the whole time.
      */
-  }, [sessionId, roomChatId, chat, queryClient, readForReveal, resetReveal, readRoom, resetRoom, pendingNow, addPending, dropPending, waitedOut]);
+  }, [sessionId, roomChatId, chat, queryClient, readForReveal, resetReveal, readRoom, resetRoom, pendingNow, addPending, taken, dropPending, waitedOut]);
 
   const sendMutation = useMutation({
-    mutationFn: (input: SentWith & { text: string; message: PendingMessage; from: { chat: string | undefined; sessionId: string | undefined } }) =>
-      /**
-       * No sender in the payload, deliberately.
-       *
-       * The daemon reads it from the login instead. A name a client asserts is a name a client can
-       * make up, and this one reaches the agent's prompt — so it is the one thing about this request
-       * that must not come from here.
-       */
-      api.chatSend({
-        text: input.text,
-        /**
-         * A room is addressed by its chat and names no agent.
-         *
-         * Naming one would pin it: the daemon turns `agent` into a mention the message's own text
-         * cannot override, which is right for a conversation with one agent in it and the opposite
-         * of what a tag is for in a room.
-         */
-        ...(roomChatId
-          ? { chatId: roomChatId }
-          : {
-              ...(sessionId ? { sessionId } : {}),
-              ...(agentId ? { agent: agentId } : {}),
-              // A conversation that has begun keeps its own choice, made on its page: only a first message carries one.
-              ...(sessionId ? {} : firstChoice.current?.()),
-            }),
-        ...(input.files?.length ? { attachments: input.files } : {}),
-        ...(input.answers ? { replyTo: input.answers.id } : {}),
-        ...(input.page ? { page: input.page } : {}),
-        ...openBeside(roomChatId ? undefined : sessionId),
-      }),
+    mutationFn: (input: Sending) => post(input, { roomChatId, sessionId, agentId, first: () => firstChoice.current?.() }),
     // What came of a message is told of the chat it was sent from (`from`): these are the newest render's, and the chat
     // on screen by then, with a message of its own on the way, took the other's words, its error and its address.
-    onSuccess: (result, { outcome, from, message }) => {
-      const here = onScreen(from.chat);
-      outcome?.({ here, sessionId: result.sessionId });
+    onSuccess: (result, { outcome, from, message, turn }) => {
+      const began = { here: onScreen(from.visit), since: openedSince(from.visit) };
+      turn?.taken(result.sessionId, result.messageId, result.text);
+      // What was written after it goes on there: moved already behind one that waited, by the first one's answer, and
+      // left where it is with a new chat opened since, which it is written in.
+      outcome?.({ here: began.here, ...(turn?.into || began.since ? {} : { sessionId: result.sessionId }) });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       // What had come back on Helpers and waited for an answer has it now: its page does not go on saying it needs one.
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
@@ -568,20 +611,24 @@ export function useConversation(input: {
        * by the time the send returns (`steer-accept.ts` in the engine), and the poll `send` woke went out before
        * it was — so without this the person's own message appeared a beat after the box had already emptied.
        */
-      if (result.sessionId === from.sessionId) {
+      if (result.sessionId === (turn?.into ?? from.sessionId)) {
         wake.current();
         return;
       }
       // A new conversation, or the same chat with a different agent. Carry the message across the
       // route change so it does not blink out of existence.
-      justSent.set(result.sessionId, { message: { text: result.text || message.text, answers: message.answers, id: result.messageId }, at: Date.now() });
-      onSession(result.sessionId, result.agentId, here);
+      justSent.set(result.sessionId, { sent: carriedOn(turn, message, result), at: Date.now() });
+      onSession(result.sessionId, result.agentId, began);
     },
     // Refused: no turn comes to clear the message drawn as sent. It stayed, with the chat held as busy and a question's
     // choices held, until the wait for a turn to start ran out; the error says what happened.
-    onError: (error, { outcome, from, message }) => {
+    onError: (error, { outcome, from, message, turn }) => {
       dropPending(message);
-      outcome?.({ here: onScreen(from.chat), error });
+      turn?.refused(error);
+      // `sent` below is the latest send's alone: an earlier one refused put its words back with no reason said.
+      if (onScreen(from.visit)) setStartError(error);
+      // One that waited has its conversation: its words go back to that one's box, and it may be on screen there.
+      outcome?.({ here: onScreen(from.visit) || turn?.one.shown?.() === true, error, ...(turn?.into ? { sessionId: turn.into } : {}) });
     },
   });
 
@@ -592,19 +639,16 @@ export function useConversation(input: {
       // A message may be nothing but files — the same rule the daemon applies.
       if (!trimmed && files === 0) return;
       setStartError(null);
-      const message = addPending({ ...wordsAndFiles(trimmed, files), answers: more.answers ?? null });
-      sendMutation.mutate({ ...more, text: trimmed, message, from: { chat, sessionId } });
+      const drawn = { ...wordsAndFiles(trimmed, files), answers: more.answers ?? null };
+      const message = addPending(drawn);
+      const turn = !roomChatId && !sessionId ? joinBeginning(visit, drawn) : undefined;
+      sendMutation.mutate({ ...more, text: trimmed, message, turn, from: { visit, sessionId } });
       wake.current();
     },
-    [sendMutation, addPending, sessionId, chat],
+    [sendMutation, addPending, roomChatId, sessionId, visit],
   );
   /** The last message sent, while the chat it was sent from is the one on screen. */
-  const sent = sendMutation.variables?.from.chat === chat ? sendMutation : undefined;
-
-  const stopMutation = useMutation({
-    mutationFn: (input: { chatId: string; agent?: string }) =>
-      api.stop(input.chatId, input.agent),
-  });
+  const sent = sendMutation.variables && sameChat(visit, sendMutation.variables.from.visit) ? sendMutation : undefined;
 
   /**
    * The chat to stop in.
@@ -612,20 +656,8 @@ export function useConversation(input: {
    * A room is addressed by its own id and may have no session at all yet, so the room id comes
    * first — without it the stop button on the first turn of a new room had nothing to send.
    */
-  const chatId = roomChatId ?? transcript.data?.session?.chatId ?? live?.chatId;
-  const stop = useCallback(
-    (agent?: string) => {
-      if (chatId) stopMutation.mutate({ chatId, ...(agent ? { agent } : {}) });
-    },
-    [chatId, stopMutation],
-  );
-
-  const stopWaitingMutation = useMutation({
-    mutationFn: (job: RunningJob): Promise<unknown> => (job.waited ? api.stopWaited(job.id) : api.stopJob(job.id)),
-    // Looked at again at once: the row goes, or says it ended, without waiting for the next poll.
-    onSettled: () => wake.current(),
-  });
-  const stopWaiting = useCallback((job: RunningJob) => stopWaitingMutation.mutate(job), [stopWaitingMutation]);
+  const working = (roomChatId ? liveTurns : live ? [live] : []).filter((turn) => turn.status === "running").map((turn) => turn.id);
+  const stops = useStops({ chatId: roomChatId ?? transcript.data?.session?.chatId ?? live?.chatId, working, jobs: running.jobs, looked: () => wake.current() });
 
   return {
     session: transcript.data?.session ?? null,
@@ -648,17 +680,15 @@ export function useConversation(input: {
      * stayed enabled while two agents worked.
      */
     busy:
-      (roomChatId
-        ? liveTurns.some((turn) => turn.status === "running")
-        : live?.status === "running") ||
+      working.length > 0 ||
       sent?.isPending === true ||
       pending.length > 0,
     loading: transcript.isLoading,
     current: sent?.isPending === true || (transcript.isFetchedAfterMount && transcript.isSuccess),
     streaming,
-    error: startError ?? sent?.error ?? null,
+    error: startError ?? sent?.error ?? stops.failed,
     send,
-    stop,
-    stopWaiting,
+    stop: stops.stop,
+    stopWaiting: stops.stopWaiting,
   };
 }

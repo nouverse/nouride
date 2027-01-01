@@ -55,6 +55,8 @@ export interface StatusResponse {
   supervisor?: { kind: string; restartsOnExit: boolean };
   configSource: string;
   dataDir: string;
+  /** The address its people open it at, with no slash at its end; null where none is set. Absent from an older daemon. */
+  publicUrl?: string | null;
   orchestrator: string | null;
   agents: {
     id: string;
@@ -82,7 +84,9 @@ export interface StatusResponse {
     /** The same, for how long a reply may go without a step, in seconds. */
     maxTurnSeconds: number | null;
     skills: string[];
-    /** Its folders beside its own; `readOnly` for one it only reads. */
+    /** Where it works with nobody having let it in: the folder every agent shares, and the one that is its alone. Absent from an older daemon. */
+    ownFolders?: string[];
+    /** Its folders beside those; `readOnly` for one it only reads. */
     workspaceRoots: { path: string; exists: boolean; readOnly?: boolean }[];
     /**
      * An external agent's coding CLI and profile (0.8.1), with the CLI's name, the model its pack sets (null: the CLI's
@@ -247,6 +251,8 @@ export interface AckResponse {
   revoked?: number;
   removed?: number;
   restarted?: boolean;
+  /** A removed connection: agents whose `[channels]` still names it, so they do not load until it is taken out. */
+  stillNamed?: string[];
   /** Set by the routes that changed config the daemon only reads at boot. */
   restartRequired?: boolean;
   /** `POST /access/approve` echoes the sender it just let in. */
@@ -368,7 +374,8 @@ export interface PeopleResponse {
 
 /** `GET /providers` — the profiles, and whether this daemon may edit them. */
 export interface ProvidersResponse {
-  providers: { name: string; kind: string; baseUrl: string; hasKey?: boolean }[];
+  /** `headers`: the extra ones by name, each null where its value is not told. */
+  providers: { name: string; kind: string; baseUrl: string; hasKey?: boolean; headers?: Record<string, string | null> }[];
   editable: boolean;
 }
 

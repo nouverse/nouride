@@ -14,8 +14,10 @@ import {
   MCP_PROTOCOL_VERSIONS,
   flattenContent,
   imagesOf,
+  isObject,
   nextCursor,
   notification,
+  failedOverHttp,
   parseMessage,
   parseServerInfo,
   parseTools,
@@ -25,6 +27,7 @@ import {
   type JsonRpcId,
   type JsonRpcResponse,
   type McpImage,
+  type McpProgress,
   type McpServerInfo,
   type McpTool,
   type McpToolCallResult,
@@ -66,6 +69,11 @@ export interface McpTransportHandlers {
   onMessage(raw: string): void;
   /** Anything the peer wrote to its log channel — stderr for stdio. */
   onLog?(line: string): void;
+  /**
+   * All the server had to say to request `id` was read. A call that still waits then will get no answer, and fails at
+   * once instead of when its time is up. Told by a transport that knows where an answer ends.
+   */
+  onAnswered?(id: number): void;
   /** The peer went away. Any call still in flight is failed with this reason. */
   onClose(reason: string): void;
   /**
@@ -89,15 +97,27 @@ export interface McpClientOptions {
   initializeTimeoutMs?: number;
   /** How long a burst of `tools/list_changed` is gathered into one listing — `RELIST_AFTER_MS` by default. */
   relistAfterMs?: number;
+  /** Whom it says it is at `initialize`: Nouride, unless it speaks for another program. */
+  clientInfo?: { name: string; title?: string; version: string };
+  /** False where the server's tools are asked for once and no more: no stream is held open to hear that they changed. */
+  followTools?: boolean;
 }
 
 export class McpError extends Error {
+  /** What the server answered the request with over HTTP, where that is what refused it. */
+  readonly status: number | undefined;
+  /** No answer came at all: it could not be reached, went away, or took too long. What was asked may have been done. */
+  readonly unanswered: boolean;
+
   constructor(
     readonly server: string,
     message: string,
+    how: { status?: number | undefined; unanswered?: boolean } = {},
   ) {
     super(message);
     this.name = "McpError";
+    this.status = how.status;
+    this.unanswered = how.unanswered === true;
   }
 }
 
@@ -119,6 +139,7 @@ export class McpAuthRequiredError extends McpError {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+const NOURIDE = { name: "nouride", version: "0.1.0" };
 
 /**
  * A server that changes its tools often says so once per tool — five registered, five notifications back to back. They
@@ -142,14 +163,17 @@ export class McpClient {
   private readonly pending = new Map<number, Pending>();
   private nextId = 1;
   private closed = false;
-  /** Set when the transport reports the peer went away, as opposed to us closing it. */
-  private peerGone = false;
+  /** Why the peer went away, once the transport reported that it did, as opposed to us closing it. */
+  private gone: string | undefined;
   private peerLost: ((reason: string) => void) | undefined;
   private info: McpServerInfo | undefined;
   /** When the peer last said anything — what an idle ping is measured from. */
   private lastHeard = 0;
   private pinger: ReturnType<typeof setInterval> | undefined;
   private toolsChanged: ((tools: McpTool[]) => void) | undefined;
+  /** The calls that hear how they go, by the token the server names each by. */
+  private readonly hearing = new Map<number, (told: McpProgress) => void>();
+  private nextToken = 1;
   /** The listing a `tools/list_changed` asked for: waiting out its burst, running, and asked for again meanwhile. */
   private relist: { timer?: ReturnType<typeof setTimeout>; running: boolean; again: boolean } = { running: false, again: false };
 
@@ -168,7 +192,7 @@ export class McpClient {
    * `closed` false, so nothing here noticed.
    */
   get connected(): boolean {
-    return this.transport !== undefined && !this.closed && !this.peerGone;
+    return this.transport !== undefined && !this.closed && this.gone === undefined;
   }
 
   get serverInfo(): McpServerInfo | undefined {
@@ -180,13 +204,15 @@ export class McpClient {
    *
    * A setter rather than a constructor option because the supervisor that reacts to it is attached
    * *after* the handshake succeeds: a server that never connected has nothing to reconnect, and
-   * subscribing earlier would put a failed first attempt on the retry curve.
+   * subscribing earlier would put a failed first attempt on the retry curve. A peer that went away in between is told
+   * of at once: nothing else would, and a server lost then was never reached again.
    *
    * Never fired by `close()`. A shutdown we asked for is not an event anybody needs to react to, and
    * conflating the two is how a deliberate disconnect turns into a reconnect loop.
    */
   onPeerLost(handler: (reason: string) => void): void {
     this.peerLost = handler;
+    if (this.gone !== undefined && !this.closed) handler(this.gone);
   }
 
   /**
@@ -212,7 +238,7 @@ export class McpClient {
   async connect(): Promise<McpServerInfo> {
     if (this.transport) return this.info!;
     this.closed = false;
-    this.peerGone = false;
+    this.gone = undefined;
 
     const transport = this.options.transport({
       onMessage: (raw) => this.receive(raw),
@@ -221,6 +247,7 @@ export class McpClient {
       // idea how to rebuild its own transport, and the thing that does — the engine's manager — also owns the tools
       // that have to be rebuilt with it.
       onClose: (reason) => this.lose(reason),
+      onAnswered: (id) => this.refuse(id, new McpError(this.options.name, `"${this.options.name}" sent no answer to this call`, { unanswered: true })),
       onAuthRequired: (id, challenge) => this.refuse(id, new McpAuthRequiredError(this.options.name, challenge)),
     });
     this.transport = transport;
@@ -232,7 +259,7 @@ export class McpClient {
         // Nothing a server may ask of a client — roots, sampling, elicitation — is offered here, so nothing is declared.
         // It said `tools: {}` until 0.7.13: a server's capability, which meant nothing from a client.
         capabilities: {},
-        clientInfo: { name: "nouride", version: "0.1.0" },
+        clientInfo: this.options.clientInfo ?? NOURIDE,
       }),
     );
     if (!MCP_PROTOCOL_VERSIONS.includes(info.protocolVersion)) {
@@ -243,7 +270,7 @@ export class McpClient {
     this.info = info;
     transport.protocolVersion?.(info.protocolVersion);
     transport.send(notification("notifications/initialized"));
-    if (info.toolsListChanged) transport.listen?.();
+    if (info.toolsListChanged && this.options.followTools !== false) transport.listen?.();
     this.startPinging(transport.idlePingMs);
     log.info("mcp server connected", {
       server: this.options.name,
@@ -285,10 +312,17 @@ export class McpClient {
     /**
      * `signal`, the turn's: `/stop`, the deadline and a shutdown end the call at once, and the server is told. `headers`,
      * this call's own on an HTTP server: what the host says of whom it is made for, never anything a model wrote.
+     * `onProgress`: what the server says of the call while it runs, asked for only where somebody hears it.
      */
-    options: { signal?: AbortSignal; headers?: Readonly<Record<string, string>> } = {},
+    options: { signal?: AbortSignal; headers?: Readonly<Record<string, string>>; onProgress?: (told: McpProgress) => void } = {},
   ): Promise<{ text: string; isError: boolean; images: McpImage[]; structured?: unknown }> {
-    const result = (await this.send("tools/call", { name, arguments: args }, options.signal, options.headers)) as McpToolCallResult;
+    const heard = options.onProgress && this.hears(options.onProgress);
+    let result: McpToolCallResult;
+    try {
+      result = (await this.send("tools/call", { name, arguments: args, ...(heard ? { _meta: { progressToken: heard.token } } : {}) }, options.signal, options.headers)) as McpToolCallResult;
+    } finally {
+      heard?.over();
+    }
     // The data itself too, so whoever holds the tool's `outputSchema` can check it — `text` is only how it reads.
     const structured = result?.structuredContent;
     return {
@@ -297,6 +331,12 @@ export class McpClient {
       images: imagesOf(result ?? {}),
       ...(structured === undefined || structured === null ? {} : { structured }),
     };
+  }
+
+  private hears(listener: (told: McpProgress) => void): { token: number; over: () => void } {
+    const token = this.nextToken++;
+    this.hearing.set(token, contained(log, "a call's progress was not taken in", listener, { server: this.options.name }));
+    return { token, over: () => void this.hearing.delete(token) };
   }
 
   async close(): Promise<void> {
@@ -325,6 +365,8 @@ export class McpClient {
     if (!transport || this.closed) {
       throw new McpError(this.options.name, `"${this.options.name}" is not connected`);
     }
+    // A transport that is over takes what it is given and says nothing: the call would wait out its whole time for it.
+    if (this.gone !== undefined) throw new McpError(this.options.name, `"${this.options.name}" is not connected: ${this.gone}`, { unanswered: true });
     if (signal?.aborted) throw new McpError(this.options.name, `${method} was cancelled before it was sent`);
 
     const id = this.nextId++;
@@ -342,6 +384,7 @@ export class McpClient {
             new McpError(
               this.options.name,
               `"${this.options.name}" did not answer ${method} within ${timeoutMs}ms`,
+              { unanswered: true },
             ),
           );
         }, { server: this.options.name, method }),
@@ -372,7 +415,7 @@ export class McpClient {
       } catch (err) {
         release();
         this.pending.delete(id);
-        reject(new McpError(this.options.name, `could not reach "${this.options.name}": ${String(err)}`));
+        reject(new McpError(this.options.name, `could not reach "${this.options.name}": ${String(err)}`, { unanswered: true }));
       }
     });
   }
@@ -398,7 +441,7 @@ export class McpClient {
     try {
       await this.send("ping", {});
     } catch (err) {
-      if (this.closed || this.peerGone) return;
+      if (this.closed || this.gone !== undefined) return;
       this.lose(`did not answer a ping: ${err instanceof Error ? err.message : String(err)}`);
       // Closed so a stream that is not dead after all cannot go on delivering into a client that has let it go.
       void this.transport?.close().catch(() => {});
@@ -407,8 +450,8 @@ export class McpClient {
 
   /** The peer went away on its own: every waiter fails with why, and whoever supervises is told. */
   private lose(reason: string): void {
-    if (this.peerGone) return;
-    this.peerGone = true;
+    if (this.gone !== undefined) return;
+    this.gone = reason;
     clearInterval(this.pinger);
     clearTimeout(this.relist.timer);
     this.failAll(reason);
@@ -424,7 +467,7 @@ export class McpClient {
     const message = parseMessage(raw);
     // Anything that is not JSON-RPC lands here. A server that logs to stdout is common enough that this must not be an error.
     if (!message) return;
-    if (message.kind === "notification") return this.notified(message.method);
+    if (message.kind === "notification") return this.notified(message.method, message.params ?? {});
     if (message.kind === "request") return this.answer(message.id, message.method);
     this.settle(message.response);
   }
@@ -451,6 +494,7 @@ export class McpClient {
           `${waiter.method} failed: ${response.error.message}${
             response.error.code ? ` (code ${response.error.code})` : ""
           }`,
+          failedOverHttp(response.error.data) ?? {},
         ),
       );
       return;
@@ -459,10 +503,16 @@ export class McpClient {
   }
 
   /**
-   * A notification. One is acted on — the server's tools changed — and only from a server that declared it would say
-   * so; the rest (progress, log messages, other lists) are about things this client does not use.
+   * A notification. Two are acted on: how a call goes, for the one that asked to hear it, and that the server's tools
+   * changed, only from a server that declared it would say so. The rest (log messages, other lists) are about things this
+   * client does not use.
    */
-  private notified(method: string): void {
+  private notified(method: string, params: Record<string, unknown>): void {
+    if (method === "notifications/progress") {
+      const { progressToken, message, _meta: meta } = params;
+      this.hearing.get(progressToken as number)?.({ ...(typeof message === "string" ? { message } : {}), ...(isObject(meta) ? { meta } : {}) });
+      return;
+    }
     if (method !== "notifications/tools/list_changed") return;
     if (!this.info?.toolsListChanged) {
       log.debug("tools/list_changed from a server that never declared it; not acted on", { server: this.options.name });
@@ -530,7 +580,7 @@ export class McpClient {
     this.pending.clear();
     for (const waiter of waiting) {
       waiter.release();
-      waiter.reject(new McpError(this.options.name, `"${this.options.name}" ${reason}`));
+      waiter.reject(new McpError(this.options.name, `"${this.options.name}" ${reason}`, { unanswered: true }));
     }
   }
 }

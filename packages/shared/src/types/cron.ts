@@ -407,6 +407,8 @@ export interface JobProposal {
   at: number;
   /** The job it would change: turned on, that job takes this one's shape and keeps its history. */
   replaces?: string;
+  /** The connected app it was asked for through, by its name: its card is in its person's own chat, on that chat's connection. */
+  app?: string;
 }
 
 /**

@@ -5,8 +5,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import type { Client } from "@nouride/cli-kit";
+import { dispatchedArgv, type Client } from "@nouride/cli-kit";
 import { mcp } from "../src/commands/mcp.ts";
+import { refuseUnread } from "../src/grammar.ts";
 
 interface Sent {
   method: string;
@@ -36,6 +37,17 @@ beforeEach(() => {
 afterEach(() => log.mockRestore());
 
 describe("nouride mcp add", () => {
+  test("keeps each --arg as it was written, one that looks like a flag of this command among them", async () => {
+    const given = ["--port=3000", "--port", "3000", "--json", "--sse", "--env", "A=b", "--per-agent"];
+    const typed = ["mcp", "add", "--name", "db", "--command", "server", ...given.flatMap((one) => ["--arg", one])];
+    const [command, ...args] = dispatchedArgv(typed).argv;
+    refuseUnread(command!, args, null);
+    const { client, sent } = recording();
+    await mcp(client, args);
+    expect(sent[0]!.body).toEqual({ name: "db", transport: "stdio", command: "server", args: given });
+    expect(dispatchedArgv(typed).json).toBe(false);
+  });
+
   test("into the library, switched on for each --agent", async () => {
     const { client, sent } = recording();
     await mcp(client, ["add", "--name", "files", "--command", "mcp-files", "--agent", "nouva", "--agent", "nox", "--per-agent"]);
@@ -54,6 +66,34 @@ describe("nouride mcp add", () => {
     await mcp(client, ["add", "--name", "notion", "--url", "https://mcp.notion.com/mcp"]);
     expect(sent[0]!.body).not.toHaveProperty("enable");
     expect(printed.join("\n")).toContain("nouride mcp enable notion --agent <id>");
+  });
+});
+
+describe("nouride mcp add --from", () => {
+  const draft = { name: "gh", source: "registry", runsVia: "remote", transport: "streamable-http", url: "https://mcp.example.com/mcp", notes: [] };
+  const catalog = (sent: Sent[]) => ({ ...recording().client, get: async () => ({ result: { draft } }), post: async (path: string, body: unknown) => (sent.push({ method: "POST", path, body }), { ok: true, restartRequired: false }) }) as unknown as Client;
+
+  test("takes --token and --per-agent with it", async () => {
+    const sent: Sent[] = [];
+    await mcp(catalog(sent), ["add", "--from", "gh", "--token", "t0k", "--per-agent"]);
+    expect(sent[0]!.body).toMatchObject({ name: "gh", token: "t0k", perAgent: true });
+  });
+
+  test("refuses what the entry already says, by name, and adds nothing", async () => {
+    const exit = spyOn(process, "exit").mockImplementation((() => {
+      throw new Error("exit");
+    }) as never);
+    const errors: string[] = [];
+    const err = spyOn(console, "error").mockImplementation((line: unknown) => void errors.push(String(line)));
+    const sent: Sent[] = [];
+    try {
+      await expect(mcp(catalog(sent), ["add", "--from", "gh", "--header", "X-Key", "--cwd", "/tmp", "--arg", "-v", "--sse"])).rejects.toThrow();
+    } finally {
+      exit.mockRestore();
+      err.mockRestore();
+    }
+    expect([...errors, ...printed].join("\n")).toContain("leave out --header, --cwd, --arg, --sse");
+    expect(sent).toEqual([]);
   });
 });
 
@@ -181,7 +221,7 @@ describe("nouride mcp (the listing)", () => {
   test("a server's tools behind use_tool are said as behind it, with no size per request", async () => {
     await mcp(listed([{ agentId: "nox", server: "notion", connected: true, tools: 5, schemaBytes: 250_000 }]), []);
     const line = printed.find((entry) => entry.includes("nox"))!;
-    expect(line).toContain("5 tool(s) · 5 behind `use_tool`");
+    expect(line).toContain("5 tools · 5 behind `use_tool`");
     expect(line).not.toContain("per request");
     expect(line).not.toContain("large");
   });
@@ -190,6 +230,8 @@ describe("nouride mcp (the listing)", () => {
     await mcp(listed([{ agentId: "nox", server: "notion", connected: true, tools: 5, schemaBytes: 250_000, wholeTools: 2, wholeBytes: 20_000 }]), []);
     const line = printed.find((entry) => entry.includes("nox"))!;
     expect(line).toContain("2 sent whole, 20KB per request · 3 behind `use_tool`");
+    await mcp(listed([{ agentId: "one", server: "notion", connected: true, tools: 1, schemaBytes: 900 }, { agentId: "nox", server: "notion", connected: true, tools: 1, toolsTotal: 1, schemaBytes: 900 }]), []);
+    expect(printed.at(-2)).toContain("· 1 of 1 tool · 1 behind `use_tool`");
     expect(line).toContain("large, see nouride doctor");
   });
 

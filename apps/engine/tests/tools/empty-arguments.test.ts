@@ -25,7 +25,7 @@ describe("whether an optional argument was given", () => {
 });
 
 describe("secret_save's gate", () => {
-  const tool = createSecretSaveTool({ held: {} as never, keeping: {} as never } as never);
+  const tool = createSecretSaveTool({ held: { get: () => ({ value: "held" }) }, keeping: { has: () => false } } as never);
   const ctx = { agentId: "nouva", gatewayId: "telegram:nouva", chatId: "1", senderId: "1" } as ToolContext;
 
   test("a `from` sent empty is a change to what is said about a secret, which asks nobody, as the tool itself reads it", () => {

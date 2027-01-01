@@ -350,3 +350,57 @@ describe("the sitemap lookup", () => {
     expect(seen).toHaveLength(1);
   });
 });
+
+describe("a page that is not UTF-8", () => {
+  const serving = (bytes: Uint8Array, contentType: string) =>
+    createWebFetchTool({
+      checkUrlImpl: async () => ({ allowed: true }),
+      fetchImpl: (async () => new Response(bytes, { headers: { "content-type": contentType } })) as unknown as typeof fetch,
+    }).execute({ url: "https://example.com/", format: "html" }, ctx);
+  const latin = (text: string) => new Uint8Array(Buffer.from(text, "latin1"));
+
+  test("is read in the set the server names", async () => {
+    expect((await serving(latin("Caf\xe9 co\xfbte"), "text/plain; charset=iso-8859-1")).content).toContain("Café coûte");
+  });
+
+  test("is read in the set the page names, where the server names none", async () => {
+    const result = await serving(latin('<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>Caf\xe9</p>'), "text/html");
+    expect(result.content).toContain("Café");
+  });
+
+  test("its mark is believed over what is said, and a set nobody knows is read as UTF-8", async () => {
+    expect((await serving(new Uint8Array([0xff, 0xfe, 0x68, 0, 0x69, 0]), "text/plain; charset=iso-8859-1")).content).toContain("\nhi");
+    expect((await serving(new TextEncoder().encode("Café"), "text/plain; charset=klingon")).content).toContain("Café");
+  });
+
+  test("a PDF or a picture is refused with what to do", async () => {
+    for (const [bytes, type] of [[latin("%PDF-1.7\n\xe2"), "application/octet-stream"], [latin("GIF89a\0\0"), "image/gif"], [latin("PK\x03\x04\0\0"), ""]] as const) {
+      const result = await serving(bytes, type);
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain("not a page of text");
+    }
+  });
+});
+
+describe("a layout that names its wrapper after what stands beside the article", () => {
+  const SAID = "The article says the limit is 100 requests per minute for every key.";
+  const article = `<h1>Limits</h1>${`<p>${SAID}</p>`.repeat(4)}`;
+  const beside = '<div class="sidebar"><p>Related reading</p></div><div id="menu">Menu entries</div><div class="site-footer">Footer words</div>';
+
+  const WRAPPERS = {
+    "the chosen element's own class": `<main class="has-sidebar">${article}${beside}</main>`,
+    "a wrapper chosen for its text": `<div class="site has-sidebar">${article}</div>${beside}`,
+    "the one child of the chosen element": `<main><div class="layout with-sidebar">${article}${beside}</div></main>`,
+  };
+
+  for (const [which, body] of Object.entries(WRAPPERS)) {
+    test(`${which}: the article is read, and the sidebar, menu and footer are not`, async () => {
+      for (const format of ["markdown", "text"]) {
+        const result = await toolServing(`<html><head><title>T</title></head><body>${body}</body></html>`).execute({ url: "https://example.com/a", format }, ctx);
+        expect(result.isError).toBe(false);
+        expect(result.content).toContain(SAID);
+        for (const furniture of ["Related reading", "Menu entries", "Footer words"]) expect(result.content).not.toContain(furniture);
+      }
+    });
+  }
+});

@@ -646,7 +646,7 @@ describe("provider profiles", () => {
       actor: "test",
     });
 
-    const result = await settings.removeProvider("nougate", "test", () => ["nouva", "second"]);
+    const result = await settings.removeProvider("nougate", "test", () => ["nouva", "second"].map((id) => ({ id, llm: { provider: "nougate" } })));
     expect(result).toEqual({ ok: false, error: "still used by nouva, second" });
     // Still there — the agent would otherwise keep loading and fail on its first message, hours later.
     expect(config.providers.nougate).toBeDefined();
@@ -661,10 +661,7 @@ describe("provider profiles", () => {
       actor: "test",
     });
 
-    expect(await settings.removeProvider("nougate", "test", () => [])).toEqual({
-      ok: true,
-      restartRequired: false,
-    });
+    expect(await settings.removeProvider("nougate", "test", () => [])).toEqual({ ok: true, restartRequired: false, credentialRemoved: true, secret: "nougate_api_key" });
     expect(config.providers.nougate).toBeUndefined();
     expect(read()).not.toContain("[providers.nougate]");
   });
@@ -1123,6 +1120,9 @@ describe("the daily spend cap", () => {
 });
 
 describe("skill learning settings", () => {
+  test("two saves at once each keep the other's: two skills switched off, two learning fields", async () => {
+    expect(await Promise.all([...["one", "two"].map((name) => settings.setSkillOffGlobally({ name, off: true })), settings.setSkillLearning({ patch: { model: "haiku" } }), settings.setSkillLearning({ patch: { mode: "off" } })]).then(() => [config.skills.off, config.skills.learning.model, config.skills.learning.mode])).toEqual([["one", "two"], "haiku", "off"]);
+  });
   test("writes [skills.learning] whole and applies it in place", async () => {
     const held = config.skills.learning;
 
@@ -1239,9 +1239,9 @@ describe("naming a person", () => {
   });
 
   test("an account nobody holds is somebody new holding it, keyed by name", async () => {
-    const result = await settings.savePerson({ person: { name: "Kak Sam" }, account: "discord:214" });
-    expect(result).toMatchObject({ ok: true, person: { key: "sam", ids: ["discord:214"] } });
-    expect(parseToml<{ people: unknown[] }>(read()).people).toEqual([{ key: "sam", name: "Kak Sam", ids: ["discord:214"] }]);
+    const result = await settings.savePerson({ person: { name: "Kak Sam" }, account: "telegram:214" });
+    expect(result).toMatchObject({ ok: true, person: { key: "sam", ids: ["telegram:214"] } });
+    expect(parseToml<{ people: unknown[] }>(read()).people).toEqual([{ key: "sam", name: "Kak Sam", ids: ["telegram:214"] }]);
   });
 
   test("forgetting somebody — by key, or by any account they hold — removes them from both", async () => {
@@ -1353,10 +1353,10 @@ describe("naming a person", () => {
 
     test("an account that belongs to somebody else is refused, not written", async () => {
       writeAlex();
-      await settings.savePerson({ person: { name: "Sam" }, account: "discord:214" });
+      await settings.savePerson({ person: { name: "Sam" }, account: "telegram:214" });
       const before = read();
 
-      const result = await settings.savePerson({ person: { key: "alex", name: "Alex", ids: ["discord:214"] } });
+      const result = await settings.savePerson({ person: { key: "alex", name: "Alex", ids: ["telegram:214"] } });
 
       expect(result).toMatchObject({ ok: false, field: "ids" });
       // The refusal names who already holds it: the operator has to decide *whose* address it is, and a

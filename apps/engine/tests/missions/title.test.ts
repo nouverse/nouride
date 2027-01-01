@@ -17,7 +17,7 @@ import type { HookContext } from "@/modules/hooks/types.ts";
 import { gateSide } from "@/modules/missions/gate-side.ts";
 import { startJobRun } from "@/modules/missions/job-runs.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
-import { SimilarAllowed } from "@/modules/missions/similar.ts";
+import { SimilarAllowed } from "@/modules/missions/similar-calls.ts";
 import { titleRefusal } from "@/modules/missions/start.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
@@ -141,7 +141,7 @@ describe("a draft's title", () => {
     const mission = h.store.recent(1)[0]!;
     expect(made.content).toStartWith(`Drafted mission ${mission.id.slice(0, 10)}, "The viewers for 0.8.39": Nouride v0.8.39 groups A, C and E`);
     // The notice: its name, then the goal whole, since the goal is what the person decides on.
-    expect(h.told.at(-1)!.text).toStartWith(`📝 Draft ${mission.id.slice(0, 10)} · nova: The viewers for 0.8.39\n\n${LONG}\n\n1 check · `);
+    expect(h.told.at(-1)!.text).toStartWith(`📝 Draft ${mission.id.slice(0, 10)} · Nova: The viewers for 0.8.39\n\n${LONG}\n\n1 check · `);
   });
 
   test("is changed before it starts, by its agent and from the dashboard; emptied, it is named from its goal", async () => {
@@ -185,7 +185,7 @@ describe("every place that names a mission to a person", () => {
     expect(said("still waiting")[0]).toStartWith(`⏰ ${name} is still waiting for you:`);
     h.missions.stop(mission.id, "Gading");
     await h.settle();
-    expect(said("stopped:").at(-1)).toBe(`✗ ${name} stopped: stopped by Gading`);
+    expect(said("stopped by").at(-1)).toBe(`✗ ${name} stopped by Gading.`);
     // None of them carries the goal as the mission's name.
     expect(h.told.filter((one) => !one.text.startsWith("▶") && one.text.includes("groups A, C and E"))).toEqual([]);
   });
@@ -195,7 +195,7 @@ describe("every place that names a mission to a person", () => {
     const typed = async (text: string) =>
       (
         await missionHooks[0]!.handler({
-          deps: { missions: h.missions, isAdmin: () => false },
+          deps: { missions: h.missions, isAdmin: () => false, registry: { get: () => ({ config: { displayName: "Nova" } }) } },
           args: text.split(/\s+/).slice(1),
           gatewayId: "telegram:nova",
           chatId: "8142",
@@ -207,7 +207,7 @@ describe("every place that names a mission to a person", () => {
     expect(await typed("/mission")).toContain(`• The viewers for 0.8.39 · \`${id}\` · running`);
     expect(await typed("/mission")).not.toContain("groups A, C and E");
     const shown = await typed(`/mission show ${id}`);
-    expect(shown).toStartWith(`The viewers for 0.8.39 · ${id} · nova · running\nGoal: ${LONG}`);
+    expect(shown).toStartWith(`The viewers for 0.8.39 · ${id} · Nova · running\nGoal: ${LONG}`);
 
     const work = createMissionTools(h.missions, { speaker: () => ({ name: "Gading", admin: false }) }).chat;
     const ctx = { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", senderId: "8142" } as ToolContext;

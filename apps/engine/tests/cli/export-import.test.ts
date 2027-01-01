@@ -9,15 +9,16 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { extractTarGz, openDatabase, writeTarGz, type TarEntry } from "@nouride/runtime";
 import { SecretStore } from "@nouride/secrets";
 import type { ImportReport } from "@nouride/wire";
 import { commandKeyLayout } from "@/boot/secret-store.ts";
+import { cliLeftRunningState } from "@/commons/daemon-state.ts";
 import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { VERSION } from "@/commons/version.ts";
 import { openAndMigrate } from "@/db/index.ts";
@@ -26,9 +27,11 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { loadGlobalConfig } from "@/modules/config/global/index.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
+import { workedMs } from "@/modules/missions/page.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
-import { writeExport } from "@/modules/transfer/archive.ts";
-import { heldBack, importedOf } from "@/modules/transfer/held.ts";
+import { exportPlan, writeExport } from "@/modules/transfer/archive.ts";
+import { heldBack, importedOf, workFrom } from "@/modules/transfer/held.ts";
+import { importStaged, lastImportFailure, stageImport, stagingOf } from "@/boot/staged-import.ts";
 import { applyImport, configForHere, missingPlaces, openImport, type OpenedImport } from "@/modules/transfer/import.ts";
 import { DeviceTokenStore } from "@/modules/users/devices.store.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
@@ -125,22 +128,26 @@ async function oldMachine(): Promise<Install & { session: string; device: string
   new SessionStore(db).save({ agentId: "rex", gatewayId: "telegram:rex", chatId: "8142" }, [{ role: "user", content: "hello" }, { role: "assistant", content: "I am Rex." }], 12);
   const cron = new CronStore({ db, config: DEFAULT_CONFIG.cron, timezone: "UTC", now: () => NOW });
   cron.create({ agentId: "rex", name: "Morning note", trigger: { kind: "every", everyMs: 3_600_000 }, target: { gatewayId: "telegram:rex", chatId: "8142" }, createdBy: "test", payload: { kind: "agentTurn", message: "good morning" } });
-  db.prepare(
-    `INSERT INTO missions (id, agent_id, started_by, gateway_id, chat_id, goal, title, checks, review_on, status, wait_kind, reason, files, answers, told,
-       workdir, untrusted, reviewed, limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, progress_done, created_at, started_at, updated_at)
-     VALUES (?, 'rex', '8142', 'telegram:rex', '8142', ?, ?, '["true"]', 1, ?, ?, ?, '[]', '[]', '[]', '/work/x', 0, 0, 8, 50, 50000000, 3, 12000, 0, 0, ?, 0, 1000, 2000, 3000)`,
-  ).run("msn_running", "write the report", "The report", "running", null, null, null);
-  db.prepare(
-    `INSERT INTO missions (id, agent_id, started_by, gateway_id, chat_id, goal, title, checks, review_on, status, wait_kind, reason, files, answers, told,
-       workdir, untrusted, reviewed, limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, progress_done, created_at, started_at, updated_at)
-     VALUES (?, 'rex', '8142', 'telegram:rex', '8142', ?, ?, '["true"]', 1, ?, ?, ?, '[]', '[]', '[]', '/work/x', 0, 0, 8, 50, 50000000, 3, 12000, 0, 0, ?, 0, 1000, 2000, 3000)`,
-  ).run("msn_asked", "ship it", "Ship it", "waiting", "input", "which box?", 2500);
+  addMission(db, "msn_running", "The report", ["running", null, null, null]);
+  addMission(db, "msn_asked", "Ship it", ["waiting", "input", "which box?", 2500]);
+  const rows = new DaemonStateStore(db);
+  rows.set("cli-left-running", JSON.stringify({ "rex|s1": { agentId: "rex", gatewayId: "telegram:rex", chatId: "8142", chatType: "dm" } }));
+  expect(Object.keys(cliLeftRunningState(rows).load())).toEqual(["rex|s1"]);
   db.close();
 
   const store = await SecretStore.open(at.data, {}, { layout: commandKeyLayout({ dataDir: at.data, configPath: at.configPath }) });
   await store.set("telegram_rex", "stand-in-token-one", { fields: { set: { domain: "telegram.org" } } });
   await store.set("default_api_key", "stand-in-key-two");
   return { ...at, session, device: device.value };
+}
+
+/** An open mission of the old machine's, as its record holds one: `how` its status, what it waits for, why, and since when. */
+function addMission(db: ReturnType<typeof openDatabase>, id: string, title: string, how: [status: string, wait: string | null, reason: string | null, since: number | null]): void {
+  db.prepare(
+    `INSERT INTO missions (id, agent_id, started_by, gateway_id, chat_id, goal, title, checks, review_on, status, wait_kind, reason, files, answers, told,
+       workdir, untrusted, reviewed, limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, progress_done, created_at, started_at, updated_at)
+     VALUES (?, 'rex', '8142', 'telegram:rex', '8142', 'what it is for', ?, '["true"]', 1, ?, ?, ?, '[]', '[]', '[]', '/work/x', 0, 0, 8, 50, 50000000, 3, 12000, 0, 0, ?, 0, 1000, 2000, 3000)`,
+  ).run(id, title, ...how);
 }
 
 /** The new machine's install, with something of its own in every place an import replaces. */
@@ -202,6 +209,9 @@ describe("nouride export", () => {
     expect(run.out.indexOf("This file will hold")).toBeLessThan(run.out.indexOf("✓"));
     expect(run.out).toContain("the agents' packs and the skills: 4 files");
     expect(run.out).toContain("2 secrets sealed to the passphrase");
+    // What stays out for its name is said by name: plain code called `tokens.ts` is one of them, and is missed later.
+    expect(run.out).toContain("2 files and folders named as a key, a password or a token are not in the file");
+    expect(run.out).toContain("  - workspace/private/rex/deploy/id_ed25519.pem");
     expect(run.out).not.toContain("stand-in-token-one");
     expect(statSync(file).mode & 0o777).toBe(0o600);
 
@@ -234,6 +244,69 @@ describe("nouride export", () => {
     expect((made as { error: string }).error).toContain("the database's snapshot did not check out");
     expect(existsSync(out)).toBe(false);
     expect(existsSync(`${out}.partial`)).toBe(false);
+  });
+
+  /** An export of `old` made here, its agents' folders with it, and unpacked. `worked`: once it is counted, and before any of it is written. */
+  async function unpacked(old: Install, worked: () => void = () => {}) {
+    const { config } = await loadGlobalConfig(old.root, { quiet: true });
+    const db = openDatabase(join(dir, "any.db"));
+    db.exec("CREATE TABLE t (a)");
+    const out = join(dir, "busy.tar.gz");
+    const made = await writeExport({ config, configPath: old.configPath, db: { backupTo: (path) => db.exec(`VACUUM INTO '${path}'`), userVersion: () => 1 }, version: VERSION, agents: ["rex"], out, work: join(dir, "work"), folders: true, credential: () => false, onCounted: worked });
+    db.close();
+    if (!made.ok) throw new Error(made.error);
+    const into = join(dir, "opened");
+    mkdirSync(into);
+    await extractTarGz(out, into);
+    const own = join(into, "workspace/private/rex");
+    return { manifest: made.manifest, has: (name: string) => existsSync(join(own, name)), read: (name: string) => readFileSync(join(own, name), "utf8") };
+  }
+
+  test("made while agents work: a file they remove, replace or cut short in the meantime does not fail it", async () => {
+    const old = await oldMachine();
+    const own = join(old.home, "workspace/private/rex");
+    for (const name of ["run.lock", "build/out.js", "notes.md", "plans/may.md"]) put(join(own, name), "held");
+    put(join(own, "run.log"), "a long line\n".repeat(1_000));
+    put(join(dir, "elsewhere/may.md"), "not the agent's");
+    const made = await unpacked(old, () => {
+      for (const name of ["run.lock", "build", "notes.md", "plans"]) rmSync(join(own, name), { recursive: true });
+      writeFileSync(join(own, "build"), "a file now");
+      symlinkSync(join(dir, "elsewhere/may.md"), join(own, "notes.md"));
+      symlinkSync(join(dir, "elsewhere"), join(own, "plans"));
+      writeFileSync(join(own, "run.log"), "short\n");
+    });
+    expect(["run.lock", "build/out.js", "notes.md", "plans/may.md"].map(made.has)).toEqual([false, false, false, false]);
+    expect(made.read("run.log")).toBe("short\n");
+  });
+
+  // Root reads everything.
+  test.skipIf(process.getuid?.() === 0)("what its account may not read in an agent's folder stays out, is counted, and the rest is there", async () => {
+    const old = await oldMachine();
+    const own = join(old.home, "workspace/private/rex");
+    put(join(own, "closed/work.md"), "work\n");
+    put(join(own, "alone.md"), "alone\n", 0o000);
+    chmodSync(join(own, "closed"), 0o000);
+    try {
+      const { config } = await loadGlobalConfig(old.root, { quiet: true });
+      expect(await exportPlan({ config, configPath: old.configPath, dbPath: old.db, folders: false, credential: () => false })).toMatchObject({ unread: 2 });
+      const made = await unpacked(old);
+      expect(made.manifest.passed.unread).toBe(2);
+      expect(["closed", "alone.md", "ledger.md"].map(made.has)).toEqual([false, false, true]);
+    } finally {
+      chmodSync(join(own, "closed"), 0o700);
+    }
+  });
+
+  test("one that does not fit on this machine's disk is said to want room, and not to be broken", async () => {
+    if (!dir) dir = mkdtempSync(join(tmpdir(), "export-import-"));
+    const file = join(dir, "large.tar.gz");
+    await writeTarGz(file, [{ name: "memory/large.bin", bytes: new Uint8Array(1_000_000) }]);
+    const script = join(dir, "open.ts");
+    const source = join(import.meta.dir, "../../src/modules/transfer/import.ts");
+    writeFileSync(script, `import { openImport } from ${JSON.stringify(source)};\nconsole.log(JSON.stringify(await openImport(${JSON.stringify({ file, staging: join(dir, "staging"), version: VERSION })})));\n`);
+    // No file over 100 KB, as on a disk that is full by then.
+    const ran = spawnSync("bash", ["-c", 'trap "" XFSZ; ulimit -f 100; exec "$0" "$1"', process.execPath, script], { encoding: "utf8" });
+    expect(JSON.parse(ran.stdout.trim().split("\n").at(-1)!)).toMatchObject({ ok: false, why: "no-room", plain: expect.stringContaining("not enough room") });
   });
 
   test("without the folders and without secrets, each said before the file is made; never over a file that is there", async () => {
@@ -275,6 +348,31 @@ describe("nouride export", () => {
     expect((await cli(old, ["export", "--out", join(dir, "third.tar.gz")])).code).toBe(2);
     expect((await cli(old, ["export", "--out", join(dir, "short.tar.gz"), "--stdin"], "too short\n")).code).toBe(1);
     expect(existsSync(join(dir, "short.tar.gz"))).toBe(false);
+  });
+});
+
+describe("two at once, and one left over", () => {
+  test("an export clears what an ended one left and leaves alone the folder of one still running", async () => {
+    const old = await oldMachine();
+    const running = join(old.data, `export-work-${process.pid}`, "nouride.db");
+    const ended = [join(old.data, "export-work-999999999", "nouride.db"), join(old.data, "export-work", "nouride.db")];
+    for (const path of [running, ...ended]) put(path, "a snapshot");
+    expect((await cli(old, ["export", "--out", join(dir, "one.tar.gz"), "--no-secrets"])).code).toBe(0);
+    expect([running, ...ended].map(existsSync)).toEqual([true, false, false]);
+    expect(readdirSync(old.data).filter((name) => name.startsWith("export-work"))).toEqual([`export-work-${process.pid}`]);
+  });
+
+  test("a command's import over one the dashboard left ready leaves no note for the next start", async () => {
+    const old = await oldMachine();
+    const fresh = await newMachine();
+    const file = join(dir, "nouride.tar.gz");
+    expect((await cli(old, ["export", "--out", file, "--stdin"], `${PASSPHRASE}\n`)).code).toBe(0);
+    const opened = await openImport({ file, staging: stagingOf(fresh.data), version: VERSION, passphrase: PASSPHRASE });
+    if (!opened.ok) throw new Error(opened.error);
+    stageImport(fresh.data, opened, "admin", NOW);
+    const run = await cli(fresh, ["import", file, "--stdin"], `${PASSPHRASE}\nreplace\n`);
+    expect({ code: run.code, said: run.out.split("\n").filter((line) => line.includes("left ready from the dashboard")) }).toEqual({ code: 0, said: [expect.stringContaining("is removed for this one")] });
+    expect(importStaged(fresh.data)).toBe(false);
   });
 });
 
@@ -330,6 +428,8 @@ describe("an export imported into another install", () => {
     // What it held before, whole, in a folder beside it.
     const [kept] = beforeImport(fresh);
     expect(kept).toBeDefined();
+    // The note that it had begun is gone with its end: the page would call this import one that failed.
+    expect(lastImportFailure(fresh.data)).toBeNull();
     const was = tree(join(fresh.home, kept!));
     expect(Object.keys(was)).toEqual(expect.arrayContaining(["agents/first/config.toml", "memory/first/today.md", "workspace/private/first/own.md", "config/config.toml", "data/nouride.db", "data/secrets.enc"]));
     expect(rows<{ username: string }>(join(fresh.home, kept!, "data/nouride.db"), "SELECT username FROM users")).toEqual([{ username: "setup" }]);
@@ -360,6 +460,9 @@ describe("an export imported into another install", () => {
 
       const state = new DaemonStateStore(db);
       expect(heldBack(state)).toBe(true);
+      // What was under way when the export was made is the old machine's: a start here takes up nothing from before this.
+      expect(workFrom(state)).toBe(importedOf(state)!.at);
+      expect(cliLeftRunningState(state).load()).toEqual({});
       expect(importedOf(state)!.from.version).toBe(VERSION);
       expect(importedOf(state)).toMatchObject({
         agents: ["rex"],
@@ -377,6 +480,49 @@ describe("an export imported into another install", () => {
     expect(existsSync(join(fresh.home, "workspace/private/first/own.md"))).toBe(true);
     // The old machine is as it was: an export reads.
     expect(rows<{ n: number }>(old.db, "SELECT COUNT(*) AS n FROM user_sessions")[0]!.n).toBe(1);
+  });
+
+  test("a mission that would go on by itself is paused too: nothing works here before anyone said to go live", async () => {
+    const old = await oldMachine();
+    const theirs = openDatabase(old.db);
+    addMission(theirs, "msn_model", "Its model did not answer", ["waiting", "retry", "no answer", 2500]);
+    addMission(theirs, "msn_parked", "Its approvals run out", ["waiting", "approval", "#1 exec: git push", 2500]);
+    addMission(theirs, "msn_limit", "At its limit", ["waiting", "limit", "its 50 turns", 2500]);
+    theirs.close();
+    const fresh = await newMachine();
+    const file = join(dir, "nouride.tar.gz");
+    expect((await cli(old, ["export", "--out", file, "--no-secrets"])).code).toBe(0);
+    expect((await cli(fresh, ["import", file, "--stdin"], "\nreplace\n")).code).toBe(0);
+
+    const db = openDatabase(fresh.db);
+    try {
+      const missions = new MissionStore(db);
+      const waits = Object.fromEntries(missions.open().map((one) => [one.id, [one.waitKind, one.pausedBy]]));
+      expect(waits).toEqual({ msn_running: ["paused", "the import"], msn_model: ["paused", "the import"], msn_parked: ["paused", "the import"], msn_asked: ["input", null], msn_limit: ["limit", null] });
+      expect(importedOf(new DaemonStateStore(db))!.held.missions).toBe(3);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("a mission the import paused counts no hours from when the export was made: gone on with a day later, it has those it had", async () => {
+    const old = await oldMachine();
+    const fresh = await newMachine();
+    const file = join(dir, "nouride.tar.gz");
+    expect((await cli(old, ["export", "--out", file, "--no-secrets"])).code).toBe(0);
+    expect((await cli(fresh, ["import", file, "--stdin"], "\nreplace\n")).code).toBe(0);
+
+    const db = openDatabase(fresh.db);
+    try {
+      const madeAt = importedOf(new DaemonStateStore(db))!.from.madeAt;
+      const moved = new MissionStore(db).get("msn_running")!;
+      // At work since the second its record gives, and until the export.
+      expect(workedMs(moved, madeAt + 24 * 3_600_000)).toBe(madeAt - 2000);
+      // One that waited already waits since it began to.
+      expect(new MissionStore(db).get("msn_asked")!.waitingSince).toBe(2500);
+    } finally {
+      db.close();
+    }
   });
 
   test("with no secrets in the file, the install holds none after it, and says so", async () => {
@@ -513,6 +659,41 @@ describe("an import that fails halfway", () => {
     const done = await applyImport({ opened, config, configPath: fresh.configPath, kept: join(fresh.home, "before-import-last"), store });
     expect(done.ok).toBe(true);
     expect(existsSync(join(fresh.home, "agents/rex/SOUL.md"))).toBe(true);
+  });
+
+  test("puts back a link that leads nowhere, to a disk not plugged in", async () => {
+    const old = await oldMachine();
+    const fresh = await newMachine();
+    const file = join(dir, "nouride.tar.gz");
+    expect((await cli(old, ["export", "--out", file, "--folders", "--stdin"], `${PASSPHRASE}\n`)).code).toBe(0);
+    const { config } = await loadGlobalConfig(fresh.root, { quiet: true });
+    rmSync(config.memory.dir, { recursive: true, force: true });
+    symlinkSync(join(dir, "a-disk/memory"), config.memory.dir);
+    const opened = (await openImport({ file, staging: join(fresh.home, "import-staging"), passphrase: PASSPHRASE, version: VERSION })) as OpenedImport;
+    const store = { env: {}, layout: commandKeyLayout({ dataDir: fresh.data, configPath: fresh.configPath }) };
+    const before = (step: string) => { if (step === "config") throw new Error("the disk gave out"); };
+    const done = await applyImport({ opened, config, configPath: fresh.configPath, kept: join(fresh.home, "before-import-link"), store, before });
+    expect(done).toEqual({ ok: false, error: "the disk gave out", restored: true });
+    expect(readlinkSync(config.memory.dir)).toBe(join(dir, "a-disk/memory"));
+  });
+
+  // A folder on another disk, one that is a mount of its own, one whose parent is closed: each refuses to be renamed.
+  test("leaves a folder that cannot be moved aside as it is", async () => {
+    const old = await oldMachine();
+    const fresh = await newMachine();
+    const file = join(dir, "nouride.tar.gz");
+    expect((await cli(old, ["export", "--out", file, "--folders", "--stdin"], `${PASSPHRASE}\n`)).code).toBe(0);
+    const { config } = await loadGlobalConfig(fresh.root, { quiet: true });
+    put(join(config.memory.dir, "a-person-wrote-this.md"), "kept\n");
+    const leave = (path: string) => path.startsWith("import-staging") || path.startsWith("data/backups") || path.startsWith("before-import") || path.endsWith(".db-shm");
+    const before = tree(fresh.home, leave);
+    const opened = (await openImport({ file, staging: join(fresh.home, "import-staging"), passphrase: PASSPHRASE, version: VERSION })) as OpenedImport;
+    const kept = join(fresh.home, "before-import-refused");
+    put(join(kept, "memory/in-the-way.md"), "a rename onto a folder with something in it is refused\n");
+    const store = { env: {}, layout: commandKeyLayout({ dataDir: fresh.data, configPath: fresh.configPath }) };
+    const done = await applyImport({ opened, config, configPath: fresh.configPath, kept, store });
+    expect([done.ok, "restored" in done && done.restored]).toEqual([false, true]);
+    expect(tree(fresh.home, leave)).toEqual(before);
   });
 });
 

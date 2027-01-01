@@ -21,7 +21,12 @@ export function parseCommand(text: string): { command: string; args: string[] } 
  * must tell a command from words before routing says which agent that is; what is run is parsed from the routed text.
  */
 export function commandAddressed(text: string): ReturnType<typeof parseCommand> {
-  return parseCommand(text.replace(/^\s*(?:(?:<@!?\d+>|@\S+)[\s,:]*|[\p{L}\p{N}_-]+:\s*)+/u, ""));
+  return parseCommand(afterAddress(text));
+}
+
+/** What a message says once the tags and names it opens with are taken off: the whole of it where it opens with none. */
+export function afterAddress(text: string): string {
+  return text.replace(/^\s*(?:(?:<@!?\d+>|@\S+)[\s,:]*|[\p{L}\p{N}_-]+:\s*)+/u, "");
 }
 
 /**

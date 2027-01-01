@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import type { MessageEnvelope } from "@nouride/shared";
 import type { JobRecord } from "@/modules/jobs/jobs.store.ts";
 import { JobWakes, wakeCause } from "@/modules/pipeline/job-wakes.ts";
+import { WaitingWakes } from "@/modules/pipeline/waiting-wakes.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { childEnvOf } from "../helpers.ts";
 import { sleep } from "../wait.ts";
@@ -39,7 +40,7 @@ function wakes(turns?: Record<string, string>) {
   let counted = 0;
   let release: () => void = () => {};
   const free = new Promise<void>((resolve) => (release = resolve));
-  const pending = new Set<Promise<void>>();
+  const pending = new WaitingWakes();
   const subject = new JobWakes({
     deps: {
       config: { daemon: { timezone: "UTC" } },
@@ -66,7 +67,7 @@ describe("a job the deadline stopped", () => {
       stop: { by: "deadline", limitMs: 3_600_000 },
     });
     w.release();
-    await Promise.all(w.pending);
+    await w.pending.queued();
     const [envelope] = w.pushed;
     expect(envelope!.announce).toStartWith("⏱️ Background job job_1 was stopped after 1h 0m");
     expect(envelope!.owedReport).toContain("did NOT finish");
@@ -81,7 +82,7 @@ describe("why the turn a job wakes was started", () => {
       const w = wakes();
       w.subject.completion({ job: { ...job, status, exitCode: status === "succeeded" ? 0 : 1, endedAt: 10 }, tail: "", ...(stop ? { stop } : {}) });
       w.release();
-      await Promise.all(w.pending);
+      await w.pending.queued();
       return wakeCause(w.pushed[0]!);
     };
     expect(await ended("succeeded")).toEqual({ via: "job completion", job: "job_1", outcome: "finished" });
@@ -105,7 +106,7 @@ describe("a quiet-job notice", () => {
     await sleep(10);
     expect(w.pushed).toHaveLength(0);
     w.release();
-    await Promise.all(w.pending);
+    await w.pending.queued();
     expect(w.pushed).toHaveLength(1);
     expect(w.pushed[0]).toMatchObject({ gatewayId: "telegram:nouva", chatId: "c1", mentions: ["nouva"], raw: { via: "job quiet", job: "job_1" } });
   });
@@ -114,7 +115,7 @@ describe("a quiet-job notice", () => {
     const w = wakes();
     w.subject.quiet(job, "curl -H 'Authorization: sekret-value-123'");
     w.release();
-    await Promise.all(w.pending);
+    await w.pending.queued();
     expect(w.pushed[0]!.text).not.toContain("sekret-value-123");
   });
 
@@ -124,7 +125,7 @@ describe("a quiet-job notice", () => {
     for (const minutes of [5, 10]) w.subject.quiet({ ...job, id: "job_2" }, `${minutes} minutes`);
     w.subject.completion({ job: { ...job, id: "job_2", status: "succeeded", exitCode: 0, endedAt: 10 }, tail: "" });
     w.release();
-    await Promise.all(w.pending);
+    await w.pending.queued();
     expect(w.pushed.map((envelope) => (envelope.raw as { via: string; job: string }).via + " " + (envelope.raw as { job: string }).job)).toEqual(["job quiet job_1", "job completion job_2"]);
     expect(w.pushed[0]!.text).toBe("20 minutes");
   });
@@ -133,7 +134,7 @@ describe("a quiet-job notice", () => {
     const w = wakes();
     w.subject.quiet(job, "still going");
     w.release();
-    await Promise.all(w.pending);
+    await w.pending.queued();
     expect(w.counted()).toBe(0);
   });
 });
@@ -156,7 +157,7 @@ describe("an ask that moved to the background (0.7.19)", () => {
     const w = wakes({ turn_nouva: "nouva" });
     w.subject.completion({ job: ask, tail: "" });
     w.release();
-    await Promise.all(w.pending);
+    await w.pending.queued();
     const [envelope] = w.pushed;
     expect(w.waitedFor).toEqual(["nouva"]);
     expect(envelope).toMatchObject({ gatewayId: "telegram:nouva", chatId: "c1", senderId: SYSTEM_SENDER, mentions: ["nouva"] });
@@ -170,7 +171,7 @@ describe("an ask that moved to the background (0.7.19)", () => {
     const leaky = { ...ask.report!, status: "failed" as const, summary: "Used sekret-value-123 and own-store-token-456 to log in.", reason: "rejected sekret-value-123" };
     w.subject.completion({ job: { ...ask, status: "failed", report: leaky }, tail: "" });
     w.release();
-    await Promise.all(w.pending);
+    await w.pending.queued();
     expect(w.pushed[0]!.text).toContain("Used ");
     expect(w.pushed[0]!.text).not.toContain("sekret-value-123");
     // And the daemon's own credentials, as every tool result is masked of them.
@@ -183,7 +184,7 @@ describe("an ask that moved to the background (0.7.19)", () => {
     const w = wakes({ turn_nouva: "nouva" });
     for (let n = 0; n < 3; n++) w.subject.completion({ job: ask, tail: "" });
     w.release();
-    await Promise.all(w.pending);
+    await w.pending.queued();
     expect(w.counted()).toBe(3);
     expect(w.pushed[1]!.text).not.toContain("STOP");
     expect(w.pushed[2]!.text).toContain("[This is wake-up 3 in a chain with no message from a person in it, and the limit for this install is 3.");
@@ -198,7 +199,7 @@ describe("a job an agent started while another asked it (nouride-releases#10)", 
     const w = wakes({ turn_nouva: "nouva" });
     w.subject.completion({ job: asked, tail: "built" });
     w.release();
-    await Promise.all(w.pending);
+    await w.pending.queued();
     const [envelope] = w.pushed;
     expect(envelope!.mentions).toEqual(["nouva"]);
     expect(w.waitedFor).toEqual(["nouva"]);
@@ -214,7 +215,7 @@ describe("a job an agent started while another asked it (nouride-releases#10)", 
       const w = wakes(turns as Record<string, string>);
       w.subject.completion({ job: { ...asked, turnId }, tail: "" });
       w.release();
-      await Promise.all(w.pending);
+      await w.pending.queued();
       expect(w.pushed[0]!.mentions).toEqual(["nox"]);
       expect(w.pushed[0]!.text).not.toContain("which you asked");
     }

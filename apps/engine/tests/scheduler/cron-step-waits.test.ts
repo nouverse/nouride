@@ -343,7 +343,7 @@ describe("a mission as a step", () => {
     expect(store.get(made.id)!.nextRunAt).toBeUndefined();
     clock += 600_000;
     expect(await h.scheduler.runNow(made.id, "tester")).toEqual({ status: "unavailable", result: "its last run is still waiting for mission msn_1" });
-    expect(h.scheduler.isRunning(made.id)).toBe(true);
+    expect(h.scheduler.refusal(made.id)?.result).toContain("still waiting");
 
     h.finish("msn_1", { said: "Done." });
     await over(made.id);
@@ -396,6 +396,24 @@ describe("a mission as a step", () => {
 });
 
 describe("a restart while a run waits", () => {
+  test("a repeating job changed into one thing while the run waits still has a next time when the wait ends", async () => {
+    const made = job([mission("fix", "Fix it."), say("done", "Fixed.")], { trigger: { kind: "every", everyMs: 60_000 } });
+    const h = hands();
+    await h.scheduler.runNow(made.id, "tester");
+    store.update(made.id, { payload: { kind: "systemEvent", text: "Once a minute." } }, "tester");
+
+    // Its new time comes while the old run still waits, and is taken back.
+    h.scheduler.start();
+    clock += 60_000;
+    await eventually(() => store.get(made.id)!.nextRunAt === undefined, 4_000, "the due time to be claimed");
+    h.finish("msn_1", { said: "Fixed." });
+    await over(made.id);
+    await h.scheduler.stop();
+
+    expect(run(made.id).status).toBe("interrupted");
+    expect(store.get(made.id)!.nextRunAt).toBeGreaterThan(clock);
+  });
+
   test("the wait is in the run's row: a new scheduler leaves it waiting, and goes on when the mission ends", async () => {
     const made = job([mission("fix", "Fix it."), ask("report", "Report.")], { trigger: { kind: "every", everyMs: 60_000 } });
     const before = hands();
@@ -675,6 +693,13 @@ describe("the question in the chat", () => {
     expect(c.answers).toEqual([{ runId, go: true, by: "Gading" }, { runId, go: false, by: "Gading" }]);
   });
 
+  test("asked of somebody's account, a press in their one-to-one answers it, which on Discord has an id of its own", async () => {
+    const c = chat();
+    const { runId } = await waiting(c);
+    expect(await c.asks.press(press(runId, "go", { chatId: "channel-of-another", senderId: "another" }))).toEqual({ notice: "That was not asked here." });
+    expect((await c.asks.press(press(runId, "go", { chatId: "channel-of-12345", senderId: "12345" }))).notice).toBe("Carrying on.");
+  });
+
   test("in a room only whoever turned the job on, or an admin, may answer; and only where it was asked", async () => {
     const c = chat();
     const { runId } = await waiting(c);
@@ -702,5 +727,25 @@ describe("the question in the chat", () => {
     expect(c.posted).toEqual([]);
     expect(store.waitingRun(runId)!.state.card).toBeUndefined();
     expect(store.waitingRun(runId)!.state.wait.kind).toBe("approval");
+  });
+});
+
+describe("a one-time job tried by hand, its run still waiting when its own time comes", () => {
+  test("writes that time down as skipped, turns off as missed, and the waiting run still goes on", async () => {
+    const at = START + 3_600_000;
+    const made = job([wait("a", "go?"), say("b", "hello")], { trigger: { kind: "at", at } });
+    const h = hands();
+    h.scheduler.start();
+    await h.scheduler.runNow(made.id, "person");
+    const byHand = run(made.id).id;
+    clock = at + 1000;
+    await eventually(() => store.runs(made.id).length === 2, 4_000, "its time to be written down");
+    expect(store.get(made.id)).toMatchObject({ enabled: false, disabledReason: "missed" });
+    expect(run(made.id)).toMatchObject({ status: "skipped", result: "missed: an earlier run of it still waited for a person's answer when its time came" });
+
+    h.scheduler.answerRun(byHand, true, "person", "dashboard");
+    await eventually(() => h.delivered.length === 1, 4_000, "the hand run to go on");
+    await h.scheduler.stop();
+    expect(store.get(made.id)).toMatchObject({ enabled: false, disabledReason: "missed" });
   });
 });

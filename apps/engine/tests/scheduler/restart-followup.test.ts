@@ -158,9 +158,11 @@ describe("its follow-up", () => {
     expect(freed).toBeGreaterThan(asked);
     b.setBusy(false);
     await b.restarted();
-    expect(b.armed).toEqual([{ id: "cron_1", at: expect.any(Number) }]);
-    expect(b.armed[0]!.at).toBeGreaterThanOrEqual(freed + 30_000);
-    expect(b.armed[0]!.at).toBeLessThanOrEqual(b.restarts[0]! + 30_000);
+    // Moved further out while it waited, then armed as the process ends.
+    expect(b.armed.map((change) => change.id)).toEqual(["cron_1", "cron_1"]);
+    expect(b.armed[0]!.at).toBeGreaterThanOrEqual(asked + 800_000);
+    expect(b.armed[1]!.at).toBeGreaterThanOrEqual(freed + 30_000);
+    expect(b.armed[1]!.at).toBeLessThanOrEqual(b.restarts[0]! + 30_000);
   });
 
   test("from a chat command is a line from the daemon, which needs no model to arrive", () => {
@@ -189,5 +191,42 @@ describe("its follow-up", () => {
     await sleep(10);
     expect(b.restarts).toHaveLength(1);
     expect(b.armed.map((entry) => entry.id)).toEqual(["cron_1", "cron_2"]);
+  });
+});
+
+describe("a follow-up of a restart that waits", () => {
+  test("is moved on each time half its parked time has passed, the ones that joined later with it", async () => {
+    let clock = 0;
+    let looks = 0;
+    let jobs = [{ id: "job_1", command: "make release", startedAt: 0 }];
+    const b = bench({
+      jobs: () => {
+        looks += 1;
+        return jobs;
+      },
+      pacing: { beatMs: 5, pollMs: 5, now: () => clock },
+    });
+    const looked = (more: number) => {
+      const target = looks + more;
+      return eventually(() => looks >= target, 4_000, `${more} more looks`);
+    };
+    const moved = () => b.armed.map((change) => change.id);
+    const started = Date.now();
+    b.restart.request({ by: "nouva", followUp: TURN });
+    await looked(3);
+    expect(moved()).toEqual(["cron_1"]);
+    b.restart.request({ by: "nouva", followUp: TURN });
+    clock = 449_000;
+    await looked(3);
+    expect(moved()).toEqual(["cron_1"]);
+    clock = 450_000;
+    await looked(3);
+    expect(moved()).toEqual(["cron_1", "cron_1", "cron_2"]);
+    for (const change of b.armed) expect(change.at - started).toBeGreaterThanOrEqual(900_000);
+
+    jobs = [];
+    await b.restarted();
+    // And counted from the restart once it happens.
+    expect(b.armed.at(-1)!.at - started).toBeLessThan(60_000);
   });
 });

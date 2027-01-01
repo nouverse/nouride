@@ -7,7 +7,7 @@
  * turning streaming off broke every turn on such a route instead of only changing how the answer arrived.
  */
 
-import type { ChatResponse, StopReason, StreamChunk, TokenUsage, ToolCall } from "@nouride/shared";
+import { LLMError, type ChatParams, type ChatResponse, type LLMProvider, type StopReason, type StreamChunk, type TokenUsage, type ToolCall } from "@nouride/shared";
 
 /** Whether a response is Server-Sent Events, by its header or — a proxy may mislabel it — by its first bytes. */
 export function isEventStream(res: Response, body: string): boolean {
@@ -30,4 +30,27 @@ export async function collectStream(chunks: AsyncIterable<StreamChunk>, model: s
     }
   }
   return { text, toolCalls, stopReason, ...(cutAtLimit ? { cutAtLimit: true } : {}), usage, model };
+}
+
+/**
+ * `provider`, its whole answers read from a stream for as long as `streams` says so.
+ *
+ * The headers of an answer asked for in one piece come once all of it is written, and a request's deadline is for its
+ * headers (`HttpDeps.timeoutMs`): a verdict or a summary that took the model longer than that was given up on, twice,
+ * as a provider that does not answer. A stream's come as it begins, and each piece says the model is still at it.
+ *
+ * One that breaks off is asked for once more: nobody was shown any of it.
+ */
+export function gathered(provider: LLMProvider, streams: () => boolean): LLMProvider {
+  const whole = async (params: ChatParams) => await collectStream(provider.stream(params), params.model);
+  const chat = async (params: ChatParams): Promise<ChatResponse> => {
+    if (!streams()) return await provider.chat(params);
+    try {
+      return await whole(params);
+    } catch (err) {
+      if (!(err instanceof LLMError) || !err.streamCut || params.signal?.aborted) throw err;
+      return await whole(params);
+    }
+  };
+  return Object.assign(Object.create(provider) as LLMProvider, { chat });
 }

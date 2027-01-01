@@ -14,6 +14,7 @@ import { ChevronDown } from "lucide-react";
 import { usePressAway } from "@/commons/hooks/use-press-away";
 import { outOfSight, placeMenu } from "@/commons/lib/menu-place";
 import { cn } from "@/commons/lib/utils";
+import { composing } from "@/commons/lib/enter-sends";
 
 export interface SearchSelectOption<V extends string = string> {
   value: V;
@@ -206,6 +207,7 @@ export function SearchSelect<V extends string>({
    * row it starts, Space that picks, and Tab that closes it and goes on from the button. A field keeps those for its text.
    */
   const keys = (event: KeyboardEvent, short: boolean) => {
+    if (composing(event)) return;
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
     if (event.key === "Escape" || (short && event.key === "Tab")) {
       // The list's alone: a dialog or a sheet it is in closes on Escape too, and took what was typed in it along.

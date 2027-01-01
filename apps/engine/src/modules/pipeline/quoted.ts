@@ -84,6 +84,22 @@ function wordsAt(text: string, words: string): number {
   const said = words.trim();
   if (!said) return text.length;
   let at = text.lastIndexOf(said);
-  while (at > 0 && !(/\n\n\s*$/.test(text.slice(0, at)) && /^\s*(?:\n\n|$)/.test(text.slice(at + said.length)))) at = text.lastIndexOf(said, at - 1);
+  while (at > 0 && !(paragraphEnds(text, at, -1) && paragraphEnds(text, at + said.length, 1))) at = text.lastIndexOf(said, at - 1);
   return Math.max(at, 0);
+}
+
+/**
+ * Whether a paragraph ends at `at`, looking one way from there: an empty line comes before any word does, and at the end of
+ * the text there is nothing left to come. Read sign by sign and no further than that, since a short word may stand in a
+ * long text thousands of times.
+ */
+function paragraphEnds(text: string, at: number, way: 1 | -1): boolean {
+  let breaks = 0;
+  for (let i = way === 1 ? at : at - 1; i >= 0 && i < text.length; i += way) {
+    const sign = text[i]!;
+    if (sign === "\n" && (breaks += 1) === 2) return true;
+    if (sign !== "\n") breaks = 0;
+    if (/\S/.test(sign)) return false;
+  }
+  return way === 1;
 }

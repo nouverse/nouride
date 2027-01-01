@@ -4,7 +4,8 @@
  *
  * Who may be answered is closed until opened: "Only me" unless an admin says wider. Everyone, one group or chosen people
  * are an admin's choices and shown to an admin alone, as the daemon refuses them from anyone else; an operator changes
- * the rest and reads who may be answered as it stands.
+ * the rest and reads who may be answered as it stands. Whether it goes with its reader into a group is an operator's to
+ * choose for their own alone.
  */
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -103,6 +104,9 @@ export function CollectionForm({ collection, names, admin, onClose, onSaved }: {
   const { pickOf } = useAgentPicks();
   const toast = useToast();
   const making = !collection;
+  // As it was when the form opened. The save is what was changed from this: compared with the collection as it is read
+  // now, a field nobody here touched put back what another admin had since changed, who may be answered from it too.
+  const [opened] = useState(collection);
   const start = collection ? choiceOf(collection.readers, names.me) : { choice: "me" as Choice, group: "", people: [] as string[] };
   const [name, setName] = useState(collection?.name ?? "");
   const [description, setDescription] = useState(collection?.description ?? "");
@@ -131,12 +135,12 @@ export function CollectionForm({ collection, names, admin, onClose, onSaved }: {
         return made.collection?.id ?? null;
       }
       const patch: CollectionInput = {};
-      if (name.trim() !== collection.name) patch.name = name.trim();
-      if (description.trim() !== collection.description) patch.description = description.trim();
-      if (!same(agents, collection.agents)) patch.agents = agents;
-      if (!same(about, collection.about)) patch.about = about;
-      if (admin && readers && JSON.stringify(readers) !== JSON.stringify(collection.readers)) patch.readers = readers;
-      if (inGroups !== inGroupsOf(collection.inGroups)) patch.inGroups = inGroupsSent(inGroups);
+      if (name.trim() !== opened!.name) patch.name = name.trim();
+      if (description.trim() !== opened!.description) patch.description = description.trim();
+      if (!same(agents, opened!.agents)) patch.agents = agents;
+      if (!same(about, opened!.about)) patch.about = about;
+      if (admin && readers && JSON.stringify(readers) !== JSON.stringify(opened!.readers)) patch.readers = readers;
+      if (inGroups !== inGroupsOf(opened!.inGroups)) patch.inGroups = inGroupsSent(inGroups);
       await api.updateCollection(collection.id, patch);
       return collection.id;
     },
@@ -167,10 +171,10 @@ export function CollectionForm({ collection, names, admin, onClose, onSaved }: {
         </div>
 
         <Field label="Name">
-          <input className="input w-full rounded-xl text-sm" value={name} maxLength={80} placeholder="Mum's health" onChange={(event) => setName(event.target.value)} />
+          <input className="input w-full rounded-xl text-sm" value={name} readOnly={save.isPending} maxLength={80} placeholder="Mum's health" onChange={(event) => setName(event.target.value)} />
         </Field>
         <Field label="What is in it" hint="One line your agents read, so they know when to look in it.">
-          <input className="input w-full rounded-xl text-sm" value={description} maxLength={300} placeholder="Lab results and check-up dates" onChange={(event) => setDescription(event.target.value)} />
+          <input className="input w-full rounded-xl text-sm" value={description} readOnly={save.isPending} maxLength={300} placeholder="Lab results and check-up dates" onChange={(event) => setDescription(event.target.value)} />
         </Field>
 
         <fieldset className="space-y-2">
@@ -225,7 +229,7 @@ export function CollectionForm({ collection, names, admin, onClose, onSaved }: {
             </>
           )}
         </fieldset>
-        {choice === "me" || choice === "admins" || choice === "people" ? <InGroupsChoice value={inGroups} onChange={setInGroups} /> : null}
+        {choice === "me" || ((admin || making) && (choice === "admins" || choice === "people")) ? <InGroupsChoice value={inGroups} onChange={setInGroups} /> : null}
 
         <fieldset className="space-y-2">
           <legend className="text-base-content/85 mb-1.5 text-xs font-semibold uppercase tracking-wider font-mono">Which agents look in it</legend>

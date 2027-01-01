@@ -16,7 +16,7 @@ import { ago } from "@/commons/lib/format";
 import { openQuestion } from "@/commons/lib/mission-waits";
 import { questionParts } from "@/commons/lib/question";
 import { fullWhen } from "@/commons/lib/when";
-import { answerReadSaid, answerTitle, ENTRIES_SHOWN, lettered, noteTitle, readSaid, SETTLED_SAID, wantsCheck, wantsSaid, type Entry } from "../lib/follow-up";
+import { answerReadSaid, answerTitle, ENTRIES_SHOWN, lettered, noteTitle, readSaid, settledSaid, wantsCheck, wantsSaid, type Entry } from "../lib/follow-up";
 import { TwoChecks } from "./CheckChange";
 import { MissionFace, useCalled } from "./MissionFace";
 import { NoteFiles } from "./NoteFiles";
@@ -124,7 +124,7 @@ function Yes({ settled, agent, now }: About & { settled: MissionSettled }) {
       {question ? <p className="leading-normal font-semibold">{question}</p> : settled.about ? <p className="line-clamp-3 font-mono text-[13px] leading-normal [overflow-wrap:anywhere]">{settled.about}</p> : null}
       <Answer>
         {settled.answer !== "nobody" && <Who said={answerTitle(settled, (id) => called(id).name)} />}
-        <p>{SETTLED_SAID[settled.answer]}</p>
+        <p>{settledSaid(settled)}</p>
       </Answer>
     </>
   );

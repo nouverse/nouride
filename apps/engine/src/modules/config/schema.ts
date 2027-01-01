@@ -23,6 +23,7 @@
  * repeating the literals. A schema that advertises a value the loader rejects is worse than no schema.
  */
 
+import { listedNobody } from "@nouride/gateways";
 import {
   GROUP_CONTEXT_MAX,
   LLM_EFFORTS,
@@ -37,6 +38,7 @@ import {
 } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { ADVANCED_KEYS } from "@/modules/config/advanced.ts";
+import { refuseAccount } from "@/modules/people/match.ts";
 import { fallbackKeyNames, isSearchKind, resolveSearch, SEARCH_KINDS } from "@/modules/tools/builtins/search-backends.ts";
 
 /** TOML is snake_case; the config object is camelCase. One conversion, used everywhere here. */
@@ -173,6 +175,7 @@ const CONFIG_BOUNDS: Record<string, { min?: number; max?: number; fraction?: tru
   "security.tool_timeout_ms": { min: 1 },
   "security.approval_timeout_ms": { min: 1 },
   "security.job_max_ms": { max: 2_147_483_647 },
+  "mcp_server.max_wait_seconds": { max: 3_600 },
   "queue.queue_timeout_ms": { min: 1 },
   "queue.steer_reply_timeout_ms": { min: 1 },
   "daemon.shutdown_timeout_ms": { min: 1 },
@@ -463,6 +466,22 @@ export function lintConfig(config: GlobalConfig, options: { secretSet?: (name: s
         message: `[${path.split(".").slice(0, -1).join(".")}] ${path.split(".").pop()} = ${JSON.stringify(value)} is not a recognised value`,
         hint: `Use one of ${(allowed as readonly string[]).map((v) => `"${v}"`).join(", ")}.`,
       });
+    }
+  }
+
+  // Not refused: a file that loaded yesterday still loads, and everybody else on the list is let in.
+  for (const entry of config.security.access.allowlist) {
+    if (!listedNobody(entry, config.gateways.map((one) => one.id))) continue;
+    out.push({
+      level: "warn",
+      message: `[security.access] allowlist has ${JSON.stringify(entry)}, which nobody who writes here can be: it lets nobody in`,
+      hint: "Write a WhatsApp number with its country code (+62 812 3456 7890), and a Telegram or Discord account by its id or @username. Where more than one chat app is connected, put the connection before it, as in telegram:main:@sam_lee.",
+    });
+  }
+  for (const person of config.people) {
+    for (const id of person.ids ?? []) {
+      const why = refuseAccount(id);
+      if (why) out.push({ level: "warn", message: `People: ${JSON.stringify(id)} cannot be anybody's account, so ${person.name} is not recognised by it`, hint: why });
     }
   }
 

@@ -94,6 +94,9 @@ export function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
+/** Whether an account may be called that, once normalised. */
+export const isUsername = (name: string): boolean => /^[a-z0-9._@+-]+$/.test(name);
+
 /** A week. Long enough that a dashboard left open overnight still works, short enough to expire. */
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -217,7 +220,7 @@ export class UserStore {
   }): Promise<UserRecord> {
     const username = normalizeUsername(input.username);
     if (!username) throw new Error("username is required");
-    if (!/^[a-z0-9._@+-]+$/.test(username)) {
+    if (!isUsername(username)) {
       throw new Error("username may contain letters, digits, dot, dash, underscore, @ and +");
     }
     const wantsPassword = (input.password ?? "").length > 0;
@@ -336,7 +339,7 @@ export class UserStore {
   setUsername(id: string, raw: string, actor: string): { ok: true } | { ok: false; error: string } {
     const username = normalizeUsername(raw);
     if (!username) return { ok: false, error: "username is required" };
-    if (!/^[a-z0-9._@+-]+$/.test(username)) {
+    if (!isUsername(username)) {
       return { ok: false, error: "username may contain letters, digits, dot, dash, underscore, @ and +" };
     }
 

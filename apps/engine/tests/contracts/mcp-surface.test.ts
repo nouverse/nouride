@@ -19,12 +19,18 @@ import { join } from "node:path";
 import type { LoadedAgent } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import type { Memory } from "@/modules/memory/index.ts";
+import type { AppApprovals } from "@/modules/mcp-server/approval-tools.ts";
+import type { AppConversations } from "@/modules/mcp-server/conversations.ts";
+import type { AppCalls } from "@/modules/mcp-server/direct-tools.ts";
+import type { AppMissions } from "@/modules/mcp-server/mission-tools.ts";
+import type { AppSchedules } from "@/modules/mcp-server/schedule-tools.ts";
 import { SCOPES, type Scope } from "@/modules/mcp-server/scopes.ts";
 import { createSurface } from "@/modules/mcp-server/surface.ts";
 import type { McpToken } from "@/modules/mcp-server/tokens.store.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 
-const CONTRACT = join(import.meta.dir, "../../../../docs/contracts/mcp-surface.json");
+const REPO = join(import.meta.dir, "../../../..");
+const CONTRACT = join(REPO, "docs/contracts/mcp-surface.json");
 
 function surfaceAsServed() {
   const memory = {} as Memory;
@@ -34,10 +40,24 @@ function surfaceAsServed() {
     earlierTurns: { between: () => [], timezone: "UTC" },
   });
   const agents = new Map(["nouva", "nix"].map((id) => [id, { config: { id }, dir: `/tmp/${id}`, persona: {} } as unknown as LoadedAgent]));
-  return createSurface({ memory, tools, agents: { get: (id) => agents.get(id) } });
+  return createSurface({
+    memory,
+    tools,
+    agents: { get: (id) => agents.get(id) },
+    people: () => [],
+    conversations: {} as AppConversations,
+    missions: {} as AppMissions,
+    schedules: {} as AppSchedules,
+    approvals: {} as AppApprovals,
+    calls: { has: () => true, maxWaitSeconds: structuredClone(DEFAULT_CONFIG).mcpServer.maxWaitSeconds } as unknown as AppCalls,
+    happenings: () => () => {},
+    standing: () => "acts",
+    isAdmin: () => true,
+    mask: (value) => value,
+  });
 }
 
-const token = (scopes: Scope[]): McpToken => ({ id: "tok", person: "gading", agents: ["nouva", "nix"], scopes, label: "zed", createdAt: 1, lastUsedAt: null, expiresAt: null });
+const token = (scopes: Scope[]): McpToken => ({ id: "tok", person: "gading", account: null, agents: ["nouva", "nix"], scopes, label: "zed", app: null, name: "Zed", createdAt: 1, lastUsedAt: null, expiresAt: null, lastsDays: null, renewing: false, signsIn: false });
 
 /** What each set of scopes is offered: every scope alone, then all of them. */
 function served(): Record<string, unknown> {
@@ -51,6 +71,22 @@ describe("the MCP server's surface", () => {
     const now = `${JSON.stringify(served(), null, 2)}\n`;
     if (process.env.NOURIDE_WRITE_CONTRACTS === "1") writeFileSync(CONTRACT, now);
     expect(now).toBe(readFileSync(CONTRACT, "utf8"));
+  });
+
+  test("is told whole: each scope with its tools in the spec's table, and each scope in the CLI's page and its help", () => {
+    const words = (file: string, from = "", to = "\0") => readFileSync(join(REPO, file), "utf8").split(from || "\0", 2).at(-1)!.split(to)[0]!.replace(/[ \n]+/g, " ");
+    const table = words("docs/SPEC.md", "| Scope | What it lets the app do |", "A key made without naming scopes");
+    const rows = new Map(table.split("| `").slice(1).map((row) => [row.slice(0, row.indexOf("`")), row] as const));
+    expect([...rows.keys()]).toEqual([...SCOPES]);
+    for (const [scope, row] of rows) {
+      const named = [...row.matchAll(/`([a-z]+_[a-z_]+)`/g)].map((match) => match[1]!);
+      const { tools } = served()[scope] as { tools: { name: string }[] };
+      // What the memory and persona tools are is told in a chapter of its own.
+      if (named.length > 0) expect({ scope, named }).toEqual({ scope, named: tools.map((tool) => tool.name) });
+    }
+    const page = words("docs/CLI.md", "### `nouride mcp-server`", "### `nouride sessions`");
+    expect(SCOPES.filter((scope) => !page.includes(`\`${scope}\` (`))).toEqual([]);
+    for (const help of ["packages/cli-kit/src/usage.ts", "apps/cli/src/commands/mcp-server.ts"]) expect(words(help).toLowerCase()).toContain(`scopes: ${SCOPES.join(", ")}`);
   });
 
   test("offers no parameter that reads the calling chat's own archive", () => {

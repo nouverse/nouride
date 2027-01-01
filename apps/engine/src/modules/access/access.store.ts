@@ -6,15 +6,16 @@
  *
  * - **`open`** — anyone who finds the bot can run the agent's tools. That was the previous behaviour
  *   whenever `sender_allowlist` was left empty, which is what a fresh install has.
- * - **`allowlist`** — ids in `config.toml`, and nothing else gets a reply. Correct, but adding a
- *   person means editing a file and restarting the daemon.
+ * - **`allowlist`** — ids in `config.toml` and whoever was let in, and nothing else gets a reply. Whoever
+ *   else writes is kept for the Access page, told nothing (`access-unlisted.store.ts`).
  * - **`pair`** — an unknown sender is told a short code and dropped; the operator approves the code
  *   and that sender is remembered. Adding someone is one command, and the decision is always an
  *   explicit human one.
  *
  * The identity is `(gatewayId, senderId)`. Not a bare sender id: a Telegram user id and a Discord
  * snowflake are both numeric strings, so bare ids can collide across platforms — and pairing with one
- * bot must not grant access to another bot on the same daemon.
+ * bot must not grant access to another bot on the same daemon. An answer given to a username or a phone number is the
+ * account's that first writes under it (`access-name.store.ts`).
  *
  * ## Four answers to a request, and only one of them is final
  *
@@ -28,10 +29,13 @@
  * ever, with nothing on any screen to say so.
  */
 
+import { senderShown } from "@nouride/gateways";
 import { createLogger, type Port} from "@nouride/shared";
 import { randomHex, type SqliteDb } from "@nouride/runtime";
 import type { AuditLog } from "@/commons/audit.store.ts";
-import { allowMany, listedRows } from "./access-many.store.ts";
+import { allowMany, listedRows, readAsSent } from "./access-many.store.ts";
+import { answerFor, idsIn, nameGiven, rowOf, toldNo } from "./access-name.store.ts";
+import { keepUnlisted } from "./access-unlisted.store.ts";
 
 const log = createLogger("access");
 
@@ -49,6 +53,8 @@ export const ACCESS_ACTIONS = [
   "access_unblocked",
   "access_expired",
   "access_imported",
+  "access_matched",
+  "access_taken_up",
 ] as const;
 type AccessAction = (typeof ACCESS_ACTIONS)[number];
 
@@ -56,8 +62,12 @@ export interface SenderRecord {
   gatewayId: string;
   senderId: string;
   senderName: string | null;
+  /** The username or the number they were let in or kept out by, as a person knows it, once their account has written under it and while no other has. */
+  knownAs: string | null;
   status: AccessStatus;
   code: string | null;
+  /** Pending: whether they were given the code. Not, where only who is let in is answered: they wrote, and heard nothing. */
+  told: boolean;
   chatId: string | null;
   requestedAt: number;
   /** Pending: when the code stops working. Denied: when they may ask again. Otherwise null. */
@@ -78,6 +88,10 @@ export interface Row {
   resolved_at: number | null;
   resolved_by: string | null;
   last_notified_at: number | null;
+  /** The name this is found by: the same as `sender_id` until an account writes under it (`access-name.store.ts`). */
+  known_as: string | null;
+  /** The others it was given to or was found by, comma-separated. */
+  known_before: string | null;
 }
 
 /** What the pipeline should do with a message. */
@@ -129,9 +143,9 @@ export class AccessStore {
   /**
    * Decide what to do with a message from `senderId` on `gatewayId`.
    *
-   * `staticAllowlist` comes from config and is honoured in **every** mode: an operator who has
-   * written an id down has already made the decision, and making them pair as well would be a
-   * confusing second gate over the same question.
+   * `staticAllowlist` comes from config, as this connection reads it (`listedOn`), and is honoured in **every**
+   * mode: an operator who has written an id down has already made the decision, and making them pair as well
+   * would be a confusing second gate over the same question.
    *
    * **Except a block**, which comes first and holds in every mode. "Until somebody says otherwise" is
    * said on the Access page, and neither the open posture nor an id written in config.toml may walk past
@@ -149,36 +163,37 @@ export class AccessStore {
      * spoke to. Its own word rather than `allowlist`, which is also how "is this sender let in by name" is asked.
      */
     quiet?: boolean;
+    /**
+     * `allowlist`, asked by the door of a message that was for this connection: a sender who is not let in is kept for
+     * the Access page. Not where it is only asked whether somebody is let in by name.
+     */
+    keep?: boolean;
     staticAllowlist: readonly string[];
     /**
-     * The sender's other ids on this connection (`MessageEnvelope.senderAlso`): each is asked about as the sender
-     * is. A number let in ahead lets its person in under the hidden id WhatsApp delivers them by, and a block on
-     * either keeps them out. A request for a code is still kept under the id they wrote from.
+     * The sender's other ids on this connection (`MessageEnvelope.senderAlso`): the username or the number people know
+     * them by, or the hidden id behind a number. An answer given to that is about them too, and becomes their account's
+     * here (`answerFor`). A request for a code is kept under their account, where the message shows it.
      */
     alsoKnownAs?: readonly string[];
   }): AccessDecision {
-    const existing = this.get(params.gatewayId, params.senderId);
-    const others = (params.alsoKnownAs ?? []).filter((id) => id !== params.senderId);
-    const known = [existing, ...others.map((id) => this.get(params.gatewayId, id))];
+    const ids = [params.senderId, ...(params.alsoKnownAs ?? []).filter((id) => id !== params.senderId)];
+    const existing = this.answerFor(params.gatewayId, ids, params.senderName);
     // Silent, as a denial is. Telling somebody they were turned away invites them to keep trying, and
     // tells them the bot is live.
-    if (known.some((one) => one?.status === "blocked")) return { action: "ignore", reason: "sender is blocked" };
+    if (existing?.status === "blocked") return { action: "ignore", reason: "sender is blocked" };
 
     if (params.mode === "open") return { action: "allow" };
 
-    if ([params.senderId, ...others].some((id) => this.matchesStatic(params.staticAllowlist, params.gatewayId, id))) {
-      return { action: "allow" };
-    }
-
-    const approved = known.find((one) => one?.status === "approved");
-    if (approved) {
-      this.refreshName(approved, params.senderName);
-      // Let in under their other id after asking under this one: the code they were given is not waiting for anybody.
-      if (existing && existing !== approved && existing.status === "pending") {
-        this.options.db.prepare("DELETE FROM sender_access WHERE gateway_id = ? AND sender_id = ? AND status = 'pending'").run(params.gatewayId, params.senderId);
+    if (existing?.status === "approved" || ids.some((id) => params.staticAllowlist.includes(id))) {
+      if (existing?.status === "approved") this.refreshName(existing, params.senderName);
+      // Let in by the file's list after they asked: that request waits for nobody.
+      if (existing?.status === "pending") {
+        this.options.db.prepare("DELETE FROM sender_access WHERE gateway_id = ? AND sender_id = ? AND status = 'pending'").run(params.gatewayId, existing.senderId);
       }
       return { action: "allow" };
     }
+    const { account, number } = idsIn(params.gatewayId, ids);
+    const from = { gatewayId: params.gatewayId, senderId: existing?.senderId ?? account ?? params.senderId, senderName: params.senderName, chatId: params.chatId, knownAs: number };
     if (existing?.status === "denied" && existing.expiresAt !== null && existing.expiresAt > this.now) {
       return { action: "ignore", reason: "sender was denied, and may ask again later" };
     }
@@ -186,14 +201,16 @@ export class AccessStore {
 
     if (params.mode === "allowlist") {
       // Exactly what was asked for: not on the list, no reply at all.
+      if (params.keep) keepUnlisted(this.options.db, from, existing, this.now, generatePairCode);
       return { action: "ignore", reason: "not on the configured allowlist" };
     }
     if (params.quiet) return { action: "ignore", reason: "a stranger, on a connection their message was not for: no code is offered here" };
 
     // Pair mode, unknown sender. Reuse a live code so someone who writes three times gets one code
-    // rather than three pending requests the operator has to sort out.
+    // rather than three pending requests the operator has to sort out. Not one nobody was given: it lasts a week.
     const live =
       existing?.status === "pending" &&
+      existing.told &&
       existing.code &&
       existing.expiresAt !== null &&
       existing.expiresAt > this.now
@@ -201,10 +218,10 @@ export class AccessStore {
         : null;
 
     if (live?.code && live.expiresAt !== null) {
-      if (!this.shouldNotify(params.gatewayId, params.senderId)) {
+      if (!this.shouldNotify(from.gatewayId, from.senderId)) {
         return { action: "ignore", reason: "pair code already sent recently" };
       }
-      this.markNotified(params.gatewayId, params.senderId);
+      this.markNotified(from.gatewayId, from.senderId);
       return { action: "pair", code: live.code, expiresAt: live.expiresAt };
     }
 
@@ -214,8 +231,8 @@ export class AccessStore {
       .prepare(
         `INSERT INTO sender_access
            (gateway_id, sender_id, sender_name, status, code, chat_id, requested_at, expires_at,
-            last_notified_at)
-         VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?)
+            last_notified_at, known_as)
+         VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
          ON CONFLICT(gateway_id, sender_id) DO UPDATE SET
            sender_name = excluded.sender_name,
            status = 'pending',
@@ -228,48 +245,31 @@ export class AccessStore {
            resolved_by = NULL`,
       )
       .run(
-        params.gatewayId,
-        params.senderId,
+        from.gatewayId,
+        from.senderId,
         params.senderName ?? null,
         code,
         params.chatId,
         this.now,
         expiresAt,
         this.now,
+        number ?? null,
       );
 
     this.options.audit?.record({
       action: "access_requested",
-      actor: params.senderId,
-      gatewayId: params.gatewayId,
+      actor: from.senderId,
+      gatewayId: from.gatewayId,
       chatId: params.chatId,
-      details: { sender: params.senderId, sender_name: params.senderName ?? null, code },
+      details: { sender: from.senderId, sender_name: params.senderName ?? null, ...knownBeside(from.senderId, number ?? null), code },
     });
     log.info("pair code issued", {
-      gateway_id: params.gatewayId,
-      sender: params.senderId,
+      gateway_id: from.gatewayId,
+      sender: from.senderId,
       code,
     });
 
     return { action: "pair", code, expiresAt };
-  }
-
-  /**
-   * Does a config entry cover this sender?
-   *
-   * Two spellings accepted: `telegram:nouva:123` (fully qualified) and a bare `123`. The bare form
-   * exists because that is what an operator naturally writes, and it is scoped by the gateways they
-   * have configured — but the qualified form is the one to reach for when the same daemon runs bots
-   * on more than one platform.
-   */
-  private matchesStatic(
-    allowlist: readonly string[],
-    gatewayId: string,
-    senderId: string,
-  ): boolean {
-    return allowlist.some(
-      (entry) => entry === senderId || entry === `${gatewayId}:${senderId}`,
-    );
   }
 
   /**
@@ -316,7 +316,8 @@ export class AccessStore {
          SET status = ?, code = NULL, expires_at = ?, resolved_at = ?, resolved_by = ?
          WHERE gateway_id = ? AND sender_id = ?`,
       )
-      .run(status, until, this.now, by, gatewayId, senderId);
+      .run(status, until, this.now, by, gatewayId, before.senderId);
+    if (status === "denied") toldNo(this.options.db, gatewayId, before.senderId, this.now);
 
     this.record(status === "approved" ? "access_approved" : "access_denied", by, before, {
       was: before.status,
@@ -333,10 +334,11 @@ export class AccessStore {
    */
   block(gatewayId: string, senderId: string, by: string): SenderRecord {
     const before = this.get(gatewayId, senderId);
+    const whom = before?.senderId ?? senderId;
     this.options.db
       .prepare(
-        `INSERT INTO sender_access (gateway_id, sender_id, status, requested_at, resolved_at, resolved_by)
-         VALUES (?, ?, 'blocked', ?, ?, ?)
+        `INSERT INTO sender_access (gateway_id, sender_id, known_as, status, requested_at, resolved_at, resolved_by)
+         VALUES (?, ?, ?, 'blocked', ?, ?, ?)
          ON CONFLICT(gateway_id, sender_id) DO UPDATE SET
            status = 'blocked',
            code = NULL,
@@ -344,8 +346,9 @@ export class AccessStore {
            resolved_at = excluded.resolved_at,
            resolved_by = excluded.resolved_by`,
       )
-      .run(gatewayId, senderId, this.now, this.now, by);
-    const after = this.get(gatewayId, senderId)!;
+      .run(gatewayId, whom, nameGiven(gatewayId, whom), this.now, this.now, by);
+    toldNo(this.options.db, gatewayId, whom, this.now);
+    const after = this.get(gatewayId, whom)!;
     this.record("access_blocked", by, after, { was: before?.status ?? null });
     log.info("access blocked", { gateway_id: gatewayId, sender: senderId, by });
     return after;
@@ -362,12 +365,15 @@ export class AccessStore {
     if (before?.status === "blocked") return null;
     if (before?.status === "approved") {
       this.refreshName(before, senderName);
-      return this.get(gatewayId, senderId);
+      // Said again while it waits for whoever has the name, so it is newer than any no.
+      this.options.db.prepare("UPDATE sender_access SET resolved_at = ?, resolved_by = ? WHERE gateway_id = ? AND sender_id = ? AND known_as = sender_id").run(this.now, by, gatewayId, before.senderId);
+      return this.get(gatewayId, before.senderId);
     }
+    const whom = before?.senderId ?? senderId;
     this.options.db
       .prepare(
-        `INSERT INTO sender_access (gateway_id, sender_id, sender_name, status, requested_at, resolved_at, resolved_by)
-         VALUES (?, ?, ?, 'approved', ?, ?, ?)
+        `INSERT INTO sender_access (gateway_id, sender_id, known_as, sender_name, status, requested_at, resolved_at, resolved_by)
+         VALUES (?, ?, ?, ?, 'approved', ?, ?, ?)
          ON CONFLICT(gateway_id, sender_id) DO UPDATE SET
            status = 'approved',
            code = NULL,
@@ -376,8 +382,8 @@ export class AccessStore {
            resolved_at = excluded.resolved_at,
            resolved_by = excluded.resolved_by`,
       )
-      .run(gatewayId, senderId, senderName ?? null, this.now, this.now, by);
-    const after = this.get(gatewayId, senderId)!;
+      .run(gatewayId, whom, nameGiven(gatewayId, whom), senderName ?? null, this.now, this.now, by);
+    const after = this.get(gatewayId, whom)!;
     this.record("access_approved", by, after, { was: before?.status ?? null, asked: false });
     log.info("access allowed", { gateway_id: gatewayId, sender: senderId, by });
     return after;
@@ -386,6 +392,11 @@ export class AccessStore {
   /** A whole list let in ahead at once (`access-many.store.ts`). */
   allowMany(gatewayId: string, senders: readonly { senderId: string; name?: string }[], by: string, dryRun = false): { added: number; already: number; blocked: number } {
     return allowMany({ db: this.options.db, audit: this.options.audit, now: this.now }, gatewayId, senders, by, dryRun);
+  }
+
+  /** Rows kept as somebody typed them, moved to the id a message carries (`access-many.store.ts`). At boot. */
+  readAsSent(): number {
+    return readAsSent(this.options);
   }
 
   /** Take an approval back. They may ask again: this is not a block. */
@@ -414,10 +425,19 @@ export class AccessStore {
     if (before?.status !== status) return false;
     this.options.db
       .prepare("DELETE FROM sender_access WHERE gateway_id = ? AND sender_id = ? AND status = ?")
-      .run(gatewayId, senderId, status);
+      .run(gatewayId, before.senderId, status);
+    if (status === "approved") toldNo(this.options.db, gatewayId, before.senderId, this.now);
     this.record(action, by, before);
     log.info("access released", { gateway_id: gatewayId, sender: senderId, was: status, by });
     return true;
+  }
+
+  /** The answer about whoever sent a message, one given to a name they write under made their account's (`access-name.store.ts`). */
+  private answerFor(gatewayId: string, ids: readonly string[], called: string | undefined): SenderRecord | null {
+    const record = (what: "overruled" | "taken", row: Row) =>
+      what === "overruled" ? this.record("access_revoked", "nouride", toRecord(row), { overruled: true }) : this.record("access_taken_up", "system", toRecord(row), { now: row.status });
+    const row = answerFor({ db: this.options.db, record, called }, gatewayId, ids);
+    return row ? toRecord(row) : null;
   }
 
   /**
@@ -438,14 +458,13 @@ export class AccessStore {
       action,
       actor: by,
       gatewayId: sender.gatewayId,
-      details: { sender: sender.senderId, sender_name: sender.senderName, ...details },
+      details: { sender: sender.senderId, sender_name: sender.senderName, ...(sender.knownAs ? { known_as: sender.knownAs } : {}), ...details },
     });
   }
 
+  /** Somebody by their id on this connection, or by the username or number they were let in or kept out by. */
   get(gatewayId: string, senderId: string): SenderRecord | null {
-    const row = this.options.db
-      .prepare<Row>("SELECT * FROM sender_access WHERE gateway_id = ? AND sender_id = ?")
-      .get(gatewayId, senderId);
+    const row = rowOf(this.options.db, gatewayId, senderId);
     return row ? toRecord(row) : null;
   }
 
@@ -471,7 +490,7 @@ export class AccessStore {
    *
    * - **A request whose code expired** goes, and is recorded as expired, so the history shows a request
    *   nobody answered rather than one that vanished. Left, the pending list fills with codes that would
-   *   be refused anyway and the useful signal is buried.
+   *   be refused anyway and the useful signal is buried. Not of somebody who was given none: they asked for nothing.
    * - **A denial whose wait is over** goes: their next message is a new request either way (`check`).
    *
    * At boot, and before the list is read.
@@ -479,7 +498,7 @@ export class AccessStore {
   tidy(): number {
     const now = this.now;
     const expired = this.options.db
-      .prepare<Row>("SELECT * FROM sender_access WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at < ?")
+      .prepare<Row>("SELECT * FROM sender_access WHERE status = 'pending' AND last_notified_at IS NOT NULL AND expires_at IS NOT NULL AND expires_at < ?")
       .all(now);
     for (const row of expired) this.record("access_expired", "system", toRecord(row));
     const changed = this.options.db
@@ -511,13 +530,18 @@ export class AccessStore {
   }
 }
 
+/** The name an account is found by beside its own id, for a line of the history: nothing where that is the id. */
+const knownBeside = (senderId: string, name: string | null): { known_as?: string } => (name !== null && name !== senderId ? { known_as: senderShown(name) } : {});
+
 function toRecord(row: Row): SenderRecord {
   return {
     gatewayId: row.gateway_id,
     senderId: row.sender_id,
     senderName: row.sender_name,
+    knownAs: knownBeside(row.sender_id, row.known_as).known_as ?? null,
     status: row.status as AccessStatus,
     code: row.code,
+    told: row.last_notified_at !== null,
     chatId: row.chat_id,
     requestedAt: row.requested_at,
     expiresAt: row.expires_at,

@@ -12,7 +12,9 @@
  * replaced it.
  */
 
-import { elide, type ActivityKind } from "@nouride/shared";
+import { redact } from "@nouride/secrets";
+import { elide, plural, type ActivityKind } from "@nouride/shared";
+import { auditableArgs } from "@/modules/tools/audited.ts";
 
 export type { ActivityKind };
 
@@ -20,13 +22,27 @@ export type { ActivityKind };
 const DETAIL_MAX = 120;
 
 /**
+ * How much of one argument is looked through for its line, half from each end: far more than the line shows, or a key of
+ * many lines is long. Whole, a file of a megabyte held the daemon for 50 ms, again for every call of a conversation
+ * each time its page was opened.
+ */
+const ARGUMENT_MAX = 32_768;
+
+/**
  * A tool call as one readable line.
  *
  * Shaped like a terminal would show it — `exec bun test`, not `exec {"command":["bun","test"]}`. Someone
  * watching wants to recognise the action at a glance, and the audit log already has the full arguments
  * for when they want precision instead.
+ *
+ * Redacted, as its audit row is: the line is kept and shown (a step, a mission's wait, a chat's note of a cut call).
+ * The arguments first, since a token the cut of a long line went through no longer reads as one.
  */
 export function describeToolCall(name: string, args: Record<string, unknown>): string {
+  return redact(lineOf(name, auditableArgs(args, ARGUMENT_MAX))).text;
+}
+
+function lineOf(name: string, args: Record<string, unknown>): string {
   // A credential's call is said by the name it is kept under and nothing else in it: a model that sends the value
   // itself, which the tool refuses, had it in the step's line for as long as its turn is kept.
   if (name === "secret_save") return typeof args.name === "string" && args.name ? `${name} ${elide(args.name, DETAIL_MAX)}` : name;
@@ -73,8 +89,8 @@ export function describeToolCall(name: string, args: Record<string, unknown>): s
     }
     // A plan, as where it stands: "step 3 of 8: check documents 31–52" is what a person waiting on the work wants to
     // know, and the JSON of eight steps said nothing (0.7.26).
-    // An empty list clears a plan, which is said; beside another tool's own fields it is a field left out.
-    if (Array.isArray(args.steps) && (args.steps.length > 0 || name === "notes")) return stepsSaid(args.steps);
+    // An empty list clears a plan, which is said; beside another tool's own fields, or a `notes` read, it is a field left out.
+    if (Array.isArray(args.steps) && (name === "notes" ? writes(args) : args.steps.length > 0)) return stepsSaid(args.steps);
     // `agent_copy`: which sign-in or file, and what was asked of it.
     if (name === "agent_copy") return [args.action, args.site, args.account, args.path].filter((part) => typeof part === "string" && part).join(" ");
     // `notes`: what was done to which task.
@@ -90,9 +106,12 @@ export function describeToolCall(name: string, args: Record<string, unknown>): s
 
   const detail = summary();
   // A plan is written with `notes`, and its line reads as what it is: "plan step 3 of 8: check documents 31–52".
-  const said = name === "notes" && Array.isArray(args.steps) ? "plan" : name;
+  const said = name === "notes" && Array.isArray(args.steps) && writes(args) ? "plan" : name;
   return detail ? `${said} ${elide(detail, DETAIL_MAX)}` : said;
 }
+
+/** Whether a `notes` call with `steps` writes them: only `write` does, or no `action` at all. */
+const writes = (args: Record<string, unknown>): boolean => !args.action || args.action === "write";
 
 /** Where a plan stands, from the steps a call sent: the active one, else how many are done. */
 function stepsSaid(steps: unknown[]): string {
@@ -103,7 +122,7 @@ function stepsSaid(steps: unknown[]): string {
   const at = read.findIndex((step) => step.state === "active");
   if (at >= 0) return `step ${at + 1} of ${read.length}: ${read[at]!.text}`;
   const done = read.filter((step) => step.state === "done" || step.state === "skipped").length;
-  return `${done} of ${read.length} steps done`;
+  return `${done} of ${read.length} ${plural(read.length, "step")} done`;
 }
 
 /**
@@ -158,6 +177,9 @@ export function describeToolResult(result: {
     if (typeof code === "number" && code !== 0) return `exit ${code}`;
     return "failed";
   }
+
+  // Its folder was asked for and given, and the call itself is still to be made: read as `write ok`, the file was there.
+  if (result.metadata?.folderGiven === true) return "not run yet, folder given";
 
   // A batch of pages: how many came back, and the slowest one — set against the call's own duration,
   // which follows this, it shows whether they ran together (about equal) or one after another.

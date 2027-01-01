@@ -5,7 +5,7 @@
  */
 
 import type { ApprovalPreview, ApprovalRequest, MissionAnswered, MissionDetail, MissionSettled, MissionTold, MissionView } from "@nouride/wire";
-import { asksSetting, type AskedFor } from "@/commons/lib/asked-as";
+import { asksSetting, type AskedFor, yesTo } from "@/commons/lib/asked-as";
 import { openQuestion } from "@/commons/lib/mission-waits";
 import { questionLine } from "@/commons/lib/question";
 
@@ -174,13 +174,10 @@ export function stripOf(waits: Waits, agent: string): { said: string; what: stri
   return { said: `${wantsSaid({ ...first, kind: first.preview?.kind }, agent)}.`, what: yesLine(first), more: waits.n - 1, press: "Look" };
 }
 
+const SETTLED: Record<Exclude<MissionSettled["answer"], "once">, string> = { always: "Always allowed", no: "Denied", nobody: "Nobody answered in time" };
+
 /** What became of it. */
-export const SETTLED_SAID: Record<MissionSettled["answer"], string> = {
-  once: "Allowed once",
-  always: "Always allowed",
-  no: "Denied",
-  nobody: "Nobody answered in time",
-};
+export const settledSaid = (settled: MissionSettled): string => (settled.answer === "once" ? yesTo(settled).done : SETTLED[settled.answer]);
 
 /** An option picked and the words added to it, as the one answer they are: "A) Turn it on now. After ten, please". */
 export function answerWords(option: string | null, words: string): string {

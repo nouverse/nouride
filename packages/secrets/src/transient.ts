@@ -35,8 +35,22 @@ export interface HeldSecret {
   at: number;
 }
 
+/** What one conversation holds. */
+interface Scope {
+  places: number;
+  /** A value's handle by the value, the longest held first. */
+  handles: Map<string, string>;
+}
+
+/** A value takes a place for every so many characters: one or a few for a key, and no file is as good as a key. */
+const PLACE = 64;
+const placesOf = (value: string): number => Math.ceil(value.length / PLACE);
+
 export class TransientSecrets {
+  /** By handle, the longest held first. */
   private readonly held = new Map<string, HeldSecret>();
+  private readonly scopes = new Map<string, Scope>();
+  private places = 0;
   private readonly ttlMs: number;
   private readonly max: number;
   private readonly now: () => number;
@@ -45,7 +59,8 @@ export class TransientSecrets {
     this.ttlMs = options.ttlMs ?? 60 * 60_000;
     // A ceiling, as every table the daemon keeps in memory has: a chat that pastes keys all day holds the newest. 4096,
     // not the 256 it was: a printed credential file holds every value of it (`printed.ts`), and a few 40-line `.env`s
-    // across a few chats would have pushed out the handles an agent was in the middle of using. A few hundred KB at most.
+    // across a few chats would have pushed out the handles an agent was in the middle of using. A few hundred KB at most,
+    // since they are places and a long value takes several.
     this.max = options.max ?? 4096;
     this.now = options.now ?? Date.now;
   }
@@ -57,19 +72,31 @@ export class TransientSecrets {
   hold(value: string, meta: { scope: string; label: string; from: string }): string {
     this.sweep();
     const at = this.now();
-    for (const secret of this.held.values()) {
-      if (secret.scope === meta.scope && secret.value === value) {
-        this.held.delete(secret.name);
-        this.held.set(secret.name, { ...secret, at });
-        return `$${secret.name}`;
-      }
-    }
-    let name = `TMP_SECRET_${randomHex(6).toUpperCase()}`;
-    while (this.held.has(name)) name = `TMP_SECRET_${randomHex(6).toUpperCase()}`;
-    this.held.set(name, { name, value, label: meta.label, scope: meta.scope, from: meta.from, at });
-    // Oldest first: a Map keeps the order things were set in, and `hold` sets a refreshed one last.
-    while (this.held.size > this.max) this.held.delete(this.held.keys().next().value!);
+    const before = this.held.get(this.scopes.get(meta.scope)?.handles.get(value) ?? "");
+    let name = before?.name ?? `TMP_SECRET_${randomHex(6).toUpperCase()}`;
+    while (!before && this.held.has(name)) name = `TMP_SECRET_${randomHex(6).toUpperCase()}`;
+    // Oldest first: a Map keeps the order things were set in, so a refreshed one is set anew, and is last.
+    if (before) this.forget(before);
+    this.held.set(name, before ? { ...before, at } : { name, value, label: meta.label, scope: meta.scope, from: meta.from, at });
+    const own = this.scopes.get(meta.scope) ?? { places: 0, handles: new Map() };
+    this.scopes.set(meta.scope, own);
+    own.handles.set(value, name);
+    own.places += placesOf(value);
+    this.places += placesOf(value);
+    if (this.places > this.max) this.makeRoom();
     return `$${name}`;
+  }
+
+  /**
+   * The conversation that holds the most gives up its oldest, so a flood in one takes nothing from the others. An eighth
+   * at once: whoever masks texts of what is held has to make that ready again whenever some of it goes (`mask.ts`).
+   */
+  private makeRoom(): void {
+    while (this.places > this.max - (this.max >> 3)) {
+      let most = this.scopes.values().next().value!;
+      for (const one of this.scopes.values()) if (one.places > most.places) most = one;
+      this.forget(this.held.get(most.handles.values().next().value!)!);
+    }
   }
 
   /** What a handle holds — in its own conversation, while it lasts. `$` or not. */
@@ -81,7 +108,8 @@ export class TransientSecrets {
 
   /** Forget a handle: saved for good, or not a secret after all. */
   release(handle: string): void {
-    this.held.delete(handle.replace(/^\$/, ""));
+    const secret = this.held.get(handle.replace(/^\$/, ""));
+    if (secret) this.forget(secret);
   }
 
   /** What `scope` holds, without the values: each handle, what it looked like, and when it goes. */
@@ -104,8 +132,18 @@ export class TransientSecrets {
 
   private sweep(): void {
     const expired = this.now() - this.ttlMs;
-    for (const [name, secret] of this.held) {
-      if (secret.at <= expired) this.held.delete(name);
+    for (const secret of this.held.values()) {
+      if (secret.at > expired) return;
+      this.forget(secret);
     }
+  }
+
+  private forget({ name, scope, value }: HeldSecret): void {
+    this.held.delete(name);
+    this.places -= placesOf(value);
+    const own = this.scopes.get(scope)!;
+    own.places -= placesOf(value);
+    own.handles.delete(value);
+    if (own.handles.size === 0) this.scopes.delete(scope);
   }
 }

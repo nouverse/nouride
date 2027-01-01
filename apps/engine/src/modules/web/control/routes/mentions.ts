@@ -6,6 +6,7 @@
  * and reading it from a per-agent endpoint is how a global control ends up looking scoped.
  */
 
+import { mentionHopsRefusal } from "@/modules/config/settings/policy.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -38,10 +39,19 @@ export function registerMentionRoutes(control: ControlApp, deps: ControlDeps): v
 
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
 
-    if ("mentionsEnabled" in body) {
-      if (typeof body.mentionsEnabled !== "boolean") {
-        return c.json({ error: "mentionsEnabled must be a boolean" }, 400);
+    // Both checked before either is written: the first was saved, then the answer said nothing was.
+    if ("mentionsEnabled" in body && typeof body.mentionsEnabled !== "boolean") {
+      return c.json({ error: "mentionsEnabled must be a boolean" }, 400);
+    }
+    if ("mentionMaxHops" in body) {
+      if (typeof body.mentionMaxHops !== "number") {
+        return c.json({ error: "mentionMaxHops must be a number" }, 400);
       }
+      const refused = mentionHopsRefusal(body.mentionMaxHops);
+      if (refused) return c.json({ error: refused, plain: notSaved("the hop limit") }, 400);
+    }
+
+    if (typeof body.mentionsEnabled === "boolean") {
       const result = await deps.settings.setMentionsEnabled({
         enabled: body.mentionsEnabled,
         actor: principal.actor,
@@ -49,10 +59,7 @@ export function registerMentionRoutes(control: ControlApp, deps: ControlDeps): v
       if (!result.ok) return c.json({ error: result.error, plain: NOT_SAVED }, 400);
     }
 
-    if ("mentionMaxHops" in body) {
-      if (typeof body.mentionMaxHops !== "number") {
-        return c.json({ error: "mentionMaxHops must be a number" }, 400);
-      }
+    if (typeof body.mentionMaxHops === "number") {
       const result = await deps.settings.setMentionMaxHops({
         maxHops: body.mentionMaxHops,
         actor: principal.actor,

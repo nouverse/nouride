@@ -31,7 +31,10 @@ function chatAccounts(person: PersonRecord): { id: string; label: string }[] {
 
 export function MorningLine({ person, editable, onChanged }: { person: PersonRecord; editable: boolean; onChanged: () => void }) {
   const toast = useToast();
-  const [draft, setDraft] = useState(person.morning ?? FIRST_AT);
+  // Only what is being typed is kept here: the field follows the saved time, or leaving it would write an old one back.
+  const [typed, setTyped] = useState<string | null>(null);
+  if (typed !== null && (typed === person.morning || !person.morning)) setTyped(null);
+  const draft = typed ?? person.morning ?? FIRST_AT;
   const accounts = chatAccounts(person);
   const save = useMutation({
     mutationFn: (line: { at: string | null; to?: string | null }) => api.setMorningLine(person.key, line.at, line.to),
@@ -59,7 +62,7 @@ export function MorningLine({ person, editable, onChanged }: { person: PersonRec
         aria-label={`${person.name}'s morning line time`}
         value={draft}
         disabled={!editable || save.isPending}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => setTyped(e.target.value)}
         onBlur={() => draft && draft !== person.morning && save.mutate({ at: draft })}
       />
       <span className="text-[11px] text-base-content/75">to</span>

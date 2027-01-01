@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Folder } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
+import { showsError } from "@/commons/lib/held-read";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { ScrollArea } from "@/commons/components/ui/ScrollCard";
 import { ListLoading } from "@/commons/components/ui/Spinner";
@@ -59,7 +60,7 @@ export function FilesBrowser({ path: asked, onOpen, root, only }: { path: string
       {upload.progress}
       {unmade ? (
         <EmptyState icon={Folder} title="Nothing here yet" description="Nothing has been kept in this folder so far." className="py-8" />
-      ) : listing.error ? (
+      ) : showsError(listing) ? (
         <div className="space-y-3">
           <ErrorNote error={listing.error} />
           {path !== top ? (

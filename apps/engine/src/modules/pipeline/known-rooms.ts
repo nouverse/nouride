@@ -11,7 +11,7 @@ import type { RoomMessage } from "@/modules/chat-events/room-messages.store.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
 import { idsOf, personIdMatches } from "@/modules/people/match.ts";
 import { roomName } from "@/modules/rooms/room-names.store.ts";
-import type { Person } from "@nouride/shared";
+import { platformIdentity, type Person } from "@nouride/shared";
 import { SYSTEM_SENDER, type PipelineDeps } from "./deps.ts";
 import type { ChatTypes } from "./chat-types.ts";
 
@@ -56,6 +56,21 @@ export function chatKind(deps: Pick<PipelineDeps, "rooms" | "roomMessages">, gat
   if (deps.rooms?.get(gatewayId, chatId) || deps.roomMessages?.isRoom(gatewayId, chatId)) return "group";
   const said = chatTypes?.of(gatewayId, chatId);
   return said !== undefined && said !== "dm" ? "group" : "dm";
+}
+
+/**
+ * The one-to-one an account holds with a connection, as the platform calls that chat: the account itself on Telegram, a
+ * channel of its own on Discord. Where they wrote last; nothing for an account that has not written there.
+ */
+export function ownChatOf(deps: Pick<PipelineDeps, "sessions" | "rooms" | "roomMessages">, gatewayId: string, account: string, chatTypes?: Pick<ChatTypes, "of">): string | undefined {
+  const who = platformIdentity(gatewayId, account);
+  if (!who) return undefined;
+  return deps.sessions.list({ gateway: gatewayId, openedBy: [who], limit: SESSIONS_READ }).find((session) => chatKind(deps, gatewayId, session.chatId, chatTypes) === "dm")?.chatId;
+}
+
+/** Whose a one-to-one is, as People writes them, whatever id the platform gives the chat; nothing for a group's. */
+export function whoseOneToOne(deps: Pick<PipelineDeps, "sessions" | "rooms" | "roomMessages">, gatewayId: string, chatId: string): string | undefined {
+  return chatKind(deps, gatewayId, chatId) === "dm" ? deps.sessions.openerOfChat(gatewayId, chatId) : undefined;
 }
 
 /** Who said these lines of a group, the latest speaker first, by `[[people]]` name where they are in it. */

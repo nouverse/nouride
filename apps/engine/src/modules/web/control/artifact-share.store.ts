@@ -183,7 +183,7 @@ function needles(value: string): Buffer[] {
   for (let lead = 0; lead < 3; lead++) {
     // With `lead` bytes before it, the value's own characters start after the ones that mix in what came before, and
     // stop before the ones that mix in what comes after.
-    const whole = Buffer.concat([Buffer.alloc(lead), raw]).toString("base64").replace(/=+$/, "");
+    const whole = Buffer.concat([Buffer.alloc(lead), raw]).toString("base64").replace(/(?<!=)=+$/, "");
     const from = Math.ceil((lead * 8) / 6);
     const to = Math.floor(((lead + raw.length) * 8) / 6);
     const middle = whole.slice(from, to);
@@ -222,10 +222,8 @@ const UNNAMED = "secret";
  */
 function wordsHidden(bytes: Uint8Array, known: Record<string, string>): Buffer | null {
   try {
-    let words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    // The longest first: a value that holds another whole is hidden whole, not around the other's mark.
-    for (const value of Object.values(known).sort((a, b) => b.length - a.length)) words = maskSecrets(words, { [UNNAMED]: value }, { whole: true });
-    return Buffer.from(words);
+    const words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return Buffer.from(maskSecrets(words, known, { whole: true, as: UNNAMED }));
   } catch {
     return null;
   }
@@ -416,10 +414,13 @@ export class ArtifactShareStore {
   /**
    * What is left behind, removed: the links of an agent that is no longer there are revoked, and every folder under
    * `shares/` that no live link names (an ended link's copy, a copy cut off while it was made) is deleted.
+   *
+   * No agent at all is a folder of agents that could not be read, not every agent removed: no link ends for it, since a
+   * revoked one never comes back.
    */
-  sweep(agentThere: (agent: string) => boolean): { revoked: number; removed: number } {
+  sweep(agentsThere: ReadonlySet<string>): { revoked: number; removed: number } {
     let revoked = 0;
-    for (const one of this.liveOf()) if (!agentThere(one.agent) && this.revoke(one.id, "the agent was removed")) revoked++;
+    for (const one of this.liveOf()) if (agentsThere.size > 0 && !agentsThere.has(one.agent) && this.revoke(one.id, "the agent was removed")) revoked++;
     const kept = new Set(this.liveOf().map((one) => sha256Text(one.id).slice(0, 32)));
     let removed = 0;
     for (const entry of listDir(this.root)) {

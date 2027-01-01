@@ -40,7 +40,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     description:
       "The agent that answers a message addressed to nobody and, in a room several of our bots share, the front desk: a message there that tags, names or replies to nobody is answered by it alone, through its own bot, and it hands on to the peer whose headline fits. Set to the first agent made; `default_agent` until 0.7.18.",
     caveat:
-      "A chat-app group that requires a mention (`groups_require_mention`, or `/mention on` in that group) stays quiet for it too; a room made in the dashboard does only after its own `/mention on`. A message that addresses someone routes as it always did, and DMs are unaffected. An agent on a coding CLI may be it (0.8.50), where Nouride can set that CLI to ask before a command (Claude Code, Codex, Antigravity): Nouride's approval level and fixed list do not read a coding CLI's own commands, and the orchestrator is the agent anyone in a room reaches, so its CLI then always asks, whatever its pack says, and only an admin answers. On a CLI Nouride cannot set so, making it the orchestrator is refused; a save of its pack that puts it on one is put back; a start that finds one anyway runs with no orchestrator and says so. Every coding CLI was refused until 0.8.50.",
+      "A chat-app group that requires a mention (`groups_require_mention`, or `/mention on` in that group) stays quiet for it too; a room made in the dashboard does only after its own `/mention on`. A message that addresses someone routes as it always did, and DMs are unaffected. An agent on any coding CLI may be it. Nouride's approval level and fixed list do not read a coding CLI's own commands, and the orchestrator is the agent anyone in a room reaches, so what its CLI does ask only an admin answers. How much it asks is its pack's setting, as for any agent on a coding CLI: Free in its folder by default where agents have users of their own, where it asks nothing about a command there, else Ask when risky. Pick Ask when risky for an orchestrator that people you do not know can reach. A CLI Nouride cannot set to ask asks as its own settings say.",
   },
   "daemon.backup_keep": { description: "How many snapshots of each kind to keep (the database, the vault, the packs), the oldest deleted first: taken at boot and weekly, so four is a month back." },
   "daemon.backup_seal": { live: true,
@@ -85,7 +85,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "security.tool_timeout_ms": { description: "Hard kill for one tool call." },
   "security.tool_max_output_bytes": {
     description:
-      "Most of one command's output kept on disk. The model sees an excerpt of it either way; past this the command keeps running and the file stops.",
+      "Most of one command's output kept on disk. The model sees an excerpt of it either way; past this the command keeps running and the file stops. A background job's log keeps this much from the start, and then only its last lines.",
   },
   "security.approval_timeout_ms": {
     description: "How long a parked approval waits for a human before it expires.",
@@ -109,7 +109,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
       "An install is never open to everyone. One agent may be: `access = \"open\"` under `[agent]` in its own config.toml, with `[open]` and its two daily limits, set from its Access page. A file that still says `open` here is read as `pair`, and the next start writes that after letting in everyone an agent had already answered.",
   },
   "security.access.allowlist": {
-    description: "Sender ids admitted without pairing, bare or gateway-scoped (`telegram:main:123`), in `pair` and `allowlist` mode.",
+    description: "People admitted without pairing, in `pair` and `allowlist` mode: a connection or a platform, then who (`whatsapp:main:+62 812-3456-7890`, `telegram:123`, `discord:sam.lee`).",
     caveat: "`[security] sender_allowlist`, its name before `[security.access]`, is refused at load since 0.8.0: the ids go here.",
   },
   "security.access.code_ttl_ms": { description: "How long a pairing code stays valid." },
@@ -117,7 +117,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "security.access.deny_cooldown_ms": { description: "How long a denied sender waits before they may ask again. Block keeps them out until unblocked." },
   "security.approvals": {
     description:
-      "How much is asked before a tool call runs, when neither the agent nor the person has said. `careful` asks a new command or change once and every entry of the fixed list every time (`nouride policy`); `balanced` asks only a config.toml changed, someone given access, the daemon stopped, a stored secret replaced or deleted, a credential leaving, this machine's system packages changed (`nouride pkg install|remove|upgrade`), and what every level asks; `trusted` asks nothing but that: what the second look held in work nobody watches, a program installed for every agent (`nouride tools run`), a change to an agent's own persona, an agent deleted (`agent delete`), a skill or a fact that waits for a yes answered (`skills approve|deny`, `memory approve|deny`), a person forgotten (`memory forget`), a folder of this machine's given to an agent (`agent folder add|rm`), one of its groups given to an agent (`agent machine-group add|rm`), a sign-in or a file of one agent's copied to another (`agent_copy`), a saved secret given to an agent's commands (`secret give|take`), a connector added, given to an agent or changed (`mcp add|enable|header`), somebody let in to write (`access approve|allow`), a provider's address (`provider add|set`), a setting changed by its key (`config set|reset`), and a change to who People says a person is (`people set|remove`, `access approve --as|--me|--new`). Unset is `balanced`, and a new install leaves it unset.",
+      "How much is asked before a tool call runs, when neither the agent nor the person has said. `careful` asks a new command or change once and every entry of the fixed list every time (`nouride policy`); `balanced` asks only a config.toml changed, someone given access, the daemon stopped, a stored secret replaced or deleted, a credential leaving, this machine's system packages changed (`nouride pkg install|remove|upgrade`), and what every level asks; `trusted` asks nothing but that: what the second look held in work nobody watches, a program installed for every agent (`nouride tools run`), a change to an agent's own persona, an agent deleted (`agent delete`), a skill or a fact that waits for a yes answered (`skills approve|deny`, `memory approve|deny|keep`), a person forgotten (`memory forget`), a folder of this machine's given to an agent (`agent folder add|rm`), one of its groups given to an agent (`agent machine-group add|rm`), a sign-in or a file of one agent's copied to another (`agent_copy`), a saved secret given to an agent's commands (`secret give|take`), a connector added, given to an agent or changed (`mcp add|enable|header`), somebody let in to write (`access approve|allow`), a provider's address (`provider add|set`), a setting changed by its key (`config set|reset`), and a change to who People says a person is (`people set|remove`, `access approve --as|--me|--new`). Unset is `balanced`, and a new install leaves it unset.",
     caveat:
       "`trusted` answers everything else by itself, which is why no chat command sets it: a chat sender is not authenticated. The ways in are this file, the dashboard, and `config set` in a terminal; an agent that runs `config set` has an admin asked first, at every level.",
   },
@@ -509,7 +509,8 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "memory.semantic.dimensions": { live: true, description: "Vector size asked of models that can shorten theirs. Others keep their own size." },
 
   // ── mcp_server ────────────────────────────────────────────────────────────
-  "mcp_server.enabled": { live: true, description: "Serve this install's memory and personas to other tools over MCP at `/mcp`, to tokens made with `nouride mcp-server token create`." },
+  "mcp_server.enabled": { live: true, description: "Serve this install's agents, memory and personas to other tools over MCP at `/mcp`, to tokens made with `nouride mcp-server token create`." },
+  "mcp_server.max_wait_seconds": { description: "Longest time, in seconds, one call from a connected app waits for an agent's answer. The work goes on after it, and the app reads the answer with another call. 0 never waits." },
 
   // ── cron ──────────────────────────────────────────────────────────────────
   "cron.enabled": { description: "Run scheduled jobs. Agents manage them through `nouride cron`." },

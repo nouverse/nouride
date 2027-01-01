@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { answer, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, press, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -52,5 +52,28 @@ describe("a person's morning line", () => {
     for (const cell of cells) expect(cell.split(" ")).toContain("max-sm:basis-full");
     // Without the table's line under each cell, or one person read as four rows.
     for (const cell of cells) expect(cell.split(" ")).toContain("max-sm:border-0");
+  });
+});
+
+describe("editing a person", () => {
+  test("an account paired while the form was open is not taken away unseen: the save names the accounts it opened with", async () => {
+    const person = (name: string, ids: string[], others: string[] = []) => ({ "/people": ok({ people: [{ key: "alex", name, ids }, ...others.map((other) => ({ key: other, name: other, ids: [] }))] }) });
+    answer(person("Alex", ["telegram:555"]));
+    let sent: { path: string; body: unknown }[] = [];
+    await renderPage("/people", async (host, app) => {
+      await eventually(() => host.textContent?.includes("telegram:555") === true, 2_000, "the person");
+      press(host, "Edit");
+      await eventually(() => host.querySelector("form") !== null, 2_000, "the form");
+      answer(person("Alexandra", ["telegram:555", "discord:214"], ["bea"]));
+      await app.queryClient.invalidateQueries({ queryKey: ["people"] });
+      // Somebody else's row says the page was drawn from the list as read again.
+      await eventually(() => host.textContent?.includes("bea") === true, 2_000, "the list read again");
+      const record = recordPosts({ "/people": { status: 200, body: { ok: true } } });
+      press(host, "Save Changes");
+      await eventually(() => record.posts.length > 0, 2_000, "the save");
+      record.restore();
+      sent = record.posts;
+    });
+    expect(sent[0]?.body).toEqual({ key: "alex", name: "Alexandra", ids: ["telegram:555"], expectedIds: ["telegram:555"] });
   });
 });

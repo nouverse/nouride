@@ -6,6 +6,7 @@
  */
 
 import { isAbsolute, realPath, relative } from "@nouride/runtime";
+import { LOCAL_GATEWAY_ID } from "@nouride/shared";
 
 /** A page a link may open: a closed set, so no caller builds a free path. Every id goes through `encodeURIComponent`. */
 export type DashboardPage =
@@ -17,6 +18,8 @@ export type DashboardPage =
   | { kind: "skills" }
   | { kind: "people" }
   | { kind: "mcp-install"; name: string; agent: string }
+  /** Where an admin says yes or no to an app that asks to be let in, by the id of what it asked. */
+  | { kind: "app-sign-in"; id: string }
   /** A file of the workspace in the Workspace tab that shows it: an agent's own, or the Agents menu's. `path` as a files view writes one. */
   | { kind: "workspace-file"; agentId: string | null; path: string }
   /** An artifact's own page (`artifact-pages.ts`), by its path in its agent's folder; full screen from a conversation. */
@@ -24,7 +27,7 @@ export type DashboardPage =
 
 /** `[dashboard] public_url`, trimmed and without a trailing slash; "" where it is not set. */
 export function publicBase(dashboard: { publicUrl: string }): string {
-  return dashboard.publicUrl.trim().replace(/\/+$/, "");
+  return dashboard.publicUrl.trim().replace(/(?<!\/)\/+$/, "");
 }
 
 /** A page's address on the dashboard, or null without `public_url` — never `host:port`. */
@@ -56,6 +59,8 @@ function pathOf(page: DashboardPage): string {
       return "/people";
     case "mcp-install":
       return `/mcp?install=${at(page.name)}&agent=${at(page.agent)}`;
+    case "app-sign-in":
+      return `/let-in?asked=${at(page.id)}`;
     case "artifact":
       return `/artifacts/${at(page.agentId)}/${page.path.split("/").map(at).join("/")}${page.from ? `?from=${at(page.from)}` : ""}`;
     case "workspace-file":
@@ -98,8 +103,12 @@ export function workspaceFilePage(where: { root: string; workspace: string }, fi
   return inside[0] === "shared" && inside.length > 1 ? { kind: "workspace-file", agentId: null, path } : null;
 }
 
-/** The link that opens a file of the workspace, for the reader in a chat: its page where it has one, by the rule for who gets one. */
+/**
+ * The link that opens a file of the workspace, for the reader in a chat: its page where it has one, by the rule for who
+ * gets one. None in a conversation of the dashboard, which opens the file itself where it was sent.
+ */
 export function workspaceFileLink(linkFor: LinkFor, where: { root: string; workspace: string }, to: LinkReader, file: string): string | null {
+  if (to.gatewayId === LOCAL_GATEWAY_ID) return null;
   const page = workspaceFilePage(where, file);
   return page ? linkFor(to, page) : null;
 }

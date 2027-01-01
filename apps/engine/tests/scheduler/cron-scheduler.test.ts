@@ -493,6 +493,18 @@ describe("running a due job", () => {
     expect(h.delivered).toHaveLength(0);
   });
 
+  test("a command's words nobody read are no success: its agent was busy, asleep by then or cut off by a restart", async () => {
+    for (const [ended, status] of [[{ skipped: "agent busy: nouva was in a turn in that chat" }, "skipped"], [{ interrupted: "interrupted by a daemon restart" }, "interrupted"]] as const) {
+      const job = store.create(input({ payload: { kind: "command", argv: ["echo", "one new order"], then: "agentTurn" }, delivery: { mode: "announce" }, session: "isolated" }));
+      const h = executors({ runTurn: async () => ({ text: "", ...ended }) });
+      const scheduler = new CronScheduler({ store, config: CONFIG, maxSleepMs: FAST, executors: h.executors, now: () => clock });
+
+      expect(await scheduler.runNow(job.id, "tester")).toMatchObject({ status, result: Object.values(ended)[0] });
+      expect(store.runs(job.id)[0]?.status).toBe(status);
+      expect(h.delivered).toEqual([]);
+    }
+  });
+
   test("a quiet job stays quiet even when it fails", async () => {
     const job = store.create(
       input({ payload: { kind: "agentTurn", message: "go" }, delivery: { mode: "none" } }),
@@ -1106,5 +1118,100 @@ describe("mission payloads (0.8.0)", () => {
     expect(await refusing.runNow(job.id, "tester")).toMatchObject({ status: "error", result: "There is no agent called nova." });
     const without = new CronScheduler({ store, config: CONFIG, maxSleepMs: FAST, executors: executors().executors, now: () => clock });
     expect(await without.runNow(job.id, "tester")).toMatchObject({ status: "error", result: "missions are not run in this process" });
+  });
+});
+
+describe("a job changed while its run is at work", () => {
+  const HOUR = 3_600_000;
+
+  /** A job started by the clock, its turn held open while `meanwhile` happens to it, and its run then over. */
+  async function changedDuring(made: Job, meanwhile: () => void): Promise<Job | null> {
+    let open!: () => void;
+    const held = new Promise<void>((resolve) => (open = resolve));
+    let began = false;
+    const h = executors({ runTurn: async () => { began = true; await held; return { text: "done" }; } });
+    const scheduler = new CronScheduler({ store, config: CONFIG, maxSleepMs: FAST, executors: h.executors, now: () => clock });
+    scheduler.start();
+    clock = made.nextRunAt!;
+    await eventually(() => began, 4_000, "the run to begin");
+    meanwhile();
+    open();
+    await scheduler.stop();
+    return store.get(made.id);
+  }
+  const turn = (overrides: Partial<JobInput> = {}) => store.create(input({ payload: { kind: "agentTurn", message: "look" }, ...overrides }));
+
+  test("paused, it stays paused, and the run is still counted", async () => {
+    const made = turn();
+    const after = await changedDuring(made, () => store.setEnabled(made.id, false, "person"));
+    expect(after).toMatchObject({ enabled: false, runCount: 1 });
+    expect(after?.nextRunAt).toBeUndefined();
+  });
+
+  test("turned off for a reason, it keeps the reason", async () => {
+    const made = turn();
+    const after = await changedDuring(made, () => store.turnOff(made.id, "told"));
+    expect(after).toMatchObject({ enabled: false, disabledReason: "told" });
+  });
+
+  test("given another schedule, it keeps the next time that change gave it", async () => {
+    const made = turn();
+    let given: number | undefined;
+    const after = await changedDuring(made, () => {
+      given = store.update(made.id, { trigger: { kind: "every", everyMs: HOUR } }, "person")!.nextRunAt;
+      clock += 30_000;
+    });
+    expect(after?.nextRunAt).toBe(given!);
+  });
+
+  test("given a time to last, it keeps the next time that change gave it", async () => {
+    const made = turn();
+    let given: number | undefined;
+    const after = await changedDuring(made, () => {
+      given = store.update(made.id, { delivery: { mode: "announce", lasts: HOUR } }, "person")!.nextRunAt;
+      clock += 30_000;
+    });
+    expect(after?.nextRunAt).toBe(given!);
+  });
+
+  test("a one-time job paused while it runs is kept, paused", async () => {
+    const made = turn({ trigger: { kind: "at", at: clock + 60_000 }, session: "fresh" });
+    const after = await changedDuring(made, () => store.setEnabled(made.id, false, "person"));
+    expect(after).toMatchObject({ enabled: false, runCount: 1 });
+    expect(after?.disabledReason).toBeUndefined();
+  });
+
+  test("a one-time job moved to another time is kept for it, also one set to tell once", async () => {
+    const at = clock + 60_000;
+    const later = at + 24 * HOUR;
+    const made = turn({ trigger: { kind: "at", at }, delivery: { mode: "announce", once: true }, session: "fresh" });
+    const after = await changedDuring(made, () => store.update(made.id, { trigger: { kind: "at", at: later } }, "person"));
+    expect(after).toMatchObject({ enabled: true, nextRunAt: later, trigger: { kind: "at", at: later }, runCount: 1 });
+  });
+
+  test("a one-time job moved while its run waits for a person is kept for the new time", async () => {
+    const at = clock + 60_000;
+    const later = at + 24 * HOUR;
+    const made = store.create(input({ trigger: { kind: "at", at }, payload: { kind: "steps", steps: [{ id: "a", kind: "approval", ask: "go?" }] } }));
+    const h = executors();
+    const scheduler = new CronScheduler({ store, config: CONFIG, maxSleepMs: FAST, executors: h.executors, now: () => clock });
+    scheduler.start();
+    clock = at;
+    await eventually(() => store.waitingRuns().length === 1, 4_000, "the wait");
+    store.update(made.id, { trigger: { kind: "at", at: later } }, "person");
+    scheduler.answerRun(store.runs(made.id)[0]!.id, true, "person", "dashboard");
+    await eventually(() => store.runs(made.id)[0]!.finishedAt !== undefined, 4_000, "the run to end");
+    await scheduler.stop();
+    expect(store.get(made.id)).toMatchObject({ enabled: true, nextRunAt: later });
+  });
+
+  test("deleted, nothing is written for it", async () => {
+    const made = turn();
+    const audited: string[] = [];
+    store = new CronStore({ db, config: { ...CONFIG, failStreakLimit: 1 }, timezone: "UTC", now: () => clock, audit: { record: (entry: { action: string }) => void audited.push(entry.action) } as never });
+    store.delete(made.id, "person");
+    store.settle(made, { status: "error", result: "boom" });
+    expect(store.get(made.id)).toBeNull();
+    expect(audited).not.toContain("cron_auto_disable");
   });
 });

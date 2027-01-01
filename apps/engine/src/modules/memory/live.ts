@@ -13,7 +13,7 @@
 
 import { createLogger, type Person } from "@nouride/shared";
 import { localTime, startOfLocalDay } from "@/commons/clock.ts";
-import { canSeeEpisode, type Audience } from "./access.ts";
+import { canSeeEpisode, writtenByApp, type Audience } from "./access.ts";
 import { type Cut, entriesOf, episodesOf, groupSlugFor, withoutStaleOpening } from "./cut.ts";
 import type { Episode } from "./episode.ts";
 import { indexedEpisode } from "./index-sync.ts";
@@ -124,7 +124,7 @@ export function liveConversation(deps: LiveDeps, id: string): { episode: Episode
 /** As the prompt's list of conversations not summarized yet names one (`Recall.waiting`): its first line, unread past it. */
 export function asWaiting(episode: Episode, agentId: string, timeZone: string): Recall["waiting"][number] {
   const row = indexedEpisode(episode);
-  return { id: row.id, day: row.day, time: localTime(row.startedAt, timeZone).time, agents: row.agents, preview: row.preview ?? "", theirs: row.agents.length > 0 && !row.agents.includes(agentId) };
+  return { id: row.id, day: row.day, time: localTime(row.startedAt, timeZone).time, agents: row.agents, preview: row.preview ?? "", theirs: row.agents.length > 0 && !row.agents.includes(agentId), ...(writtenByApp(row.chat) ? { app: true } : {}) };
 }
 
 /** Talk in no episode as a search's hit: when it began on the install's clock, and its group. */

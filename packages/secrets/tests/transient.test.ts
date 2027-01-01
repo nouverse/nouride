@@ -53,6 +53,69 @@ describe("TransientSecrets", () => {
     const handles = ["v-0000001", "v-0000002", "v-0000003", "v-0000004"].map((value) => held.hold(value, { scope: "s", label: "x", from: "u" }));
     expect(Object.keys(held.values())).toEqual(handles.slice(1).map((handle) => handle.slice(1)));
   });
+
+  test("past its ceiling the conversation that holds the most gives up its oldest: nobody's flood takes another's away", () => {
+    const held = new TransientSecrets({ max: 5 });
+    const hold = (scope: string, value: string) => held.hold(value, { scope, label: "x", from: "u" });
+    const mine = hold("chat-a", "mine-0001");
+    const theirs = Array.from({ length: 9 }, (_, n) => hold("chat-b", `theirs-${n}`));
+    expect(held.get(mine, "chat-a")?.value).toBe("mine-0001");
+    expect(Object.keys(held.valuesFor("chat-b"))).toEqual(theirs.slice(-4).map((handle) => handle.slice(1)));
+    // One more in the smaller conversation is held beside it, and it is the larger that makes room.
+    hold("chat-a", "mine-0002");
+    expect(Object.values(held.valuesFor("chat-a"))).toEqual(["mine-0001", "mine-0002"]);
+    expect(Object.values(held.valuesFor("chat-b"))).toEqual(["theirs-6", "theirs-7", "theirs-8"]);
+  });
+
+  test("a long value takes the room of several, and the conversation that takes the most of it makes room", () => {
+    const held = new TransientSecrets({ max: 7 });
+    const hold = (scope: string, value: string) => held.hold(value, { scope, label: "x", from: "u" });
+    for (const n of [1, 2, 3]) hold("chat-a", `short-000${n}`);
+    hold("chat-b", "k".repeat(2 * 64));
+    hold("chat-b", "K".repeat(2 * 64));
+    expect(Object.keys(held.values())).toHaveLength(5);
+    hold("chat-c", "one-more-01");
+    expect(Object.values(held.values()).map((value) => value.slice(0, 7))).toEqual(["short-0", "short-0", "short-0", "KKKKKKK", "one-mor"]);
+    // What it gave up is room it has again: the next to make some is the one that takes more now.
+    hold("chat-c", "one-more-02");
+    hold("chat-c", "one-more-03");
+    expect(Object.values(held.valuesFor("chat-b"))).toEqual(["K".repeat(2 * 64)]);
+    expect(Object.values(held.valuesFor("chat-a"))).toEqual(["short-0002", "short-0003"]);
+  });
+
+  test("room is made for more than the next one: what they are masked by is made anew whenever one goes", () => {
+    const held = new TransientSecrets({ max: 80 });
+    for (let n = 0; n <= 80; n += 1) held.hold(`value-${n}`, { scope: "s", label: "x", from: "u" });
+    expect(Object.values(held.values())).toEqual(Array.from({ length: 70 }, (_, n) => `value-${n + 11}`));
+  });
+
+  test("where each conversation holds one, the one held longest goes, and what was sent last is held", () => {
+    const held = new TransientSecrets({ max: 3 });
+    const hold = (n: number) => held.hold(`value-000${n}`, { scope: `chat-${n}`, label: "x", from: "u" });
+    const handles = [1, 2, 3].map(hold);
+    // Sent again, the first is the newest.
+    expect(hold(1)).toBe(handles[0]!);
+    hold(4);
+    expect(Object.values(held.values())).toEqual(["value-0003", "value-0001", "value-0004"]);
+  });
+
+  test("a value let go is sent anew under a handle of its own", () => {
+    const held = new TransientSecrets();
+    const meta = { scope: "chat-a", label: "x", from: "u" };
+    const first = held.hold("s3cr3t-Value-1", meta);
+    held.release(first);
+    const again = held.hold("s3cr3t-Value-1", meta);
+    expect(again).not.toBe(first);
+    expect(held.valuesFor("chat-a")).toEqual({ [again.slice(1)]: "s3cr3t-Value-1" });
+  });
+
+  test("tens of thousands are held one after another without a wait", () => {
+    const held = new TransientSecrets({ max: 60_000 });
+    const began = performance.now();
+    for (let n = 0; n < 60_000; n += 1) held.hold(`Hunter${n}!x`, { scope: `chat-${n % 3}`, label: "x", from: "u" });
+    expect(performance.now() - began).toBeLessThan(2_000);
+    expect(Object.keys(held.values())).toHaveLength(60_000);
+  });
 });
 
 describe("handlesIn", () => {

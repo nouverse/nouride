@@ -229,6 +229,8 @@ trusted_proxies = ["10.0.0.5"]    # the address the proxy connects to Nouride fr
 The proxy has to add the client's address to `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`;
 Caddy and Traefik do it themselves). Only the address the proxy wrote is read, never what the client sent.
 
+From 0.8.74 an IPv6 address is counted with its whole network (`/64`), since one computer can use any address in it.
+
 ## Re-running the installer after updates
 
 `nouride update` replaces the binary, the dashboard and the skills. It never touches the unit, the

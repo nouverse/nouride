@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { removePath, type SqliteDb } from "@nouride/runtime";
 import { addLogSink, type ChatType, type Tool } from "@nouride/shared";
 import { questionOn } from "@/boot/heard-on.ts";
-import { approvalPrompt, Notifier } from "@/commons/notify.ts";
+import { approvalPrompt, approvalSettledLine, Notifier } from "@/commons/notify.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { approvalButtons, approvalPressed, ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 /** One process's gate and prompts over the test's database, posting through `gateway`, as `index.ts` wires them. */
-function process(gateway: FakeGateway, o: { timeoutMs?: number; admins?: string[] } = {}) {
+function process(gateway: FakeGateway, o: { timeoutMs?: number; admins?: string[]; nameOf?: (agentId: string) => string } = {}) {
   const gateways = new Map([[gateway.id, gateway]]);
   let gate!: SqliteApprovalGate;
   const prompts = new ApprovalPrompts({
@@ -47,6 +47,7 @@ function process(gateway: FakeGateway, o: { timeoutMs?: number; admins?: string[
     approvals: () => gate,
     voice: (_agentId, gatewayId) => gatewayId,
     isAdmin: (who) => (o.admins ?? []).includes(who.senderId),
+    ...(o.nameOf ? { nameOf: o.nameOf } : {}),
   });
   gate = new SqliteApprovalGate({
     db,
@@ -269,6 +270,39 @@ describe("the journal", () => {
   });
 });
 
+describe("the agent", () => {
+  test("is called what people know it by, when it asks, when the line behind grows, and once it is answered", async () => {
+    const gateway = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
+    const { gate, prompts } = process(gateway, { nameOf: (agentId) => (agentId === "nouva" ? "Nouva _Prime_" : "another") });
+    const named = "**Nouva \\_Prime\\_**";
+    const asks = `⏸ ${named} is waiting on you before running **exec**.`;
+
+    const first = await asked(gateway, gate);
+    expect(first.prompt.text).toStartWith(asks);
+    prompts.behind(first.id, 1);
+    await eventually(() => gateway.settled.length === 1, 2_000, "the prompt said again");
+    expect(gateway.settled[0]!.text).toStartWith(asks);
+    expect(gateway.settled[0]!.text).toContain("One more question is waiting");
+    await press(gateway, first.messageId, `approval:once:${first.id}`, "alice");
+    expect(gateway.settled.at(-1)!.text).toStartWith(`✅ Approved by Alice: ${named} may run **exec**`);
+    expect((await press(gateway, first.messageId, `approval:deny:${first.id}`, "alice")).settled).toStartWith(`✅ Approved by Alice: ${named} may run **exec**`);
+
+    const second = await asked(gateway, gate);
+    const before = gateway.settled.length;
+    gate.resolve(second.id, "deny", { id: "cli", name: "the operator" });
+    await eventually(() => gateway.settled.length > before, 2_000, "the prompt settled");
+    expect(gateway.settled.at(-1)!.text).toStartWith(`🚫 Denied by the operator: ${named} will not run **exec**`);
+  });
+
+  test("is that beside an app whose own call it is too", () => {
+    const request = { id: "apr_1", agentId: "nouva", tool: "exec", params: { command: "ls" } };
+    const app = { name: "Zed", itself: true as const };
+    const nameOf = () => "Nouva";
+    expect(approvalPrompt({ request, grantable: true, reason: "", app }, { nameOf })).toStartWith("⏸ **Zed**, a connected app, is waiting on you before running **exec** as **Nouva**.");
+    expect(approvalSettledLine({ ...request, grantable: true, reason: "", status: "approved", decision: "allow-once", app }, "Mira", false, nameOf)).toStartWith("✅ Approved by Mira: **Zed** may run **exec** as **Nouva**");
+  });
+});
+
 describe("a press", () => {
   test("is /approve's answer: the call runs, the gate records who pressed, and the prompt says so with its buttons gone", async () => {
     const gateway = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
@@ -422,6 +456,18 @@ describe("a press", () => {
   });
 });
 
+describe("a question put to somebody's account", () => {
+  test("is answered by a press in their one-to-one, which on Discord has an id of its own; not in another's, nor in a room they are in", async () => {
+    const gateway = Object.assign(new FakeGateway("discord:main", "discord"), { buttons: true });
+    const { gate } = process(gateway);
+    const { id, messageId } = await asked(gateway, gate, { gatewayId: "discord:main", gateway: "discord", chatId: "214", senderId: "214" });
+    expect((await press(gateway, messageId, `approval:once:${id}`, "999", "dm", "channel-of-999")).notice).toBe("That request was not asked here.");
+    expect((await press(gateway, messageId, `approval:once:${id}`, "214", "channel", "general")).notice).toBe("That request was not asked here.");
+    expect(status(id).status).toBe("pending");
+    expect((await press(gateway, messageId, `approval:once:${id}`, "214", "dm", "channel-of-214")).notice).toBe("Approved.");
+  });
+});
+
 describe("through the pipeline, as a turn asks", () => {
   test("the turn waits on its prompt, a press answers it, and the call runs", async () => {
     let runs = 0;
@@ -479,5 +525,30 @@ describe("the parts, on their own", () => {
     const notice = { request: { id: "apr_1", agentId: "nouva", tool: "exec", params: { command: "ls" } }, grantable: true, reason: "" };
     expect(approvalPrompt(notice, { buttons: true })).toContain("Tap a button below (**Always** stops asking for this exact command)");
     expect(approvalPrompt(notice)).not.toContain("Tap a button");
+  });
+
+  test("names the app the agent works for: its question is read in a chat where nothing was asked of the agent", () => {
+    const request = { id: "apr_1", agentId: "nouva", tool: "exec", params: { command: "ls" } };
+    expect(approvalPrompt({ request, grantable: true, reason: "", app: { name: "My _app_" } })).toContain("**nouva** is waiting on you before running **exec**, for My \\_app\\_, a connected app.");
+    // One whose reason says all of it, with no tool to name.
+    const copy = { ...request, tool: "agent_copy", hardlineClass: "agent-copy" as const, params: {} };
+    expect(approvalPrompt({ request: copy, grantable: false, reason: "nouva wants a copy of nix's sign-in to x.com.", app: { name: "Zed" } }).split("\n")).toContain("Asked for Zed, a connected app.");
+    expect(approvalPrompt({ request, grantable: true, reason: "" })).not.toContain("a connected app");
+  });
+
+  test("names the app itself where the call is its own, and the agent as whom it would run", () => {
+    const app = { name: "My _app_", itself: true as const };
+    const request = { id: "apr_1", agentId: "nouva", tool: "exec", params: { command: "ls" } };
+    const first = (notice: Partial<Parameters<typeof approvalPrompt>[0]>) => approvalPrompt({ request, grantable: true, reason: "", app, ...notice }).split("\n")[0];
+    expect(first({})).toBe("⏸ **My \\_app\\_**, a connected app, is waiting on you before running **exec** as **nouva**.");
+    expect(first({ kept: true })).toBe("⏸ **My \\_app\\_**, a connected app, is still waiting on you before running **exec** as **nouva**. It was asked before the daemon restarted, and is still open.");
+    expect(first({ elsewhere: true })).toStartWith("⏸ **My \\_app\\_**, a connected app, is waiting on an admin before running **exec** as **nouva**.");
+    const copy = { ...request, tool: "agent_copy", hardlineClass: "agent-copy" as const, params: {} };
+    expect(approvalPrompt({ request: copy, grantable: false, reason: "A copy.", app }).split("\n")).toContain("Asked by My \\_app\\_, a connected app.");
+
+    const settled = { ...request, grantable: true, reason: "", status: "approved" as const, decision: "allow-once" as const };
+    expect(approvalSettledLine({ ...settled, app }, "Mira")).toContain("**My \\_app\\_** may run **exec** as **nouva**");
+    expect(approvalSettledLine({ ...settled, app: { name: "Zed" } }, "Mira")).toContain("**nouva** may run **exec**");
+    expect(approvalSettledLine({ ...settled, app: { name: "Zed" } }, "Mira")).not.toContain("Zed");
   });
 });

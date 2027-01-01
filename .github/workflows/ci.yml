@@ -183,7 +183,7 @@ jobs:
       # dashboard produces it — and proves the dashboard builds, which nothing else here did.
       - run: bun run build:dashboard
       - run: bun run lint:check
-      # The site's pages: `astro check`, kept out of the commit hook for its cost (scripts/lint-sources.ts).
+      # The site's pages: `astro-check`, kept out of the commit hook for its cost (scripts/lint-sources.ts).
       - run: bun run lint:site
       # Its temporary files in the job's own folder, which the runner empties at each job's start and end: what a test
       # leaves behind cannot pile up on the self-hosted runner's disk (13 GB in `/tmp` filled it on 2026-10-29).
@@ -226,7 +226,7 @@ jobs:
       # dashboard produces it — and proves the dashboard builds, which nothing else here did.
       - run: bun run build:dashboard
       - run: bun run lint:check
-      # The site's pages: `astro check`, kept out of the commit hook for its cost (scripts/lint-sources.ts).
+      # The site's pages: `astro-check`, kept out of the commit hook for its cost (scripts/lint-sources.ts).
       - run: bun run lint:site
 
   verify-suite:

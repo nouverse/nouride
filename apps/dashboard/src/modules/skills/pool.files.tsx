@@ -6,13 +6,16 @@
  * be written, and both answers come from the same classification the daemon sends down.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
+import { useToast } from "@/commons/components/ui/toast";
+import { afterSave, type Typed, type TypedWrite, type UnsavedTexts } from "./pool.typed";
+import { showsError } from "@/commons/lib/held-read";
 
 /**
  * What a skill ships beside its body.
@@ -31,7 +34,7 @@ import { TextLoading } from "@/commons/components/ui/Skeleton";
  * way. What is special about a script is that it was shipped *because it ran and worked*, and one
  * edited in a browser has by construction never run.
  */
-export function SkillFiles({ name, editable }: { name: string; editable: boolean }) {
+export function SkillFiles({ name, editable, unsaved }: { name: string; editable: boolean; unsaved: UnsavedTexts }) {
   const queryClient = useQueryClient();
   const listing = useQuery({ queryKey: ["skill-files", name], queryFn: () => api.skillFiles(name), retry: false });
   const [open, setOpen] = useState<string | null>(null);
@@ -39,8 +42,9 @@ export function SkillFiles({ name, editable }: { name: string; editable: boolean
 
   const remove = useMutation({
     mutationFn: (path: string) => api.deleteSkillFile(name, path),
-    onSuccess: async (result) => {
+    onSuccess: async (result, path) => {
       setOpen(null);
+      unsaved.keep(`${name}/${path}`, null);
       await queryClient.invalidateQueries({ queryKey: ["skill-files", name] });
       if (result.wasReferenced) {
         // Said afterwards rather than blocked beforehand: a pointer to a file that is gone is worse
@@ -102,7 +106,7 @@ export function SkillFiles({ name, editable }: { name: string; editable: boolean
                 <Trash2 size={12} />
               </button>
             </div>
-            {open === file.path ? <SkillFileBody name={name} path={file.path} editable={editable && file.editable} /> : null}
+            {open === file.path ? <SkillFileBody name={name} path={file.path} editable={editable && file.editable} unsaved={unsaved} /> : null}
           </li>
         ))}
       </ul>
@@ -112,23 +116,43 @@ export function SkillFiles({ name, editable }: { name: string; editable: boolean
 }
 
 /** One support file, in a text box when it may be replaced and a `<pre>` when it may not. */
-function SkillFileBody({ name, path, editable }: { name: string; path: string; editable: boolean }) {
+function SkillFileBody({ name, path, editable, unsaved }: { name: string; path: string; editable: boolean; unsaved: UnsavedTexts }) {
   const queryClient = useQueryClient();
   const file = useQuery({ queryKey: ["skill-file", name, path], queryFn: () => api.skillFile(name, path), retry: false });
-  const [text, setText] = useState<string | null>(null);
+  // A skill's name holds no slash, so this never meets the key of a `SKILL.md`.
+  const key = `${name}/${path}`;
+  const typed = unsaved.texts[key] ?? null;
+  const setTyped = (next: TypedWrite) => unsaved.keep(key, next);
+  const toast = useToast();
+  // As a `SKILL.md`'s: a file closed while its save is on the way has nowhere left to show a refusal.
+  const drawn = useRef(true);
+  useEffect(() => {
+    drawn.current = true;
+    return () => {
+      drawn.current = false;
+    };
+  }, []);
   const save = useMutation({
-    mutationFn: (next: string) => api.saveSkillFile(name, path, next),
-    onSuccess: async () => {
-      setText(null);
+    mutationFn: (next: Typed) => api.saveSkillFile(name, path, next.text, next.base),
+    // A save refused because the file changed: read it again, so Revert shows what it holds now.
+    onError: (error) => {
+      if (!drawn.current) toast.error(`${key} was not saved`, error);
+      return queryClient.invalidateQueries({ queryKey: ["skill-file", name, path] });
+    },
+    onSuccess: async (_, sent) => {
+      queryClient.setQueryData(["skill-file", name, path], (was: object | undefined) => was && { ...was, source: sent.text });
+      setTyped(afterSave(sent.text, sent.text));
       await queryClient.invalidateQueries({ queryKey: ["skill-file", name, path] });
       await queryClient.invalidateQueries({ queryKey: ["skill-files", name] });
     },
   });
 
   if (file.isPending) return <TextLoading lines={5} className="mt-2" />;
-  if (file.error) return <div className="mt-1"><ErrorNote error={file.error} /></div>;
+  if (showsError(file)) return <div className="mt-1"><ErrorNote error={file.error} /></div>;
 
-  const value = text ?? file.data?.source ?? "";
+  const saved = file.data?.source ?? "";
+  const text = typed?.text ?? null;
+  const value = text ?? saved;
   if (!editable) {
     return (
       <>
@@ -149,7 +173,7 @@ function SkillFileBody({ name, path, editable }: { name: string; path: string; e
         className="textarea bg-base-200/60 h-64 w-full font-mono text-xs"
         value={value}
         spellCheck={false}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => setTyped({ text: event.target.value, base: typed?.base ?? saved })}
         aria-label={path}
       />
       <div className="flex items-center gap-2">
@@ -157,11 +181,14 @@ function SkillFileBody({ name, path, editable }: { name: string; path: string; e
           type="button"
           className="btn btn-primary btn-xs"
           disabled={text === null || save.isPending || !value.trim()}
-          onClick={() => save.mutate(value)}
+          onClick={() => typed && save.mutate(typed)}
         >
           {save.isPending ? "Saving…" : "Save"}
         </button>
-        <button type="button" className="btn btn-ghost btn-xs" disabled={text === null} onClick={() => setText(null)}>
+        <button type="button" className="btn btn-ghost btn-xs" disabled={text === null} onClick={() => {
+            setTyped(null);
+            save.reset();
+          }}>
           Revert
         </button>
       </div>

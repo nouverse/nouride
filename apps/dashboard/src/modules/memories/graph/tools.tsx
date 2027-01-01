@@ -14,6 +14,7 @@ import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { MultiSelect, type Choice } from "./multi-select";
 import { DEFAULT_LIMIT, DEFAULT_RANGE, LIMITS, RANGES, type GraphSearch } from "./search";
+import { composing } from "@/commons/lib/enter-sends";
 
 type Show = "conversations" | "documents" | "both";
 
@@ -76,7 +77,7 @@ export function GraphTools({
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && found > 0) onFirst();
+            if (event.key === "Enter" && found > 0 && !composing(event)) onFirst();
           }}
         />
         {query.trim().length >= 2 ? <span className="text-base-content/65 text-xs tabular-nums">{found}</span> : null}

@@ -9,8 +9,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Ban, Clock, Shield, ShieldOff, UserCheck } from "lucide-react";
-import { api } from "@/commons/lib/api";
-import { Card, EmptyState } from "@/commons/components/ui/ui";
+import { api, ApiError } from "@/commons/lib/api";
+import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
+import { showsError } from "@/commons/lib/held-read";
 
 export function AccessSummary({ agentId }: { agentId: string }) {
   const gateways = useQuery({ queryKey: ["gateways"], queryFn: api.gateways });
@@ -29,6 +30,7 @@ export function AccessSummary({ agentId }: { agentId: string }) {
     );
   }
 
+  const off = access.error instanceof ApiError && access.error.status === 501;
   const senders = (access.data?.senders ?? []).filter((sender) => mine.has(sender.gatewayId));
   const count = (status: string) => senders.filter((sender) => sender.status === status).length;
   const tiles = [
@@ -48,8 +50,8 @@ export function AccessSummary({ agentId }: { agentId: string }) {
         </Link>
       }
     >
-      {access.error ? (
-        <p className="text-base-content/65 text-sm">Access control is not turned on for this server.</p>
+      {showsError(access) ? (
+        off ? <p className="text-base-content/65 text-sm">Access control is not turned on for this server.</p> : <ErrorNote error={access.error} />
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {tiles.map(({ tab, label, icon: Icon, n, tone }) => (

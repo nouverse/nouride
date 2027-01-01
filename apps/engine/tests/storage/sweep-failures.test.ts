@@ -151,7 +151,7 @@ describe("the retention sweep on a day the pins cannot be read", () => {
     try {
       expect(swept.filter((name) => conversations.includes(name))).toEqual([]);
       expect(swept.filter((name) => others.includes(name)).sort()).toEqual(others);
-      expect(errors.map((line) => [line.message, line.data?.error])).toEqual([["the pinned conversations could not be read, so no conversation is swept today", "Error: database is locked"]]);
+      expect(errors.map((line) => [line.message, line.data?.error])).toEqual([["the conversations to keep could not be read, so no conversation is swept today", "Error: database is locked"]]);
       swept.length = 0;
       jest.advanceTimersByTime(DAY);
       expect(swept.filter((name) => conversations.includes(name)).sort()).toEqual(conversations);

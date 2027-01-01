@@ -68,14 +68,14 @@ describe("a secret's details", () => {
     const React = await import("react");
     const { SecretRow } = await import("@/modules/secrets/components/SecretRow");
     const saved: unknown[] = [];
-    const entry = { name: "github_token", origin: "store", usedBy: ["gateway telegram:main"], shadowed: false, fields: { site: "github.com" }, addedAt: "2026-11-05T00:00:00Z", addedBy: "agent:nouva" };
+    const entry = { name: "github_token", origin: "store", usedBy: ["gateway telegram:main", "MCP server github"], shadowed: false, fields: { site: "github.com" }, addedAt: "2026-11-05T00:00:00Z", addedBy: "agent:nouva" };
     const { host, unmount } = await mountTo(
       React.createElement(SecretRow, { entry: entry as never, admin: true, busy: false, onReplace: () => {}, onDelete: () => {}, onSaveFields: async (change: unknown) => (saved.push(change), true), agents: [], onGive: async () => null, onTake: () => {} }),
     );
     try {
       await eventually(() => (host.textContent ?? "").includes("site:"));
       expect(host.textContent).toContain("github.com");
-      expect(host.textContent).toContain("Needed by connection telegram:main");
+      expect(host.textContent).toContain("Needed by connection telegram:main · connector github");
       expect(host.textContent).toContain("by nouva");
       button(host, "Details")?.click();
       await eventually(() => host.querySelectorAll("input").length >= 2);
@@ -159,6 +159,26 @@ describe("the backup password", () => {
       expect(posted[0]).toEqual({ path: "/api/control/secrets/seal", body: { passphrase: "a long walk to the river" } });
       await eventually(() => (host.textContent ?? "").includes("Backup password set."));
       expect(host.textContent).not.toContain("a long walk to the river");
+      expect(host.textContent ?? "").not.toMatch(TECHNICAL);
+    } finally {
+      unmount();
+    }
+  });
+
+  test("set while no backup can be written: said, and no backup claimed", async () => {
+    const React = await import("react");
+    const { BackupPasswordCard } = await import("@/modules/secrets/components/BackupPasswordCard");
+    globalThis.fetch = (async () => json({ ok: true, sealedInSnapshots: true, failed: true })) as unknown as typeof fetch;
+    const { host, unmount } = await mountTo(React.createElement(BackupPasswordCard, { sealed: false, admin: true, onTurnOff: async () => true }));
+    try {
+      await eventually(() => button(host, "Set a backup password") !== undefined);
+      button(host, "Set a backup password")?.click();
+      await eventually(() => host.querySelectorAll('input[type="password"]').length === 2);
+      for (const input of host.querySelectorAll('input[type="password"]')) type(input as HTMLInputElement, "a long walk to the river");
+      await eventually(() => button(host, "Save backup password")?.disabled === false);
+      button(host, "Save backup password")?.click();
+      await eventually(() => (host.textContent ?? "").includes("no backup could be made just now"));
+      expect(host.textContent).not.toContain("was taken just now");
       expect(host.textContent ?? "").not.toMatch(TECHNICAL);
     } finally {
       unmount();

@@ -18,12 +18,14 @@ import {
   commandAsked,
   fileOf,
   type ImageRefPart,
+  joinLines,
   type MessageContent,
   type MessageEnvelope,
   messageText,
   oneLine,
   type OpenPage,
   plural,
+  type StopReason,
   type TakenSecret,
 } from "@nouride/shared";
 import { duration } from "@/modules/jobs/wake-text.ts";
@@ -37,6 +39,28 @@ import { foldReplies } from "./quoted.ts";
  */
 export function effortRefusedNote(refusal: { effort: string; model: string }): string {
   return `\`${refusal.model}\` refused effort \`${refusal.effort}\`, so it is sent none. \`/effort default\` clears this chat's level.`;
+}
+
+/**
+ * An answer that stopped at the output limit, with a line under it that says so: it ended in the middle of a sentence, or
+ * of a block of code, and was sent as if that were all of it. Where it is a conversation's (`goesOn`), whose history holds
+ * the model's own words and not this line, "continue" is answered from the last of them.
+ */
+export function cutAnswer(text: string, where: { goesOn: boolean }): string {
+  return `${withBlockClosed(text)}\n\n${where.goesOn ? 'This answer stopped at the output limit, so its end is missing. Say "continue" for the rest.' : "This message stopped at the output limit, so its end is missing."}`;
+}
+
+/** A text cut inside a block of code, with the block closed: what goes under it was drawn as one more line of the code. */
+function withBlockClosed(text: string): string {
+  let open = "";
+  for (const line of text.split(/\r?\n/)) {
+    const [, marks, after = ""] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    // Backticks after a run of backticks are code within a line: read as a block's start, a stray fence was added.
+    if (!marks || (!open && marks.startsWith("`") && after.includes("`"))) continue;
+    if (!open) open = marks;
+    else if (marks.startsWith(open) && !after.trim()) open = "";
+  }
+  return open ? `${text}\n${open}` : text;
 }
 
 /**
@@ -232,6 +256,14 @@ export function describeApprovalParams(request: Pick<ApprovalRequest, "params" |
   return path ? `\`${path}\`` : "";
 }
 
+/** The messages each folded one was made of (`madeOf`). In memory, as the folding is: a restart folds again what waits. */
+const parts = new WeakMap<MessageEnvelope, readonly MessageEnvelope[]>();
+
+/** The messages this one was folded from, in the order they were said, each with its own words: itself, where none was. */
+export function madeOf(envelope: MessageEnvelope): readonly MessageEnvelope[] {
+  return parts.get(envelope) ?? [envelope];
+}
+
 export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): MessageEnvelope {
   const texts = [base.text, next.text].filter((t) => t && t.trim().length > 0);
   const uniqueTexts = Array.from(new Set(texts));
@@ -245,12 +277,13 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
 
   // An edit is of one message: the several a burst became are not an edit of it. And the page is where the person is
   // now, which is the newest message's: an earlier one's would name a page they have left. So is what the panel beside
-  // the chat has open: closed since, it is not said.
-  const { edit: _edit, page: _page, open: _open, ...rest } = base;
-  return {
+  // the chat has open, closed since and not said, and the folder their editor has.
+  const { edit: _edit, page: _page, open: _open, openFolder: _openFolder, typed: _typed, ...rest } = base;
+  const merged: MessageEnvelope = {
     ...rest,
     ...(next.page ? { page: next.page } : {}),
     ...(next.open ? { open: next.open } : {}),
+    ...(next.openFolder ? { openFolder: next.openFolder } : {}),
     id: next.id,
     mergedIds: [...(base.mergedIds ?? []), base.id],
     timestamp: next.timestamp,
@@ -259,12 +292,20 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
     ...(mentions.length > 0 ? { mentions } : {}),
     ...(alsoReplied.length > 0 ? { alsoReplied } : {}),
     mentionsSelf: base.mentionsSelf || next.mentionsSelf,
-    // Outside content in either is outside content in the one they became.
-    ...(base.forwarded || next.forwarded ? { forwarded: true } : {}),
+    // Outside content in either is outside content in the one they became. Whose words it begins with is said beside it:
+    // a `/btw` typed after a forwarded picture is the sender's, and no command where somebody else wrote it.
+    ...(base.forwarded || next.forwarded ? { forwarded: true, ...(ownWords(base.text.trim() ? base : next) ? { typed: true as const } : {}) } : {}),
     // And a handle in either stands for what it did (`chat-secrets.ts`).
     ...(base.secrets || next.secrets ? { secrets: [...(base.secrets ?? []), ...(next.secrets ?? []).filter((secret) => !base.secrets?.some((had) => had.handle === secret.handle))] } : {}),
     ...outsideOf({ outsideContent: [...(base.outsideContent ?? []), ...(next.outsideContent ?? [])] }),
   };
+  parts.set(merged, [...madeOf(base), ...madeOf(next)]);
+  return merged;
+}
+
+/** Whether the words a message begins with are its sender's own, and not somebody else's that they passed on. */
+export function ownWords(envelope: Pick<MessageEnvelope, "forwarded" | "typed">): boolean {
+  return !envelope.forwarded || envelope.typed === true;
 }
 
 function withOrigin(envelope: MessageEnvelope): Attachment[] {
@@ -282,7 +323,7 @@ export function outsideOf(envelope: Pick<MessageEnvelope, "forwarded" | "outside
 
 /** Without what makes text a mention: `@name`, and the platforms' `<@123>` markup. */
 export function inert(text: string): string {
-  return text.replace(/<[@#!][^>\s]*>/g, "").replace(/@(?=[\p{L}\p{N}_])/gu, "");
+  return text.replace(/<[@#!][^<>\s]*>/g, "").replace(/@(?=[\p{L}\p{N}_])/gu, "");
 }
 
 /** At most this much of each part of a page is said: its address, what the dashboard calls it, what it is about. */
@@ -305,6 +346,14 @@ export function pageNote(page: OpenPage | undefined): string | null {
   const subject = page.subject ? part(page.subject, PAGE_NOTE_MAX.subject) : "";
   const named = [part(page.title, PAGE_NOTE_MAX.title), subject ? `"${subject}"` : ""].filter(Boolean);
   return `(Written from the dashboard, with this page open: ${[...named, `at ${path}`].join(", ")}.)`;
+}
+
+/**
+ * The folder open in the editor a message was written in (`MessageEnvelope.openFolder`), on the message as a page is.
+ * Whole, neither cut nor made inert: a path with a sign less is another folder's.
+ */
+export function folderNote(folder: string | undefined): string | null {
+  return folder ? `(Written in an editor on this machine, with this folder open: ${joinLines(folder)})` : null;
 }
 
 /**
@@ -332,13 +381,19 @@ export function pageNotes(page: OpenPage | undefined, history: readonly ChatMess
  * daemon being broken in some second way. A turn that was cut off is told as what cut it off (`turn-endings.ts`).
  */
 export function emptyTurnMessage(
-  stopReason: string,
+  stopReason: StopReason,
   toolCalls: number,
-  /** Whether whoever reads it may have `/status`: never said by an agent open to everyone, whose strangers do not. */
-  status = true,
+  /**
+   * `status`: whoever reads it may have `/status`, never said by an agent open to everyone, whose strangers do not.
+   * `event`: nobody asked, the turn came to say how something went (`isSystemEvent`).
+   */
+  to: { status: boolean; event: boolean },
 ): string {
-  if (stopReason === "length") {
-    return "I ran out of room before I could answer. Try asking for a smaller piece of it.";
+  // It thought for all of its room, and wrote nothing.
+  if (stopReason === "max_tokens") {
+    return to.event
+      ? "I had something to report here, but ran out of room before I could write it. Ask me how it went."
+      : "I ran out of room before I could answer. Try asking for a smaller piece of it.";
   }
   if (toolCalls > 0) {
     return (
@@ -346,7 +401,7 @@ export function emptyTurnMessage(
       "yours. Ask me what I found and I will summarize it."
     );
   }
-  return `I did not manage to produce an answer for that. Try rephrasing${status ? ", or `/status` to check my state." : "."}`;
+  return `I did not manage to produce an answer for that. Try rephrasing${to.status ? ", or `/status` to check my state." : "."}`;
 }
 
 /**

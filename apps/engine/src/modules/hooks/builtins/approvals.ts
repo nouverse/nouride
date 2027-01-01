@@ -21,6 +21,8 @@ export const approvalHooks: Hook[] = [
     {
       command: "/approve",
       description: "Approve what is waiting; with always, stop being asked for it",
+      // Asleep, a job left running or another agent here still waits on the answer, and a button gives it.
+      worksWhilePaused: true,
       handler: async (ctx) => {
         // `always` as a trailing word rather than a separate command: someone reading a prompt in
         // a chat answers with the shortest thing that works, and `/approve always` is shorter than
@@ -183,6 +185,7 @@ export const approvalHooks: Hook[] = [
     {
       command: "/deny",
       description: "Refuse what is waiting",
+      worksWhilePaused: true,
       handler: async (ctx) => {
         const id = ctx.args.find((arg) => !isPlatformMention(arg));
         return answerApproval(ctx, "deny", id);

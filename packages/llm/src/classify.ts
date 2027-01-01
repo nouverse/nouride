@@ -74,21 +74,27 @@ export interface Classification {
   operatorHint: string;
 }
 
-/** Matched against the lower-cased provider message. Order matters: first hit wins. */
-const PATTERNS: { class: FailureClass; patterns: RegExp[] }[] = [
+/**
+ * Matched against the lower-cased provider message. Order matters: first hit wins.
+ *
+ * `not429` are words a passing limit's own message holds as well: its advice to look at the billing details or to add a
+ * payment method (Gemini, OpenAI), the tokens a minute allows (Bedrock). With a 429 they say nothing, and the limit is
+ * waited out. Read there as they read elsewhere, twenty seconds of waiting ended the turn as a billing problem, or cut
+ * the conversation as too long for the model.
+ */
+const PATTERNS: { class: FailureClass; patterns: RegExp[]; not429?: RegExp[] }[] = [
   {
     // Before `auth`: a spending cap often arrives as a 403, and telling the operator to check their
     // API key when the real problem is an empty balance sends them to the wrong place.
     class: "billing",
     patterns: [
       /insufficient[_ ]quota/,
-      /billing/,
       /payment required/,
       /spending limit/,
       /credit balance/,
       /out of credits/,
-      /quota exceeded/,
     ],
+    not429: [/billing/, /quota exceeded/],
   },
   {
     class: "auth",
@@ -135,7 +141,6 @@ const PATTERNS: { class: FailureClass; patterns: RegExp[] }[] = [
     patterns: [
       /context[_ ](length|window|overflow)/,
       /maximum context/,
-      /too many tokens/,
       /prompt is too long/,
       /reduce the length of the messages/,
       /exceeds? (the )?(maximum )?(context|token) limit/,
@@ -144,7 +149,12 @@ const PATTERNS: { class: FailureClass; patterns: RegExp[] }[] = [
       /maximum prompt length/,
       /input tokens exceed the configured limit/,
       /exceeds? the available context size/,
+      // Bedrock's, and two more providers' own sentences for it, each a 400 that read as our own bug.
+      /input is too long for requested model/,
+      /exceeded model token limit/,
+      /prompt exceeds max length/,
     ],
+    not429: [/too many tokens/],
   },
   {
     class: "payload_too_large",
@@ -290,7 +300,8 @@ export function classifyFailure(params: {
 
   let matched: FailureClass | null = null;
   for (const entry of PATTERNS) {
-    if (entry.patterns.some((pattern) => pattern.test(haystack))) {
+    const patterns = params.status === 429 ? entry.patterns : [...entry.patterns, ...(entry.not429 ?? [])];
+    if (patterns.some((pattern) => pattern.test(haystack))) {
       matched = entry.class;
       break;
     }

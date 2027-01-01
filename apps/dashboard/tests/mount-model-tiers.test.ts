@@ -59,4 +59,38 @@ describe("model tiers on the Models page", () => {
     });
     expect(sent).toEqual([{ path: "/llm/tiers", body: { model: "m-new-default" } }]);
   });
+
+  test("a field changed while the save is on its way stays, and the next save sends it alone", async () => {
+    answer({});
+    const record = recordPosts({ "/llm/tiers": { status: 200, body: { ok: true } } });
+    const through = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method && init.method !== "GET") await gate;
+      return through(input, init);
+    }) as typeof fetch;
+    try {
+      await renderPage("/models", async (host) => {
+        await eventually(() => [...host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Model tiers"), 2_000, "the button");
+        press(host, "Model tiers");
+        await eventually(() => dialog() !== null, 2_000, "the dialog");
+        const field = (at: number) => [...dialog()!.querySelectorAll<HTMLInputElement>('input[role="combobox"]')][at]!;
+        type(field(1), "m-first");
+        await enabled(dialog()!, "Save");
+        press(dialog()!, "Save");
+        await eventually(() => [...dialog()!.querySelectorAll("button")].some((button) => button.textContent?.includes("Sav") && button.disabled), 2_000, "the save on its way");
+        type(field(2), "m-since");
+        release();
+        await eventually(() => record.posts.length === 1, 2_000, "it landed");
+        await enabled(dialog()!, "Save");
+        press(dialog()!, "Save");
+        await eventually(() => record.posts.length === 2, 2_000, "the next save");
+      });
+    } finally {
+      globalThis.fetch = through;
+      record.restore();
+    }
+    expect(record.posts.map((post) => Object.values(post.body as object))).toEqual([["m-first"], ["m-since"]]);
+  });
 });

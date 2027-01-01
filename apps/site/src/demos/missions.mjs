@@ -50,14 +50,16 @@ const progress = (done) => `… ${TITLE} (${ID}): ${done} of ${STEPS.length} ste
 export function chatAt(at, picked, words) {
   /** @param {Name} name @param {string} text @param {import('./markup.mjs').Press[]} [buttons] @returns {Message[]} */
   const since = (name, text, buttons) => (at < indexOf(name) ? [] : [{ text, ...(buttons ? { buttons } : {}) }]);
-  const open = { press: 'open', label: 'Open' };
+  const open = { press: 'open', label: 'Open page' };
   const done = MOMENTS[at]?.done ?? 0;
   // One line, which goes on being the same message for as long as the daemon knows which one that was: until its restart.
   const before = Math.min(done, MOMENTS[indexOf('restart')]?.done ?? 0);
   const lettered = words.options.map((text, i) => ({ letter: 'AB'[i], text }));
   const asks = card('❓', 'Asks you, and works on meanwhile', `${words.question}\n\n${lettered.map(({ letter, text }) => `${letter}) ${text}`).join('\n')}`, 'Tap an answer, or reply to this in your own words.');
   return [
-    ...since('draft', card('📝', 'Draft, not started', words.gist), [open]),
+    ...(at < indexOf('started')
+      ? since('draft', card('📝', 'Draft, not started', words.gist), [{ press: 'start', label: 'Start it' }, { press: 'drop', label: 'Drop it' }, open])
+      : since('started', card('▶', `Started by ${PERSON}`), [open])),
     ...since('started', card('▶', 'Started', 'Works on its own model: no stronger model is set.'), [open]),
     ...since('working', progress(before)),
     ...(at < indexOf('answered')
@@ -164,6 +166,8 @@ export function openMissions(root) {
     if (!press) return;
     if (press === 'open') return page.focus();
     if (press === 'start') go(indexOf('started'));
+    // Dropped, nothing of the draft is left: the evening is where it was before there was one.
+    else if (press === 'drop') go(indexOf('asked'));
     else {
       picked = Number(press.replace('pick-', ''));
       go(indexOf('answered'));

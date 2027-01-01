@@ -18,11 +18,14 @@ import {
   installDownloaded,
   pauseDownload,
   resolveUpdateProvider,
+  RestartPending,
+  setReleaseSource,
   startDownload,
   takeEdition,
   type EditionChange,
   type TakeEditionDeps,
 } from "@/modules/update/index.ts";
+import { markPendingUpdate } from "@/modules/update/confirm.ts";
 import * as plugin from "../../../../packages/update/src/index.ts";
 import { eventually } from "../wait.ts";
 
@@ -94,6 +97,7 @@ function deps(change: EditionChange, fetchImpl: typeof fetch, over: Partial<Take
       checkForUpdate: plugin.checkForUpdate,
       checksumName: plugin.checksumName,
       requiresSignature: plugin.requiresSignature,
+      VerificationFailed: plugin.VerificationFailed,
       installStaged: async (input) => {
         // Read here: the transfer throws its file away once it is installed.
         installed.push({ ...input, bytes: new Uint8Array(readFileSync(input.tarball)) });
@@ -194,12 +198,38 @@ describe("taking the other edition", () => {
     expect(d.transfer.snapshot().status).toBe("idle");
   });
 
+  test("with an update waiting for its restart, no address is asked for and the update's transfer is left alone", async () => {
+    markPendingUpdate(dir, { from: "0.8.72", to: "0.8.73" });
+    const change = licensed();
+    const { fetchImpl, asked } = storage();
+    const d = deps(change, fetchImpl);
+    await expect(takeEdition(d)).rejects.toThrow("v0.8.73 is installed already");
+    expect({ addresses: change.times(), fetched: asked.length, installs: d.installed.length }).toEqual({ addresses: 0, fetched: 0, installs: 0 });
+  });
+
   test("no build of it, or an install that could not take it: said before anything is downloaded", async () => {
     const { fetchImpl, asked } = storage();
     await expect(takeEdition(deps(licensed([]), fetchImpl))).rejects.toThrow("no pro build is offered to this install");
     await expect(takeEdition(deps(licensed(["v0.8.71"]), fetchImpl))).rejects.toThrow("no pro build is offered to this install");
     await expect(takeEdition(deps(licensed(), fetchImpl, { restartsOnExit: false, supervisor: "none" }))).rejects.toThrow(/Instead: /);
     expect(asked).toEqual([]);
+  });
+});
+
+describe("with an update waiting for its restart", () => {
+  test("no download is started and the channel is not asked", async () => {
+    expect(await resolveUpdateProvider()).toBe(true);
+    let asked = 0;
+    const held = licensed();
+    setReleaseSource({ ...held.source, releases: async () => ((asked += 1), []) });
+    try {
+      // The install folder is two above the data folder.
+      markPendingUpdate(dir, { from: "0.0.1", to: "999.0.0" });
+      await expect(startDownload(join(dir, "home", "data"))).rejects.toBeInstanceOf(RestartPending);
+      expect(asked).toBe(0);
+    } finally {
+      setReleaseSource(null);
+    }
   });
 });
 

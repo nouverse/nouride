@@ -4,7 +4,7 @@
  */
 
 import { redact } from "@nouride/secrets";
-import type { DraftEdits, SkillDraft } from "./types.ts";
+import type { DraftEdits, SkillDraft, SkillFile } from "./types.ts";
 
 /** The draft's fields with a human's corrections applied. Anything absent keeps what the model wrote. */
 export function applyEdits(
@@ -31,5 +31,35 @@ export function redactAll(
     body: scrubbedBody.text,
     description: scrubbedDescription.text,
     hits: [...new Set([...scrubbedBody.hits, ...scrubbedDescription.hits])],
+  };
+}
+
+/**
+ * What a draft written over a waiting one keeps of it beside the body, where none of it is: the files it would write and
+ * delete, and the skills it would retire. Without them a body pointed at a file nobody ever made, and an approved merge
+ * left the skill it had merged beside itself. What this draft says of a file wins, a deletion first.
+ *
+ * Its own name is not kept among the retired: a lesson learned with a skill answers the proposal to archive it. Scrubbed
+ * like the body: a file goes into the pool, where every agent that follows the pointer reads it.
+ */
+export function carriedOver(
+  waiting: SkillDraft | null,
+  draft: { name: string; files: readonly SkillFile[]; removeFiles?: readonly string[] },
+): { files?: SkillFile[]; removeFiles?: string[]; retire?: string[] } {
+  const written = new Map((waiting?.files ?? []).map((file) => [file.path, file.content]));
+  const removed = new Set(waiting?.removeFiles ?? []);
+  for (const file of draft.files) {
+    written.set(file.path, redact(file.content).text);
+    removed.delete(file.path);
+  }
+  for (const path of draft.removeFiles ?? []) {
+    written.delete(path);
+    removed.add(path);
+  }
+  const retire = (waiting?.retire ?? []).filter((name) => name !== draft.name);
+  return {
+    ...(written.size > 0 ? { files: [...written].map(([path, content]) => ({ path, content })) } : {}),
+    ...(removed.size > 0 ? { removeFiles: [...removed] } : {}),
+    ...(retire.length > 0 ? { retire } : {}),
   };
 }

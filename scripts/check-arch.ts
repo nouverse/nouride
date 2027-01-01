@@ -139,6 +139,13 @@ const NOURIDE_DEEP_IMPORT = /(?:from\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimp
  */
 const FULL_PROMPT_READ = /\)\s*\.(text|blocks)\b/;
 
+/**
+ * A program that runs on another computer, by the Node.js or Bun that is there: it has no `@nouride/runtime` to call, so
+ * it uses Node's own modules. It is one file whoever runs it may want to read first, so of a package it takes the one
+ * file it needs, by an entry that package has for it, where the barrel would bring all the rest along.
+ */
+const RUNS_ELSEWHERE = "packages/session-hook/src/program/";
+
 /** A file of `modules/memory` named by path, rather than its barrel. */
 const MEMORY_FILE = /^@\/modules\/memory\/(?!index\.ts$)/;
 
@@ -419,7 +426,7 @@ async function main(): Promise<void> {
      * bundler it configures is Node's either way.
      */
     const isExemptFromNodeRule =
-      rel.includes("/tests/") ||
+      rel.startsWith(RUNS_ELSEWHERE) || rel.includes("/tests/") ||
       rel.endsWith(".test.ts") ||
       rel.endsWith(".config.ts") ||
       /**
@@ -672,8 +679,8 @@ async function main(): Promise<void> {
       const at = (rule: string, detail: string) =>
         violations.push({ file: rel, line: index + 1, rule, detail });
 
-      // Rule 1: Bun.* and bun:* only in packages/runtime
-      if (!isRuntimePkg && (BUN_API.test(line) || BUN_MODULE.test(line))) {
+      // Rule 1: Bun.* and bun:* only in packages/runtime, and in what the bundler runs as it builds (`*.macro.ts`)
+      if (!isRuntimePkg && !rel.endsWith(".macro.ts") && (BUN_API.test(line) || BUN_MODULE.test(line))) {
         at("bun-outside-runtime", `${line.trim()} — use @nouride/runtime instead (TD-001)`);
       }
 
@@ -683,7 +690,7 @@ async function main(): Promise<void> {
       }
 
       // Rule 5: no deep imports into package internals
-      if (NOURIDE_DEEP_IMPORT.test(line)) {
+      if (NOURIDE_DEEP_IMPORT.test(line) && !rel.startsWith(RUNS_ELSEWHERE)) {
         at(
           "deep-package-import",
           `${line.trim()} — import from the package barrel ("@nouride/…"), not its internal files`,

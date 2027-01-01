@@ -157,6 +157,17 @@ describe("a second WhatsApp number", () => {
     ]);
   });
 
+  test("gives its code to an admin alone, and its state to everyone", async () => {
+    await post({ platform: "whatsapp", name: "shop", agent: "nora" });
+    const shop = await running("whatsapp:shop");
+    shop.says({ type: "qr", qr: "2@the-shop's-code" });
+    await eventually(() => shop.gateway.pairingCode() !== null);
+    for (const other of ["operator", "viewer"]) {
+      role = other;
+      expect(await pairing("whatsapp:shop")).toEqual({ status: 200, body: { status: expect.any(String), linked: false, loggedOut: false, tryingAgain: false, qr: null } });
+    }
+  });
+
   test("one that is saved and not started yet has no code to give, said as that", async () => {
     await post({ platform: "whatsapp", name: "shop", agent: "nora" });
     expect(await pairing("whatsapp:shop")).toEqual({ status: 404, body: { error: "no such gateway", plain: "That chat connection is not there any more. Reload the page." } });

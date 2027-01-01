@@ -98,7 +98,7 @@ export function apply(text: string, splices: Splice[]): string {
 
 /** A block appended at the end of the file, one blank line after what is there. */
 export function appendBlock(source: string, block: string[]): string {
-  const trimmed = source.replace(/\s*$/, "");
+  const trimmed = source.trimEnd();
   return `${trimmed === "" ? "" : `${trimmed}\n\n`}${block.join("\n")}\n`;
 }
 
@@ -260,20 +260,25 @@ export function removeTomlTable(source: string, table: string): string {
   for (const header of doc.headers) {
     if (header.path.length < path.length || !samePath(header.path.slice(0, path.length), path)) continue;
     const body = bodyOf(doc, header);
-    splices.push(dropLines(doc, header.line, body.at(-1)?.end ?? header.line));
+    splices.push(dropBlock(doc, header.line, body.at(-1)?.end ?? header.line));
   }
   const implicit = splices.length === 0 ? implicitly(doc, path) : undefined;
-  if (implicit?.kind === "inline") splices.push(dropLines(doc, implicit.entry.start, implicit.entry.end));
-  if (implicit?.kind === "dotted") for (const entry of implicit.entries) splices.push(dropLines(doc, entry.start, entry.end));
+  if (implicit?.kind === "inline") splices.push(dropBlock(doc, implicit.entry.start, implicit.entry.end));
+  if (implicit?.kind === "dotted") for (const entry of implicit.entries) splices.push(dropBlock(doc, entry.start, entry.end));
   if (splices.length === 0) return source;
-  const after = collapseBlankRuns(apply(doc.text, splices));
+  const after = apply(doc.text, splices);
   return checked(source, after, `[${table}]`, (parsed) => {
     delete tableAt(parsed, path.slice(0, -1))[path.at(-1)!];
   });
 }
 
-/** No run of more than one blank line where a removal joined two gaps. */
-export function collapseBlankRuns(text: string): string {
-  return text.replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
+/**
+ * `dropLines` for a whole block: where a blank line or the file's start is before it, the blank lines after it go too,
+ * so the removal leaves no double gap. No other line is touched: a blank run inside a multi-line string is a value's.
+ */
+export function dropBlock(doc: TomlDocument, from: number, to: number): Splice {
+  let end = to;
+  if (from === 0 || doc.lines[from - 1]!.trim() === "") while (end + 1 < doc.lines.length && doc.lines[end + 1]!.trim() === "") end += 1;
+  return dropLines(doc, from, end);
 }
 

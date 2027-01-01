@@ -90,6 +90,11 @@ const ended = async (jobs: CliJobs, cli: string) => {
 };
 const AGENTS = () => [agent("nix", "claude-code"), agent("kuro", "codex")];
 
+/** What to do about a failure, as the page's red box says it under what went wrong. */
+const TRY_AGAIN = "Try again. If it stops again, whoever runs this server can see why under Details.";
+const SEE_DETAILS = "Whoever runs this server can see why under Details.";
+const STOPPED = { phase: "failed", plain: "The install did not finish. Nothing was set up for the agents.", todo: TRY_AGAIN };
+
 describe("an update, as a job", () => {
   test("waits while a turn runs, installs what is on offer, then checks: in that order, its phases said as it goes", async () => {
     const b = box();
@@ -150,7 +155,7 @@ describe("an update, as a job", () => {
     const jobs = new CliJobs(b.host, b.clock);
     await jobs.update("claude-code", undefined, "admin:mira", AGENTS);
     const job = await ended(jobs, "claude-code");
-    expect(job).toMatchObject({ phase: "failed", wayBack: "0.95.0", problem: b.checked.problem, plain: "Claude Code 0.100.0 does not work with this Nouride, so its agents cannot answer. Go back to 0.95.0." });
+    expect(job).toMatchObject({ phase: "failed", wayBack: "0.95.0", problem: b.checked.problem, plain: "Claude Code 0.100.0 does not work with this Nouride, so its agents cannot answer.", todo: "0.95.0 worked here. Go back to it for now." });
     expect(b.audited.at(-1)).toMatchObject({ action: "cli_updated", details: { stage: "failed", wayBack: "0.95.0" } });
   });
 
@@ -161,7 +166,7 @@ describe("an update, as a job", () => {
     await jobs.update("claude-code", undefined, "admin:mira", AGENTS);
     const job = await ended(jobs, "claude-code");
     expect(b.order.slice(-2)).toEqual([`install npm install -g ${PKG}@0.100.0`, "release claude-code"]);
-    expect(job).toMatchObject({ phase: "failed", problem: `installing ${PKG}@0.100.0 did not finish (exit 1)` });
+    expect(job).toMatchObject({ phase: "failed", problem: `installing ${PKG}@0.100.0 did not finish (exit 1)`, plain: "The update did not finish. Claude Code's agents go on with the version they had.", todo: TRY_AGAIN });
     expect(job.wayBack).toBeUndefined();
   });
 
@@ -175,7 +180,7 @@ describe("an update, as a job", () => {
     expect(b.order.at(-1)).toBe("release claude-code");
     // Ten minutes of two-second waits, and no more: the limit is not loosened.
     expect(b.order.filter((step) => step === "wait 2000")).toHaveLength(300);
-    expect(job.plain).toBe("An agent on Claude Code kept working for ten minutes, so nothing was installed. Try again when it is done.");
+    expect([job.plain, job.todo]).toEqual(["An agent on Claude Code kept working for ten minutes, so nothing was installed.", "Try again when it is done."]);
   });
 
   test("the way back is the same with the version named; a version that is not one is refused", async () => {
@@ -203,6 +208,27 @@ describe("an update, as a job", () => {
     expect(await jobs.update("claude-code", undefined, "admin:mira", AGENTS)).toMatchObject({ status: 400, why: "not-installed" });
     expect(await jobs.update("grok", undefined, "admin:mira", AGENTS)).toMatchObject({ status: 400 });
     expect(b.order.filter((step) => step !== "scan")).toEqual([]);
+  });
+
+  test("whatever a job ends on, it says what went wrong and then what to do: put there and not for every agent, a check with nothing to go back to, an error nobody foresaw", async () => {
+    const said = async (action: "install" | "update" | "uninstall", over: (b: Box) => Partial<CliJobsHost>) => {
+      const b = box([{ ...CLAUDE_SCAN, installed: action !== "install", uninstalls: true } as ScannedCli]);
+      const jobs = new CliJobs({ ...b.host, ...over(b) }, b.clock);
+      if (action === "install") await jobs.install("claude-code", "admin:mira");
+      else if (action === "update") await jobs.update("claude-code", undefined, "admin:mira", AGENTS);
+      else await jobs.uninstall("claude-code", "admin:mira");
+      const { phase, plain, todo, problem } = await ended(jobs, "claude-code");
+      return { phase, plain, todo, problem };
+    };
+    const notShared = () => ({ install: async () => ({ exitCode: 0, shared: { ok: false, problem: "its folder is closed to them" } }) });
+    expect(await said("install", notShared)).toEqual({ phase: "failed", plain: "Claude Code is installed, but not every agent can use it yet.", todo: SEE_DETAILS, problem: "Claude Code is installed, but not every agent can run it yet: its folder is closed to them" });
+    expect(await said("update", notShared)).toEqual({ phase: "failed", plain: "Claude Code 0.100.0 is installed, but not every agent can use it yet.", todo: SEE_DETAILS, problem: `${PKG}@0.100.0 is installed, but not every agent can run it yet: its folder is closed to them` });
+    const nothingBefore = (b: Box) => ({ updates: { ...b.host.updates, check: async () => ({ cli: "claude-code", passed: false, problem: "it no longer offers steering", before: null }) as unknown as UpdateChecked } });
+    expect(await said("update", nothingBefore)).toEqual({ phase: "failed", plain: "Claude Code 0.100.0 does not work with this Nouride, so its agents cannot answer.", todo: "Update it again once a newer version is out.", problem: "it no longer offers steering" });
+    const throws = () => ({ install: async () => Promise.reject(new Error("spawn EACCES")) });
+    for (const [action, doing] of [["install", "installing"], ["update", "updating"], ["uninstall", "uninstalling"]] as const) {
+      expect(await said(action, throws)).toEqual({ phase: "failed", plain: `Something went wrong while ${doing}.`, todo: TRY_AGAIN, problem: "spawn EACCES" });
+    }
   });
 
   test("an ended job is shown for ten minutes, then no longer", async () => {
@@ -248,10 +274,11 @@ describe("an install, as a job", () => {
     b.exits = [1];
     const jobs = new CliJobs(b.host, b.clock);
     await jobs.install("antigravity", "admin:mira");
-    expect(await ended(jobs, "antigravity")).toMatchObject({ phase: "failed", problem: "Antigravity's installer did not finish (exit 1)", plain: "The install did not finish. Nothing was set up for the agents." });
+    expect(await ended(jobs, "antigravity")).toMatchObject({ problem: "Antigravity's installer did not finish (exit 1)", ...STOPPED });
     await jobs.install("antigravity", "admin:mira");
     const job = await ended(jobs, "antigravity");
     expect(job.problem).toContain("`agy` does not run where the agents run it");
+    expect([job.plain, job.todo]).toEqual(["The install finished, but Antigravity does not start where the agents run it.", SEE_DETAILS]);
     expect(b.told).toEqual([]);
     expect(b.audited.filter((entry) => entry.details?.stage === "failed")).toHaveLength(2);
   });
@@ -262,18 +289,18 @@ describe("an install, as a job", () => {
     b.exits = [127, 127, 1];
     const jobs = new CliJobs(b.host, b.clock);
     await jobs.install("claude-code", "admin:mira");
-    expect(await ended(jobs, "claude-code")).toMatchObject({ phase: "failed", problem: "Claude Code's installer did not finish (exit 127)", plain: noNpm("Claude Code", process.platform) });
+    expect(await ended(jobs, "claude-code")).toMatchObject({ phase: "failed", problem: "Claude Code's installer did not finish (exit 127)", ...noNpm("Claude Code", process.platform) });
     // A script of its maker's that ended on a command of its own not found says nothing of Node.js.
     await jobs.install("antigravity", "admin:mira");
-    expect((await ended(jobs, "antigravity")).plain).toBe("The install did not finish. Nothing was set up for the agents.");
+    expect(await ended(jobs, "antigravity")).toMatchObject(STOPPED);
     // Nor any other end of npm's.
     await jobs.install("claude-code", "admin:mira");
-    expect((await ended(jobs, "claude-code")).plain).toBe("The install did not finish. Nothing was set up for the agents.");
+    expect(await ended(jobs, "claude-code")).toMatchObject(STOPPED);
   });
 
   test("what to do about it is the machine's own: Homebrew's Node on a Mac", () => {
-    expect(noNpm("Codex", "darwin")).toBe('Nouride could not find npm, which Codex is installed with. It comes with Node.js. Run "brew install node" in Terminal, then press Install again. Node.js from nvm is found by your own terminal only.');
-    expect(noNpm("Codex", "linux")).toContain("Install Node.js for the whole server, then press Install again.");
+    expect(noNpm("Codex", "darwin")).toEqual({ plain: "Nouride could not find npm, which Codex is installed with.", todo: 'It comes with Node.js. Run "brew install node" in Terminal, then press Install again. Node.js from nvm is found by your own terminal only.' });
+    expect(noNpm("Codex", "linux").todo).toContain("Install Node.js for the whole server, then press Install again.");
   });
 
   test("installed already: nothing run, nothing audited; a CLI it cannot install, or does not know, refused", async () => {
@@ -322,7 +349,7 @@ describe("an uninstall, as a job", () => {
     const jobs = new CliJobs(b.host, b.clock);
     await jobs.uninstall("claude-code", "admin:mira");
     const job = await ended(jobs, "claude-code");
-    expect(job).toMatchObject({ phase: "failed", plain: "An agent on Claude Code kept working for ten minutes, so nothing was removed. Try again when it is done." });
+    expect(job).toMatchObject({ phase: "failed", plain: "An agent on Claude Code kept working for ten minutes, so nothing was removed.", todo: "Try again when it is done." });
     expect(b.order.some((step) => step.startsWith("install"))).toBe(false);
     expect(b.order.at(-1)).toBe("release claude-code");
   });
@@ -332,11 +359,11 @@ describe("an uninstall, as a job", () => {
     b.exits = [1];
     const jobs = new CliJobs(b.host, b.clock);
     await jobs.uninstall("claude-code", "admin:mira");
-    expect(await ended(jobs, "claude-code")).toMatchObject({ phase: "failed", problem: "removing Claude Code did not finish (exit 1)" });
+    expect(await ended(jobs, "claude-code")).toMatchObject({ phase: "failed", problem: "removing Claude Code did not finish (exit 1)", plain: "Claude Code could not be removed.", todo: TRY_AGAIN });
     // Removed, and still found: the scan after it is the one before, a copy Nouride did not put there.
     await jobs.uninstall("claude-code", "admin:mira");
     const job = await ended(jobs, "claude-code");
-    expect(job.plain).toBe("Nouride removed its own copy of Claude Code, but this server has another one, so it is still set up. Whoever runs this server can remove that one.");
+    expect([job.plain, job.todo]).toEqual(["Nouride removed its own copy of Claude Code, but this server has another one, so it is still set up.", "Whoever runs this server can remove that one."]);
     expect(job.problem).toContain("`claude-agent-acp` still runs after the uninstall");
     // Still set up: no agent is told it is gone.
     expect(b.told).toEqual([]);

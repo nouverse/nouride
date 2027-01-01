@@ -8,16 +8,17 @@
  */
 
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TransientSecrets } from "@nouride/secrets";
 import type { ToolContext } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { OutputCapture } from "@/modules/tools/builtins/exec-output.ts";
-import { printedOutput, printedSource } from "@/modules/tools/credential-output.ts";
+import { printedAfter, printedOutput, printedSource } from "@/modules/tools/credential-output.ts";
 import { secretScope } from "@/modules/tools/held-secrets.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
+import { workOf } from "../wait.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "nouride-printed-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -219,12 +220,47 @@ describe("the interactive session", () => {
     expect(shown.content).toMatch(/TOKEN=\$TMP_SECRET_[0-9A-F]{12}/);
     expect(shown.content).toContain("held as $TMP_SECRET_… handles");
   });
+
+  test("a last line with no end to it is read too", async () => {
+    const own = new TransientSecrets();
+    const session = createBuiltinTools({ ...base, heldSecrets: own }).get("session")!;
+    const started = await session.execute({ action: "start", command: ["sh", "-c", "read line; printf DOOR=plum-at-the-end; sleep 20"] }, ctx());
+    const id = /Session (\S+) started/.exec(started.content)![1]!;
+    const shown = await session.execute({ action: "send", id, input: "cat not-here/.env" }, ctx());
+    await session.execute({ action: "close", id }, ctx());
+    expect(shown.content).toMatch(/DOOR=\$TMP_SECRET_[0-9A-F]{12}/);
+    expect(Object.values(own.values())).toEqual(["plum-at-the-end"]);
+  });
+
+  test("and a search on a later line says no less of what is still printed", async () => {
+    const own = new TransientSecrets();
+    const session = createBuiltinTools({ ...base, heldSecrets: own }).get("session")!;
+    const id = /Session (\S+) started/.exec((await session.execute({ action: "start", command: "sh" }, ctx())).content)![1]!;
+    await session.execute({ action: "send", id, input: "cat not-here/.env" }, ctx());
+    const later = await session.execute({ action: "send", id, input: "grep -c x /dev/null; printf 'DOOR=%s\\n' plum-of-the-file" }, ctx());
+    await session.execute({ action: "close", id }, ctx());
+    expect(later.content).toMatch(/DOOR=\$TMP_SECRET_[0-9A-F]{12}/);
+    expect(Object.values(own.values())).toEqual(["plum-of-the-file"]);
+  });
+
+  test("and a file named on a later line that is not there is said to be, by its name", async () => {
+    const own = new TransientSecrets();
+    const session = createBuiltinTools({ ...base, heldSecrets: own }).get("session")!;
+    const id = /Session (\S+) started/.exec((await session.execute({ action: "start", command: "sh" }, ctx())).content)![1]!;
+    await session.execute({ action: "send", id, input: "cat not-here/.env" }, ctx());
+    const later = await session.execute({ action: "send", id, input: "cat list-of-plants" }, ctx());
+    await session.execute({ action: "close", id }, ctx());
+    expect(later.content).toMatch(/list-of-plants.*No such file or directory/);
+    expect(Object.keys(own.values())).toEqual([]);
+    // What the first line was still at when the second was typed is known by its own words.
+    expect([...printedAfter(printedSource(["cat first/.env"])!, "cat second/list").words]).toEqual(expect.arrayContaining(["first/.env", "list"]));
+  });
 });
 
 describe("the spill file", () => {
   test("output too big to hold goes to disk with the handles in it, never the values", () => {
     const spoolPath = join(dir, "spool.log");
-    const printed = printedOutput({ kind: "file", name: ".env" }, { held, ctx: ctx(), known: {} });
+    const printed = printedOutput({ kind: "file", name: ".env", words: new Set() }, { held, ctx: ctx(), known: {} });
     const capture = new OutputCapture({ spoolPath, env: {}, diskCapChars: 1_000_000, memoryChars: 16, excerptChars: 64, printed: printed.filter });
     for (const line of REMOTE_ENV.split("\n")) capture.push("stdout", `${line}\n`);
     capture.push("stdout", "x".repeat(2000));
@@ -234,6 +270,122 @@ describe("the spill file", () => {
     expect(onDisk).not.toContain(PASSWORD);
     expect(onDisk).not.toContain("hunter2");
     expect(onDisk).toMatch(/DB_URL="\$TMP_SECRET_[0-9A-F]{12}"/);
+  });
+});
+
+describe("a credential file the command line does not name in full", () => {
+  const garden = join(dir, "garden");
+  mkdirSync(join(garden, "app"), { recursive: true });
+  mkdirSync(join(garden, "locales", "en"), { recursive: true });
+  writeFileSync(join(garden, "app", ".env.local"), "DOOR=plum-Zq9xW2vB\nPORT=8080\n");
+  writeFileSync(join(garden, "locales", "en", "auth.json"), '{\n  "DOOR": "The door"\n}\n');
+  writeFileSync(join(garden, "gate.ts"), 'const at = { DOOR: "a door" };\nconst url = import.meta.env.URL || "https://192.0.2.10/a/garden";\n');
+  const run = async (command: string) => {
+    const own = new TransientSecrets();
+    const { content } = await createBuiltinTools({ ...base, heldSecrets: own }).get("exec")!.execute({ command: `cd '${garden}' && ${command}` }, ctx());
+    return { content, held: Object.values(own.values()) };
+  };
+
+  test("a pattern that begins as its name does", async () => {
+    for (const command of ["cat app/.env*", "head -5 */.en*", "find . -name '.env*' -exec cat {} +"]) {
+      const { content, held } = await run(command);
+      expect({ command, held }).toEqual({ command, held: ["plum-Zq9xW2vB"] });
+      expect(content).toContain("PORT=8080");
+    }
+  });
+
+  test("a search that puts the file's name before the line, and no other file's lines", async () => {
+    const { content, held } = await run("grep -rn DOOR .");
+    expect(held).toEqual(["plum-Zq9xW2vB"]);
+    expect(content).toMatch(/app\/\.env\.local:1:DOOR=\$TMP_SECRET_[0-9A-F]{12}/);
+    expect(content).toContain('auth.json:2:  "DOOR": "The door"');
+    expect(content).toContain('gate.ts:1:const at = { DOOR: "a door" };');
+    expect(content).toContain("[1 value from a search is held as $TMP_SECRET_… handles");
+    // Code that speaks of an env, up to its first colon, is no file's name.
+    expect(await run("grep -h URL gate.ts")).toMatchObject({ content: 'const url = import.meta.env.URL || "https://192.0.2.10/a/garden";', held: [] });
+  });
+});
+
+describe("a program's own line on the file", () => {
+  // `cat .env` where there is none came back as `cat: $TMP_SECRET_…` and a note that a value was held; for an hour the
+  // file's own path was masked out of everything said in that conversation.
+  test("a file that is not there is said to be, and nothing is held for it", async () => {
+    const own = new TransientSecrets();
+    const alone = createBuiltinTools({ ...base, heldSecrets: own }).get("exec")!;
+    const missing = await alone.execute({ command: "cat not-here/.env; ls -l not-here/.env; . ./not-here/.env" }, ctx());
+    expect(missing.content.match(/not-here\/\.env.*: No such file or directory/g)).toHaveLength(3);
+    expect(missing.content).not.toContain("TMP_SECRET_");
+    expect(Object.keys(own.values())).toEqual([]);
+    expect((await alone.execute({ command: "echo not-here/.env is still to be written" }, ctx())).content).toContain("not-here/.env is still to be written");
+  });
+
+  /** What a command that says `said` shows, and how many values are held for it. */
+  const shown = (command: string, said: string): { out: string; held: number } => {
+    const own = new TransientSecrets();
+    const filter = printedOutput(printedSource(["sh", "-c", command])!, { held: own, ctx: ctx(), known: {} }).filter();
+    const out = filter.push(said) + filter.end();
+    return { out, held: Object.keys(own.values()).length };
+  };
+
+  test("as the programs word it: closed, a folder, a host that is away, a program that is not installed, `stat`'s table", () => {
+    for (const [command, said] of [
+      ["head -3 app/.env", "head: cannot open 'app/.env' for reading: Permission denied"],
+      ["sed -n 1p app/.env", "sed: can't read app/.env: Is a directory"],
+      ["awk 1 app/.env", 'awk: cannot open "app/.env" (No such file or directory)'],
+      ["xargs -a app/.env", "xargs: Cannot open input file ‘app/.env’: No such file or directory"],
+      ["while read l; do :; done < app/.env", "bash: line 1: app/.env: Permission denied"],
+      ["cat ~/app/.env", "cat: /home/someone/app/.env: No such file or directory"],
+      ["cat */.env", "cat: web/.env: Permission denied"],
+      ["cat .env conf/*", "cat: conf/.npmrc: Permission denied"],
+      ["python3 app/.env", "python3: can't open file '/srv/x/app/.env': [Errno 13] Permission denied"],
+      ["node -e \"require('fs').readFileSync('app/.env')\"; cat app/.env", "Error: ENOENT: no such file or directory, open 'app/.env'"],
+      ["jq .token auth.json", "bash: line 1: jq: command not found"],
+      ["sudo cat /root/.env", "sudo: a password is required"],
+      ["sudo cat /root/.env", 'sudo: The "no new privileges" flag is set, which prevents sudo from running as root.'],
+      ["ssh box 'cat /srv/app/.env'", "ssh: connect to host 192.0.2.7 port 22: Connection refused"],
+      ["ssh box 'cat /srv/app/.env'", "ssh: Could not resolve hostname box: Name or service not known"],
+      ["ssh -p 2222 box 'cat /srv/app/.env'", "ssh: connect to host box port 2222: Connection timed out"],
+      ["ssh box 'cat /srv/app/.env; curl https://garden.example/a'", "curl: (6) Could not resolve host: garden.example"],
+      ["ssh box 'cat /srv/app/.env'", "Warning: Permanently added 'box' (ED25519) to the list of known hosts."],
+      ["ssh -p 2222 box 'cat /srv/app/.env'", "Warning: Permanently added '[box]:2222' (ECDSA-SK) to the list of known hosts."],
+      ["ssh box 'cat /srv/app/.env'", "bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)"],
+      ["ssh box 'cat /srv/app/.env'", "bash: warning: setlocale: LC_ALL: cannot change locale (en_GB.UTF-8)"],
+      ["stat app/.env", "  File: app/.env\n  Size: 10        \tBlocks: 1          IO Block: 512    regular file\nDevice: 0,53\tInode: 8082661     Links: 1\nAccess: (0600/-rw-------)  Uid: ( 1000/    mira)   Gid: ( 1000/    mira)\nModify: 2026-03-02 09:14:07.120000000 +0000"],
+    ] as const) {
+      expect({ command, ...shown(command, said) }).toEqual({ command, out: said, held: 0 });
+    }
+  });
+
+  test("and what holds a word nobody typed goes as before: a piece of a value can stand in the same place", () => {
+    for (const [command, said, piece] of [
+      // `PASS=correct horse` read by a shell runs `horse`; `PASS=x <staple` opens it.
+      [". ./.env", "bash: ./.env: line 3: horse: command not found", "horse"],
+      ["set -a; . ./.env", "bash: line 3: horse: command not found", "horse"],
+      [". ./.env", "bash: line 1: battery-staple: No such file or directory", "battery-staple"],
+      [". ./.env", "bash: line 1: 8473-9284: No such file or directory", "8473-9284"],
+      ["cat pets.credentials.yml", "cat: hunter2", "hunter2"],
+      ["cat pets.credentials.yml", "door: hunter2 permission denied", "hunter2"],
+      ["sudo cat /root/.env", "sudo: a password is required, hunter2", "hunter2"],
+      // `curl $DOOR`: a value is asked for as a host, and the message names it.
+      ["ssh box '. /srv/app/.env; curl $DOOR'", "curl: (6) Could not resolve host: hunter2", "hunter2"],
+      ["ssh box '. /srv/app/.env; ssh $GATE'", "ssh: connect to host gate.inside port 22: Connection refused", "gate.inside"],
+      ["ssh box '. /srv/app/.env; ssh $GATE'", "Warning: Permanently added 'gate.inside' (ED25519) to the list of known hosts.", "gate.inside"],
+      ["ssh box '. /srv/app/.env; ls'", "bash: warning: setlocale: LC_ALL: cannot change locale (hunter2)", "hunter2"],
+      ["stat app/.env", "  Size: 10        \tBlocks: 1          IO Block: 512    correct horse", "correct horse"],
+      // The words were typed, and it is still the value of a key.
+      ["grep hunter2 pets.credentials.yml", "door: hunter2", "hunter2"],
+      ["cat pets.credentials.yml", "door: open for reading", "open for reading"],
+    ] as const) {
+      const { out, held } = shown(command, said);
+      expect({ said, shows: out.includes(piece), held }).toEqual({ said, shows: false, held: 1 });
+    }
+  });
+
+  test("a long line takes no longer for it", () => {
+    const work = workOf(() => {
+      for (const long of [`x: ${":".repeat(60_000)}y permission denied`, `x: 1 Blocks: 1 IO Block: 1${" ".repeat(60_000)}!`, `x: ${"permission denied ".repeat(3_500)}!`, `x: (0600/-rw-------) Uid: (1/${")".repeat(60_000)}`, `x: line ${"1".repeat(60_000)}: z`]) shown("cat .env", long);
+    });
+    expect(work).toBeLessThan(1_500);
   });
 });
 
@@ -263,7 +415,26 @@ describe("printedSource: what a command line prints, by its words", () => {
     ] as const) {
       expect(printedSource(["sh", "-c", command])).toMatchObject({ kind: "file", name });
     }
-    expect(printedSource(["sh", "-c", `ssh -p 2222 -i key admin@proxmox "cat /root/.env"`])).toEqual({ kind: "file", name: "/root/.env", host: "proxmox" });
+    expect(printedSource(["sh", "-c", `ssh -p 2222 -i key admin@proxmox "cat /root/.env"`])).toEqual({ kind: "file", name: "/root/.env", host: "proxmox", words: expect.any(Set) });
+  });
+
+  test("a pattern that begins as such a name does, and none that takes in everything", () => {
+    for (const command of ["cat .env*", "cat app/.e*", "cat .en?", "cat secret*", "cat ~/.ssh/id_*", "ssh box 'cat /srv/app/.env*'", "cat .npm*"]) {
+      expect({ command, kind: printedSource(["sh", "-c", command])?.kind }).toEqual({ command, kind: "file" });
+    }
+    for (const command of ["cat *", "cat .*", "cat *.json", "ls .git*", "find . -name 's*'", "cat .env*.md", "rm -r se*", "cat env*", "cat id*"]) {
+      expect({ command, source: printedSource(["sh", "-c", command]) }).toEqual({ command, source: null });
+    }
+    // A search for words, not a file.
+    expect(printedSource(["sh", "-c", 'grep -rn "secrets.*" src'])?.kind).toBe("search");
+  });
+
+  test("a search, by itself or after something else, here or on another host", () => {
+    for (const command of ["grep -rn DB_ .", "cd app && rg DB_", "git grep -n DB_", "ssh box 'grep -r DB_ /srv'", "x=$(egrep DB_ a b)", "/usr/bin/grep -r DB_ ."]) {
+      expect({ command, kind: printedSource(["sh", "-c", command])?.kind }).toEqual({ command, kind: "search" });
+    }
+    expect(printedSource(["sh", "-c", "pgrep nouride; echo grep"])).toBeNull();
+    expect(printedSource(["sh", "-c", "grep -rn DB_ .env.example src"])?.kind).toBe("search");
   });
 
   test("an environment, a container's, a Secret", () => {
@@ -273,7 +444,7 @@ describe("printedSource: what a command line prints, by its words", () => {
     expect(printedSource(["sh", "-c", "docker inspect api"])?.kind).toBe("docker-inspect");
     expect(printedSource(["sh", "-c", "kubectl get secret db -o yaml"])?.kind).toBe("kube-secret");
     expect(printedSource(["sh", "-c", "kubectl -n prod get secrets --output=json"])?.kind).toBe("kube-secret");
-    expect(printedSource(["sh", "-c", "cat .env.example"])).toEqual({ kind: "template", name: ".env.example" });
+    expect(printedSource(["sh", "-c", "cat .env.example"])).toEqual({ kind: "template", name: ".env.example", words: expect.any(Set) });
   });
 
   test("a heredoc written to a file is the file's text, not a path — one run as a script keeps its words", () => {
@@ -291,10 +462,12 @@ describe("printedSource: what a command line prints, by its words", () => {
   });
 
   test("and not what only looks like one", () => {
-    for (const command of ["cat README.md", "node -e 'console.log(process.env.HOME)'", "env FOO=1 node app.js", "cat ~/.ssh/id_rsa.pub", "kubectl get secret db -o jsonpath='{.data}'", "kubectl get pods -o yaml", "git status",
-      // A pattern, not a path: a regex escape names no file (2026-10-23).
-      "git status --short | grep -iE 'credential|\\.env|\\.key|token'", "grep -rE '\\.pem$' .", "rg '\\.env\\.example' docs"]) {
+    for (const command of ["cat README.md", "node -e 'console.log(process.env.HOME)'", "env FOO=1 node app.js", "cat ~/.ssh/id_rsa.pub", "kubectl get secret db -o jsonpath='{.data}'", "kubectl get pods -o yaml", "git status"]) {
       expect(printedSource(["sh", "-c", command])).toBeNull();
+    }
+    // A pattern, not a path: a regex escape names no file (2026-10-23).
+    for (const command of ["git status --short | grep -iE 'credential|\\.env|\\.key|token'", "grep -rE '\\.pem$' .", "rg '\\.env\\.example' docs"]) {
+      expect(printedSource(["sh", "-c", command])?.kind).toBe("search");
     }
   });
 });

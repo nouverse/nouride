@@ -32,12 +32,16 @@ import {
   type ToolCall,
   type ToolDefinition,
   eventJson,
+  LONGEST_MESSAGE,
   SSE_DONE,
+  toJson,
+  wholeJson,
+  wholeText,
 } from "@nouride/shared";
 import { collectStream, isEventStream } from "./collect.ts";
 import { EffortGuard } from "./effort.ts";
 import { toolArguments } from "./tool-arguments.ts";
-import { cutOff, parsedBody, postJson, profileHeaders, reportedFailure, requireBody, sentWith, streamEvents, streamIdleTimeoutMs, unreadable, withCallStats, type HttpDeps } from "./http.ts";
+import { cutOff, declined, parsedBody, postJson, profileHeaders, reportedFailure, requireBody, sentWith, streamEvents, streamIdleTimeoutMs, unreadable, withCallStats, type HttpDeps } from "./http.ts";
 import { flattenSystem } from "./system.ts";
 import { TemperatureGuard } from "./temperature.ts";
 import { estimateTokens, fillMissingUsage } from "./tokens.ts";
@@ -164,7 +168,7 @@ export class OpenAIProvider implements LLMProvider {
       params.signal,
       this.options.http,
     );
-    const body = (await res.json()) as { data?: { index?: number; embedding?: number[] }[]; usage?: { prompt_tokens?: number } };
+    const body = (await wholeJson(res, LONGEST_MESSAGE)) as { data?: { index?: number; embedding?: number[] }[]; usage?: { prompt_tokens?: number } };
     const rows = body.data ?? [];
     // By `index`, not by position: the API returns them in order, and a compatible server that does
     // not would pair every fact with somebody else's vector — silently, and forever.
@@ -188,7 +192,7 @@ export class OpenAIProvider implements LLMProvider {
   async chat(params: ChatParams): Promise<ChatResponse> {
     const startedAt = Date.now();
     const res = await this.post(params, false);
-    const raw = await res.text();
+    const raw = await wholeText(res, LONGEST_MESSAGE);
     // Streamed although `stream: false` was sent — read as the stream it is (`collect.ts`).
     if (isEventStream(res, raw)) return await collectStream(this.read(new Response(raw), params, { from: res, startedAt }), params.model);
     const body = parsedBody<WireResponse>(raw, res.status);
@@ -197,23 +201,25 @@ export class OpenAIProvider implements LLMProvider {
 
     const toolCalls = (choice.message?.tool_calls ?? []).map(fromWireToolCall);
     const text = choice.message?.content ?? "";
+    const usage = withCallStats(
+      fillMissingUsage(
+        countsOf(body.usage ?? {}, { inputTokens: 0, outputTokens: 0 }),
+        params,
+        text,
+        (choice.message?.tool_calls ?? []).map((call) => ({ name: call.function?.name ?? "", arguments: call.function?.arguments ?? "" })),
+      ),
+      res,
+      startedAt,
+      reportedStop(choice.finish_reason),
+    );
+    if (choice.finish_reason === FILTERED) throw declined(usage);
 
     return {
       text,
       toolCalls,
       stopReason: mapStopReason(choice.finish_reason, toolCalls.length > 0),
       ...(choice.finish_reason === LENGTH ? { cutAtLimit: true as const } : {}),
-      usage: withCallStats(
-        fillMissingUsage(
-          countsOf(body.usage ?? {}, { inputTokens: 0, outputTokens: 0 }),
-          params,
-          text,
-          (choice.message?.tool_calls ?? []).map((call) => ({ name: call.function?.name ?? "", arguments: call.function?.arguments ?? "" })),
-        ),
-        res,
-        startedAt,
-        reportedStop(choice.finish_reason),
-      ),
+      usage,
       model: body.model ?? params.model,
     };
   }
@@ -242,6 +248,7 @@ export class OpenAIProvider implements LLMProvider {
     let reported: StopReason | undefined;
     /** The finish reason said the output limit — see `ChatResponse.cutAtLimit`. */
     let cutAtLimit = false;
+    let filtered = false;
     let usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
     let accumulatedText = "";
     /**
@@ -332,6 +339,7 @@ export class OpenAIProvider implements LLMProvider {
         stopReason = mapStopReason(choice.finish_reason, assembled.length > 0);
         reported = reportedStop(choice.finish_reason);
         cutAtLimit = choice.finish_reason === LENGTH;
+        filtered = choice.finish_reason === FILTERED;
       }
     }
     // A body that just stops — no finish reason, no `[DONE]` — is an answer cut off, not a finished one: read as
@@ -343,6 +351,12 @@ export class OpenAIProvider implements LLMProvider {
     // index 0 — keep the order they arrived in. A caught regression: sorting was there for the first
     // case and dropping it broke a test that existed for exactly that reason.
     const ordered = [...assembled].sort((a, b) => a.index - b.index);
+    const produced = ordered.map((call) => ({ name: call.name, arguments: call.args }));
+    const counted = withCallStats(fillMissingUsage(usage, params, accumulatedText, produced), call.from, call.startedAt, reported);
+    if (filtered) {
+      yield { type: "usage", usage: counted };
+      throw declined(counted);
+    }
 
     for (const [index, call] of ordered.entries()) {
       yield {
@@ -356,8 +370,7 @@ export class OpenAIProvider implements LLMProvider {
       };
     }
 
-    const produced = ordered.map((call) => ({ name: call.name, arguments: call.args }));
-    yield { type: "usage", usage: withCallStats(fillMissingUsage(usage, params, accumulatedText, produced), call.from, call.startedAt, reported) };
+    yield { type: "usage", usage: counted };
     yield { type: "done", stopReason, ...(cutAtLimit ? { cutAtLimit: true as const } : {}) };
   }
 
@@ -413,6 +426,7 @@ export class OpenAIProvider implements LLMProvider {
       },
       params.signal,
       params.onRetry ? { ...this.options.http, onRetry: params.onRetry } : this.options.http,
+      { whole: !stream },
     );
     return sentWith(res, effort);
   }
@@ -476,7 +490,7 @@ function toWireMessage(message: ChatMessage, signsCalls: boolean): WireMessage {
             return {
               id: call.id,
               type: "function" as const,
-              function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+              function: { name: call.name, arguments: toJson(call.arguments) },
               ...(extra ? { extra_content: extra } : {}),
             };
           }),
@@ -528,6 +542,8 @@ function extraContentOf(value: unknown): Record<string, unknown> | undefined {
 
 /** The finish reason of a reply that stopped at `max_tokens`. */
 const LENGTH = "length";
+/** The finish reason of a reply the provider's content filter stopped, before its first word or part-way. */
+const FILTERED = "content_filter";
 
 function mapStopReason(reason: string | null | undefined, hasToolCalls: boolean): StopReason {
   if (hasToolCalls || reason === "tool_calls" || reason === "function_call") return "tool_calls";

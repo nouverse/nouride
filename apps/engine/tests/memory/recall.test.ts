@@ -291,4 +291,34 @@ describe("memory_analyze", () => {
     expect(importance.content).toContain("3.5 of 5, over 2 conversation(s); 1 rated 4 or 5");
     expect((await analyze().execute({ intent: "weekday" }, toolCtx(GADING_DM))).isError).toBe(true);
   });
+
+  const asked = async (args: Record<string, unknown>) => String((await analyze().execute(args, toolCtx(SAM_DM, "nix"))).content);
+
+  test("a tag is looked for as it is filed, and under the name it was merged into", async () => {
+    expect(await asked({ intent: "dates", field: "tags", value: "#Keluarga!" })).toContain("keluarga came up on 1 day(s)");
+    await h.memory.tags.merge(["keluarga"], "family", "tester");
+    expect(await asked({ intent: "dates", field: "tags", value: "Keluarga" })).toContain("family came up on 1 day(s)");
+    expect(await asked({ intent: "count", field: "tags", value: "Keluarga" })).toContain("about #family per week");
+  });
+
+  test("a person is looked for by their key, whichever of their names was said", async () => {
+    for (const value of ["Kak Sam", "kak sam", "Sam"]) expect(await asked({ intent: "dates", field: "people", value })).toContain("sam came up on 1 day(s)");
+    h.config.people[1]!.name = "Siti Rahma";
+    for (const value of ["Siti Rahma", "siti"]) expect(await asked({ intent: "importance", field: "people", value })).toContain("about sam");
+  });
+
+  test("a search by person takes their name as the other counts do, and an empty or usual value asks for nothing", async () => {
+    h.config.people[1]!.name = "Siti Rahma";
+    const found = async (args: Record<string, unknown>) => await createMemoryTool(h.memory).execute({ query: "lampu teras", ...args }, toolCtx(SAM_DM, "nix"));
+    for (const who of ["sam", "Siti Rahma", "siti"]) expect(String((await found({ people: [who] })).content)).toContain("Sam tanya jam lampu teras mati.");
+    expect(String((await found({ people: ["Budi"] })).content)).not.toContain("Sam tanya");
+    const usual = await found({ page: 1, related: false, since: "", until: "" });
+    expect(String(usual.content)).toContain("Sam tanya jam lampu teras mati.");
+    for (const args of [{ page: 2 }, { related: true }]) expect((await found(args)).isError).toBe(true);
+  });
+
+  test("a name nobody here has is said to be unknown, not to have never come up", async () => {
+    for (const intent of ["dates", "count", "importance"]) expect(await asked({ intent, field: "people", value: "Budi" })).toContain("Nobody called Budi is known here.");
+    expect(await asked({ intent: "dates", field: "people", value: "Raka" })).toContain("raka did not come up");
+  });
 });

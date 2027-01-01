@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { ChatResponse, LLMProvider, Tool } from "@nouride/shared";
-import type { ActivityKind } from "@/commons/activity.ts";
+import { describeToolCall, type ActivityKind } from "@/commons/activity.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import { AutoApprovalGate, fakeAgent } from "../helpers.ts";
@@ -16,6 +16,16 @@ import { AutoApprovalGate, fakeAgent } from "../helpers.ts";
 const TOKEN = "ghp_0123456789abcdefghijABCDEFGHIJ012345";
 
 describe("the step text of a tool call", () => {
+  test("a large file is not looked through whole for a line that shows its ends, and both ends are", () => {
+    const words = "the quick brown fox jumps over the lazy dog ".repeat(100_000);
+    const from = process.cpuUsage();
+    const line = describeToolCall("unknown_tool", { a: `${TOKEN} ${words}`, z: `${words} ${TOKEN}` });
+    const spent = process.cpuUsage(from).user / 1_000;
+    expect(line).not.toContain("ghp_");
+    // Whole, these 8.8 MB take hundreds of milliseconds.
+    expect(spent).toBeLessThan(120);
+  });
+
   test("keeps no credential the command carried — one call and two at once alike", async () => {
     let round = 0;
     const provider = {
@@ -74,5 +84,18 @@ describe("the step text of a tool call", () => {
       expect(text).toContain("[redacted:");
     }
     expect(batches).toHaveLength(1);
+  });
+});
+
+describe("the line of a call that no command names", () => {
+  test("keeps no part of a credential the cut of the line goes through", () => {
+    for (let lead = 0; lead < 60; lead += 4) {
+      const line = describeToolCall("mcp__api__send", { note: "x".repeat(lead), headers: { Authorization: TOKEN }, tail: "y".repeat(100) });
+      expect(line).not.toContain("ghp_");
+    }
+  });
+
+  test("keeps no `stdin` at any depth", () => {
+    expect(describeToolCall("mcp__api__run", { run: { stdin: "plain words" } })).toBe('mcp__api__run {"run":{"stdin":"[not recorded]"}}');
   });
 });

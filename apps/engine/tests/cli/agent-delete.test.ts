@@ -61,7 +61,7 @@ describe("nouride agent delete", () => {
     expect(asked).toEqual([{ method: "GET", path: "/agents/rex/delete" }, { method: "POST", path: "/agents/rex/delete", body: { confirm: "rex" } }]);
     expect(out).toEqual([
       "Delete Rex (rex)? This cannot be undone. With it go:",
-      "  - its own files: its pack and its private folder, where a coding CLI's sign-ins are (40 files, 5.0MB)",
+      "  - its own files: its pack, its private folder, where a coding CLI's sign-ins are, and its work notes (40 files, 5.0MB)",
       "  - 1 mission still open: stopped first",
       "  - 2 automations of its own",
       "  - 1 automation of other agents with a step given to it: turned off, each saying why",
@@ -100,7 +100,7 @@ describe("nouride agent delete", () => {
   test("an agent with nothing but its files says only those, and no user where agents have none", async () => {
     const { out } = await run("rex", { ...FOUND, missions: 0, automations: 0, handed: 0, connections: [], rooms: 0, grants: 0, account: false, folder: { bytes: null, files: 20_000, more: true } });
     expect(out.slice(1, 3)).toEqual([
-      "  - its own files: its pack and its private folder, where a coding CLI's sign-ins are (over 20000 files)",
+      "  - its own files: its pack, its private folder, where a coding CLI's sign-ins are, and its work notes (over 20000 files)",
       "Kept: its chats, what it remembered, the records of its missions, the audit log and usage. An agent made later with the id rex is joined to them.",
     ]);
   });

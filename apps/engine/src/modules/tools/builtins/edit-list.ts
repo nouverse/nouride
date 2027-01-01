@@ -6,6 +6,8 @@
  * corrects from, and it can be tested without a workspace on disk.
  */
 
+import { diagnoseEditMiss } from "@/modules/tools/builtins/edit-diagnostics.ts";
+
 export interface ParsedEdit {
   oldString: string;
   newString: string;
@@ -68,4 +70,54 @@ function parseEdits(raw: unknown): { list: ParsedEdit[] } | { error: string } {
     });
   }
   return { list };
+}
+
+/**
+ * Every change applied to a copy of the text, in order, or the refusal of the first that cannot be.
+ *
+ * The refusal says *why*, because the bare sentence sent the model back to guess. The matcher is exact and
+ * deliberately so: an exact match that refuses is the property that makes a failed edit harmless, and it is the
+ * reason this repo has never corrupted a file the way a fuzzy apply does. `diagnoseEditMiss` finds where the text
+ * nearly matched and names the difference, which turns a dead end into one retry.
+ *
+ * Of several, a refusal is numbered ("old_string was not found" is unhelpful when six were sent) and counted
+ * against the text *as edited so far*: the state a later change has to match when an earlier one consumed the text
+ * it was looking for.
+ */
+export function applyEdits(original: string, list: readonly ParsedEdit[], several: boolean): { text: string; replaced: number } | { error: string } {
+  let text = original;
+  let replaced = 0;
+  for (const [index, edit] of list.entries()) {
+    const which = several ? `Edit ${index + 1} of ${list.length}: ` : "";
+    const occurrences = countOccurrences(text, edit.oldString);
+    if (occurrences === 0) {
+      const found = several ? "was not found. Nothing was written." : "was not found in the file.";
+      return { error: `${which}\`old_string\` ${found}${diagnoseEditMiss(text, edit.oldString)}` };
+    }
+    // Refusing an ambiguous edit rather than picking the first match: a silent wrong replacement in the
+    // wrong place is far harder to notice than an error here.
+    if (occurrences > 1 && !edit.replaceAll) {
+      return {
+        error: several
+          ? `${which}\`old_string\` appears ${occurrences} times. Add surrounding context or set replace_all. Nothing was written.`
+          : `\`old_string\` appears ${occurrences} times. Include more surrounding context to make it unique, or set replace_all.`,
+      };
+    }
+    // Handed over by a function: as a string, `$$` and `$&` in the new text are read as patterns and other text is saved.
+    const asGiven = () => edit.newString;
+    text = edit.replaceAll ? text.replaceAll(edit.oldString, asGiven) : text.replace(edit.oldString, asGiven);
+    replaced += edit.replaceAll ? occurrences : 1;
+  }
+  return { text, replaced };
+}
+
+function countOccurrences(haystack: string, needle: string): number {
+  if (!needle) return 0;
+  let count = 0;
+  let index = haystack.indexOf(needle);
+  while (index !== -1) {
+    count += 1;
+    index = haystack.indexOf(needle, index + needle.length);
+  }
+  return count;
 }

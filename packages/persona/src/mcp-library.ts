@@ -23,9 +23,10 @@
  * server of its own since 0.7.19, and 0.8.0 refuses one that does (`config.ts`).
  */
 
-import { join, parseToml, readTextFileIfExists } from "@nouride/runtime";
+import { join, parseToml } from "@nouride/runtime";
 import { ConfigError, createLogger, type AgentMcpChoice, type McpServerConfig } from "@nouride/shared";
 import { mcpSecretName, mcpToolList, parseMcpServers } from "./config.ts";
+import { readPackFile, whyUnread } from "./pack-file.ts";
 
 /** `agents/mcp.toml` — the library — and, inside a pack, that agent's choices. */
 export const MCP_FILE = "mcp.toml";
@@ -48,22 +49,25 @@ const log = createLogger("persona.mcp");
 let held: { path: string; text: string | null; library: McpLibrary } | undefined;
 
 /**
- * The library, read again only when the file changed — every agent's load asks. A library that does not parse is
- * reported and read as empty: one typo there must not keep every agent from starting, as a typo in one pack keeps
- * only that one.
+ * The library, read again only when the file changed — every agent's load asks. A library that does not parse, or cannot
+ * be read, is reported and taken as empty: one typo there must not keep every agent from starting, as a typo in one pack
+ * keeps only that one.
  */
 export async function readMcpLibrary(agentsDir: string): Promise<McpLibrary> {
   const path = mcpLibraryPath(agentsDir);
   // Kept by what the file says, not when it changed: two writes in one millisecond share an mtime on Linux, and a save
   // followed at once by the agents' reload read the library from before the save (CI, 2026-10-19). The file is small;
   // reading it is cheap — parsing it again, and saying a broken one again for every agent, is what is saved.
-  const text = await readTextFileIfExists(path);
+  // Why it cannot be read stands for what it says, so that is said once too.
+  let unread: string | undefined;
+  const text = await readPackFile(path).catch((err: unknown) => (unread = whyUnread(err)));
   if (held?.path === path && held.text === text) return held.library;
   let library: McpLibrary;
   try {
+    if (unread) throw new Error(unread);
     library = { servers: parseMcpLibraryText(text) };
   } catch (err) {
-    library = { servers: [], error: err instanceof Error ? err.message : String(err) };
+    library = { servers: [], error: whyUnread(err) };
     // Once per change of the file, not once per agent that reads it.
     log.error("agents/mcp.toml does not load, so no agent has its MCP servers until it is fixed", { error: library.error });
   }
@@ -188,7 +192,7 @@ export function renderAgentMcp(choices: Record<string, AgentMcpChoice>): string 
     "# secrets, and login = \"own\" logs it in for this agent alone. tools = [\"…\"] gives it only those of the",
     "# server's tools; left out, it has all of them.",
     "#",
-    "# Written by the dashboard (Configure → MCP, and the agent's External tools) and `nouride mcp`.",
+    "# Written by the dashboard (Connectors, and the agent's own Connectors tab) and `nouride mcp`.",
   ];
   for (const [name, choice] of Object.entries(choices).sort(([a], [b]) => a.localeCompare(b))) {
     lines.push("", `[servers.${key(name)}]`, `on = ${choice.on}`);
@@ -244,6 +248,6 @@ export function effectiveMcpServers(
 /** An agent's choices from its pack: its file, or none. */
 export async function readAgentMcp(packDir: string, agentId: string): Promise<Record<string, AgentMcpChoice>> {
   const path = join(packDir, MCP_FILE);
-  const text = await readTextFileIfExists(path);
+  const text = await readPackFile(path);
   return parseAgentMcp(text?.trim() ? parseToml<Raw>(text) : null, `agents/${agentId}/${MCP_FILE}`);
 }

@@ -47,6 +47,14 @@ describe("who may read a fact", () => {
     expect(canSeeFact(aboutHer, "sam", gadingDm)).toBe(true);
   });
 
+  test("a fact from before its teller was in People is read in their DM, and in no one else's", () => {
+    const told = { readers: readersOf({ kind: "group", chat: "whatsapp:main:1203@g.us", people: ["gading", "telegram:555"] }) };
+    const dmOf = (person: string, accounts?: string[]) => audienceOf({ chat: "telegram:nix:555", chatType: "dm", person, ...(accounts ? { accounts } : {}) });
+    expect(canSeeFact(told, "gading", dmOf("budi", ["whatsapp:62999", "telegram:555"]))).toBe(true);
+    expect(canSeeFact(told, "gading", dmOf("budi"))).toBe(false);
+    expect(canSeeFact(told, "gading", dmOf("tono", ["telegram:5555"]))).toBe(false);
+  });
+
   test("a line a person wrote is readable wherever its subject is present", () => {
     expect(canSeeFact({}, "sam", miraDm)).toBe(true);
     expect(canSeeFact({}, "sam", family)).toBe(true);

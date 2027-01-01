@@ -42,7 +42,7 @@ memilikinya.
 
 - Tiap koleksi seperti itu punya **In a group** di setelannya: ikut setelan memory, ya, atau tidak. Setelan memory-nya
   adalah **In a group, an agent uses what a person told it in private** di Knowledge & Memory → Settings, menyala
-  kecuali Anda matikan.
+  kecuali Anda matikan. Yang mengubahnya cuma satu orang pemilik koleksi itu, atau admin (sejak 0.8.74).
 - Agent yang berjalan di coding CLI tidak diberi koleksi milik seseorang di grup: sesinya menyimpan semua yang pernah
   dikatakan kepadanya.
 

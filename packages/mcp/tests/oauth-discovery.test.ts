@@ -7,6 +7,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { discoverOAuth, OAuthError } from "../src/index.ts";
+import { post } from "../src/oauth/fetch.ts";
 import { challengeOf, oauthServers, type OAuthScript } from "./fixtures/oauth-servers.ts";
 
 const running: ReturnType<typeof oauthServers>[] = [];
@@ -110,6 +111,19 @@ describe("the authorization server's metadata", () => {
       fetch: (input, init) => (String(input).includes("/tenant1") ? Promise.resolve(new Response("gone", { status: 404 })) : fetch(input, init)),
     });
     await expect(discovery).rejects.toThrow(/tried .*oauth-authorization-server\/tenant1: HTTP 404.*openid-configuration\/tenant1: HTTP 404.*tenant1\/\.well-known\/openid-configuration: HTTP 404/);
+  });
+});
+
+describe("an answer without an end", () => {
+  test("is no document and no token, and is not read on", async () => {
+    let megabytes = 0;
+    const piece = new Uint8Array(1024 * 1024).fill(32);
+    const options = {
+      fetch: async () => new Response(new ReadableStream<Uint8Array>({ pull: (controller) => ((megabytes += 1) % 100 === 0 ? controller.close() : controller.enqueue(piece)) })),
+    };
+    await expect(discoverOAuth("https://mcp.example/mcp", options)).rejects.toThrow(/oauth-authorization-server: not a JSON object/);
+    expect(await post("https://auth.example/token", "the token endpoint", { headers: {}, body: "" }, options)).toEqual({ status: 200, ok: true, body: {} });
+    expect(megabytes).toBeLessThan(40);
   });
 });
 

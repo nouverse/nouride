@@ -13,10 +13,14 @@ allowed to reach an agent is a real setting rather than an afterthought.
 | | |
 |---|---|
 | **`pair`** (default) | An unknown sender is told a short code and dropped. You approve the code and they are remembered, on disk, permanently. |
-| **`allowlist`** | Only listed or already approved ids get through. Everyone else is dropped in **silence**: no reply, no error. |
+| **`allowlist`** | Only listed or already approved ids get through. Everyone else hears **nothing**: no reply, no error. That they wrote is on the Access page (since 0.8.74). |
 
 The usual path is to set up with `pair`, then switch to `allowlist` once the people you want are in.
-Senders already approved keep talking; everyone else is dropped at the gate.
+Senders already approved keep talking; everyone else is stopped at the gate.
+
+Under both, a Telegram group is told, at most once a day, why an admin who writes to an agent anonymously
+gets no answer, and [what to change](/en/docs/start/troubleshooting/#the-agent-does-not-answer). That lets
+nobody in.
 
 No install lets everyone in. One agent can: a front desk that answers anybody who finds it, with a few
 tools of Nouride's own and none of yours. That is [an agent open to everyone](#an-agent-open-to-everyone),
@@ -56,7 +60,7 @@ we block?" has no agent in it. Five tabs, the shape of a request's life:
 
 | Tab | What is on it |
 |---|---|
-| **Pending** | Every waiting request, with its code and when it runs out. An admin can approve it plainly, approve it *as* somebody (**It's me**, a person already in People, or a new one), deny it or block it |
+| **Pending** | Every waiting request, with its code and when it runs out. An admin can approve it plainly, approve it *as* somebody (**It's me**, a person already in People, or a new one), deny it or block it. Under `allowlist`, whoever wrote and is not let in is here too, for a week, with the same answers and no code: they were given none |
 | **Approved** | Everyone paired, each with Revoke and Block and the person in People the account belongs to, and the ids the config lets in without a code when it names any |
 | **Denied** | Who was turned away for now, with how long until they may ask again, and **Reset** |
 | **Blocked** | Who is kept out until you **Unblock** them |
@@ -80,6 +84,9 @@ Two ways to say no, and they are different answers:
   again. It lets nobody in. A block beats an id written in config.toml too.
 
 Neither is said to them: a reply would invite retrying, and confirm the bot is live.
+
+What they wrote before that is still answered. Who may write is asked as a message arrives, so one that waits its turn
+when you deny, block or revoke its sender gets its answer, and the next one does not.
 
 ![The Denied tab: two denials counting down to when they may ask again, each with Reset and Block](/media/dashboard-access-denied.png)
 
@@ -293,11 +300,40 @@ To let somebody in before they have ever written, allow them from a terminal (an
 is):
 
 ```bash
+nouride access allow whatsapp:main:+6281234567890 --name "Bu Rina"
 nouride access allow telegram:nouva:123456789 --name "Sam"
 ```
 
+What follows the connection is written as you would write it down: on WhatsApp a phone number with its
+country code (in quotes if it has spaces in it), on Telegram and Discord an id or a username. The answer
+says who was let in and what their messages are matched by. What can be nobody there, such as a number
+without its country code, is refused with what to write instead, and so is a connection that does not
+exist. `block`, `revoke` and the others take somebody the same way.
+
+Before 0.8.74 a number given this way was kept as it was typed, and no message matched it. The first start
+of 0.8.74 matches each one, except where you turned the person away since, and **History** names everyone
+it lets in or keeps out.
+
 They land under **Approved** as if they had paired: Revoke and Block reach them, and History says who
 let them in. Pairing is per connection, so somebody on three bots is three lines.
+
+### Usernames and numbers change hands
+
+A username or a phone number that one person gives up can be somebody else's the next day. So since 0.8.74 an
+answer you give by one belongs to the account that first writes under it, a yes and a block alike:
+
+- They keep it under any other username. A block holds too, also for an agent that is open to everyone.
+- Whoever has the name after them is a stranger, and pairs like anybody else.
+- On WhatsApp, where most people write under a hidden id, it holds for a message that shows the hidden id
+  alone, once one message has shown their number too. A message that shows the number alone is taken for theirs,
+  so somebody who gets the number later counts as them until a message shows that person's own hidden id.
+
+You still find them by what you typed. The Access page shows it beside their account (**known as @sam_lee**),
+its filter and the commands above take it, and **History** says when somebody first wrote under a username
+you had answered. Once somebody else writes under the name, it stands for that person instead.
+
+Whoever has the username when that first message comes is taken for the person you meant. An account's id is
+never given to anybody else, so use that where it matters.
 
 ### A whole list of them
 
@@ -361,9 +397,8 @@ A name from the list is shown until that person writes. From then on the Approve
 their account carries, as it does for anybody approved.
 
 On WhatsApp a person usually writes to you under a hidden id, not their number. Nouride is told the
-number beside it and lets them in by either, so a list of numbers works. On Telegram and Discord
-somebody let in by username is known by that username: if they give it up and somebody else takes it,
-that somebody is let in. Use ids where that matters.
+number beside it and lets them in by either, so a list of numbers works. A list sent again after some of
+them have written finds them in already, and lets in nobody who has one of the usernames by now.
 
 Once thousands are approved, the Approved tab lists the newest 500 and says how many there are. To
 reach one beyond them, type their id or name in the filter and press **Search everyone**; from a
@@ -381,15 +416,24 @@ The config can do the same, for an install set up from files rather than from th
 [security.access]
 mode = "pair"
 allowlist = [
-  "123456789",                    # bare id
-  "telegram:nouva:123456789",     # fully qualified
+  "whatsapp:main:+62 812-3456-7890",   # a phone number, with its country code
+  "telegram:nouva:123456789",          # an account's id
+  "discord:sam.lee",                   # a username, on every Discord connection
 ]
 ```
 
 It is honoured in every mode and listed under Approved as *Allowed by config* when it names anybody,
-but the dashboard cannot revoke it; only a block beats it. Reach for the qualified spelling when one
-daemon runs bots on more than one platform: a Telegram id and a Discord snowflake are both numeric,
-and a bare id can match on the wrong one.
+but the dashboard cannot revoke it; only a block beats it.
+
+An entry is written as a line of the lists above, with where it counts before it: a connection
+(`whatsapp:main`), or an app (`whatsapp`) for all of its connections. One with neither, such as
+`"123456789"`, counts on every connection. It is read as a phone number or a username only when a
+single one of your chat apps could mean somebody by it: a Telegram id and a phone number are both
+digits, and a username on Discord may be somebody else's on Telegram. An entry that cannot be anybody, such
+as a number without its country code, is named on the dashboard's Overview and by `nouride doctor`.
+
+An entry stays what the file says: a username or a number in it lets in whoever has it when they write. To
+hold it to one person, write their id, or let them in with `nouride access allow` instead.
 
 ## Per-agent restriction
 
@@ -401,9 +445,7 @@ The daemon-wide rules decide who may reach the agents at all. One agent can be n
 sender_allowlist = ["telegram:nouva:123456789"]
 ```
 
-The same two spellings as the daemon-wide list: qualified by the connection (`telegram:nouva:123456789`),
-or the bare id, which matches on every connection the agent owns. Empty narrows nothing: the daemon-wide
-rules decide alone.
+Entries are written as in the daemon-wide list. Empty narrows nothing: the daemon-wide rules decide alone.
 
 ## Names, not ids
 
@@ -417,6 +459,7 @@ properly.
 nouride people                                        # who the agents know, and who has no name yet
 nouride people set sam --name "Kak Sam"               # somebody by key: added by name, no account yet
 nouride people set telegram:123456789 --name "Sam" --note "Alex's sister"   # whoever holds that account
+nouride people set "whatsapp:+62 812 3456 7890" --name "Sam"   # on WhatsApp, their phone number
 nouride people remove sam                             # by key, or by an account they hold; their memory stays
 ```
 
@@ -427,7 +470,8 @@ needed. The **Person Key** fills itself in from it (`Kak Sam` → `sam`) and can
 save: lowercase letters and digits, words joined by `-`, and never one somebody else has. It is the
 person, and the name of their memory file (`people/sam.md`), so it is fixed once saved. Their accounts
 are optional: when they message one of your bots and ask to pair, **Approve as…** on the Access page
-lists everybody in People, so their account lands on the person you already added.
+lists everybody in People, so their account lands on the person you already added. From then on they
+can also find, in their own direct chat, what they said from that account before.
 
 Notes are markdown, as long as they need to be. On the People page,
 **Notes** on a row opens them to read and edit, the same dialog as in Memory. An admin edits anyone's there.
@@ -437,8 +481,9 @@ writes only a first line, for somebody nobody has described yet, and what change
 plans, tastes) goes to their memory profile instead.
 
 On disk each person is a file of their own (since 0.8.18), `people/<key>.toml` beside `config.toml`, the file's
-name their key. A person can send from several accounts, and on WhatsApp in particular the same human shows up under
-two (`…@s.whatsapp.net` and `…@lid`); all of them go in `ids`, and none at all is fine. `people/sam.toml`:
+name their key. A person can send from several accounts: all of them go in `ids`, and none at all is fine. On
+WhatsApp the same human shows up under two, their number and a hidden id (`…@lid`). The number is enough: the
+hidden id is added the first time they write (since 0.8.74). `people/sam.toml`:
 
 ```toml
 [person]
@@ -452,7 +497,11 @@ putting back what was there. One that does not load is named in the log and that
 Before 0.8.18 they were `[[people]]` entries in `config.toml`; the first start of 0.8.18 moves them.
 
 Every id is the platform and the account (`telegram:…`, `discord:…`, `whatsapp:…`) and names them on
-every bot of yours they talk to. An id written with a connection in the middle (`whatsapp:nouva:…`), as
+every bot of yours they talk to. For WhatsApp, write their phone number with its country code, as in
+`whatsapp:+62 812 3456 7890`: since 0.8.74 it is read as the address their messages come from, and one that
+cannot be anybody's, such as `whatsapp:0812…`, is refused with what to write instead. A Telegram or Discord
+username works too, as in `telegram:@sam_lee`: the first time somebody let in writes under it, their id takes
+its place, so whoever is given that name later is not taken for them. An id written with a connection in the middle (`whatsapp:nouva:…`), as
 before 0.7.0, is refused since 0.8.0, naming the id without it. Access is the one place the connection
 counts: it is which bot lets somebody in. A bare id is refused, for the same reason as above.
 
@@ -474,7 +523,8 @@ Who may sign in to the dashboard is a different question from who may message a 
 roles live under **Users**, admin-only. More than one account is part of [Nouride Pro](/en/docs/deployment/pro/),
 sold in the [Nouverse Vault](@@PRO_URL@@).
 Nobody can delete their own account, and the last admin cannot be demoted, because that would lock
-the instance out of account management.
+the instance out of account management. Deleting an account ends its sessions and, from 0.8.74, disconnects the
+[apps connected](/en/docs/manual/connected-apps/) under it.
 
 What an account sees is its own: its [chats](/en/docs/manual/dashboard/#chat), its
 [automations](/en/docs/manual/schedule/#whose-an-automation-is) and its [missions](/en/docs/manual/missions/#watching-it).

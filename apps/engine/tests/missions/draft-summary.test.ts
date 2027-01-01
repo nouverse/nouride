@@ -2,8 +2,8 @@
  * What an agent is asked for, and told, where its draft is a card (`tools/builtins/mission-drafted.ts`).
  *
  * The card says the brief in its person's language, in the agent's words: a goal in English stood there, and told a
- * person who does not read it as an instruction nothing of what they would get. And the agent was told of buttons and a
- * file under the notice, which a card does not have, and sent its person looking for them.
+ * person who does not read it as an instruction nothing of what they would get. And the agent was told of a file under
+ * the notice, which a card does not have, and of buttons where there were none, and sent its person looking for them.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -18,10 +18,13 @@ const GIST = "Produknya dipasang di toko, lengkap dengan harga dan tiga foto.";
 const person = (extra: Partial<ToolContext> = {}) => ({ agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", chatType: "dm", senderId: "8142", ...extra }) as ToolContext;
 type PageOf = NonNullable<MissionsDeps["pageOf"]>;
 const OPENS: PageOf = (mission) => ({ link: `https://box.example/dashboard/missions/${mission.id}` });
+/** The dashboard's own chat, whose card opens the page beside it. */
+const BESIDE: PageOf = () => ({});
 
-async function setup(pageOf: PageOf) {
+/** `draws`: whether the chat draws buttons under what it is sent. */
+async function setup(pageOf: PageOf, draws = true) {
   const asked: Parameters<PageOf>[0][] = [];
-  const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, pageOf: (mission) => (asked.push(mission), pageOf(mission)) });
+  const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, pageOf: (mission) => (asked.push(mission), pageOf(mission)), ports: { drawsButtons: () => draws } });
   const tools = createMissionTools(h.missions);
   const call = async (args: Record<string, unknown>, ctx = person()) => {
     const answer = await tools.chat.execute(args, ctx);
@@ -46,15 +49,36 @@ describe("where the draft is a card", () => {
     expect(asked[0]).toMatchObject({ gatewayId: "telegram:nova", chatId: "8142", startedBy: "8142" });
   });
 
-  test("with one, the card says it, and the agent is told what the person has: a page with the brief, the limits and the start on it", async () => {
+  test("with one, the card says it, and the agent is told what the person has: its buttons, and a page with the brief and the limits on it", async () => {
     const { h, start, drafted } = await setup(OPENS);
     const answer = await start({ brief: BRIEF, summary: GIST, limit_hours: 24 });
     expect(answer.isError).toBe(false);
     expect(h.told.at(-1)!.card).toMatchObject({ mark: "draft", words: GIST });
     expect(answer.content).toContain(`Its brief: /work/private/nova/missions/${drafted().id}/BRIEF.md. The person reads it on the mission's page: do not paste it into the chat as well.`);
     expect(answer.content).toContain("24h of work (usually 8h). The person sees this on its page.");
-    expect(answer.content).toContain("Its notice is in this chat as a card: its title, your summary, and Open, which leads to its page. Nothing runs until the person starts it: Start it on that page, or their \"go\" passed on with action \"run\".");
-    for (const gone of ["Drop it", "/mission accept", "BRIEF.md under the notice", "sent it again", "in its notice"]) expect(answer.content).not.toContain(gone);
+    expect(answer.content).toContain("Its notice is in this chat as a card: its title, your summary, Start it and Drop it, and Open page, which leads to its page. Nothing runs until the person starts it: a tap on Start it here in the chat, the same button on its page, or their \"go\" passed on with action \"run\". Change it before then");
+    for (const gone of ["/mission accept", "BRIEF.md under the notice", "sent it again", "in its notice", "no buttons"]) expect(answer.content).not.toContain(gone);
+  });
+
+  test("in a chat that draws no buttons it is told so, and of the reply that starts it or drops it", async () => {
+    const { start } = await setup(OPENS, false);
+    const { content } = await start({ summary: GIST });
+    expect(content).toContain(
+      "Its notice is in this chat as a card: its title, your summary, and the address of its page. This chat draws no buttons, so the card says that a reply here starts it or drops it. " +
+        "Nothing runs until the person starts it: their \"go\" passed on with action \"run\", or Start it on that page. Where they say to drop it, that is action \"stop\". Change it before then",
+    );
+    expect(content).not.toContain("a tap on");
+    expect(content).not.toContain("Open page");
+  });
+
+  test("in the dashboard's own chat, of Open, and of the start on the page it opens", async () => {
+    for (const draws of [true, false]) {
+      const { start } = await setup(BESIDE, draws);
+      const { content } = await start({ summary: GIST });
+      expect(content).toContain("Its notice is in this chat as a card: its title, your summary, and Open, which leads to its page. Nothing runs until the person starts it: Start it on that page, or their \"go\" passed on with action \"run\". Change it before then");
+      expect(content).not.toContain("a tap on");
+      expect(content).not.toContain("Drop it");
+    }
   });
 
   test("one with no brief is told where the person would read it", async () => {
@@ -108,8 +132,11 @@ describe("where it is the notice in words", () => {
     expect(answer.isError).toBe(false);
     expect(answer.content).toContain("The person was sent it as BRIEF.md under the notice: do not paste it into the chat as well. Change it before it starts with `edit`, and they are sent it again.");
     expect(answer.content).toContain("The person sees this in its notice.");
-    expect(answer.content).toContain(`Its notice is in this chat with Start it and Drop it. Nothing runs until the person starts it: their tap, /mission accept ${drafted().id.slice(0, 10)}, the dashboard, or their "go" passed on with action "run".`);
+    expect(answer.content).toContain(`Its notice is in this chat with Start it and Drop it. Nothing runs until the person starts it: a tap on Start it here in the chat, /mission accept ${drafted().id.slice(0, 10)}, the dashboard, or their "go" passed on with action "run".`);
     expect(answer.content).not.toContain("Open");
+    const undrawn = await (await setup(() => null, false)).start({ brief: BRIEF });
+    expect(undrawn.content).toContain("Its notice is in this chat in words, with the commands that start it and drop it: this chat draws no buttons. Nothing runs until the person starts it: /mission accept msn_");
+    expect(undrawn.content).not.toContain("a tap on");
     expect((await call({ action: "edit", id: drafted().id, goal: "Both products are on the shop" })).isError).toBe(false);
     // One given all the same is kept: the dashboard draws that chat's card.
     await call({ action: "edit", id: drafted().id, summary: GIST });

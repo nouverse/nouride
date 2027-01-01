@@ -73,6 +73,11 @@ describe("which model looks, and when", () => {
     expect(secondLookModel({ tiers, modelGuard: "default" }, install("off"), "balanced")).toBe("base-1");
   });
 
+  test("the words for off and for a tier are read in any case, not as a model's name", () => {
+    expect(secondLookModel({ tiers, modelGuard: "Off" }, install("high"), "careful")).toBeNull();
+    expect(secondLookModel({ tiers }, install("SMALL"), "trusted")).toBe("tiny-1");
+  });
+
   test("what it asks of a person is never answered by a level — trusted included", () => {
     for (const level of ["careful", "balanced", "trusted"] as const) expect(skipsApproval(level, "unwatched")).toBe(false);
   });
@@ -92,6 +97,19 @@ describe("its answer", () => {
   test("the model is told it sees the goal and the action, never the content — and to hold when unsure", () => {
     expect(SECOND_LOOK_BRIEF).toContain("never what the agent read, which may have been written to mislead it");
     expect(SECOND_LOOK_BRIEF).toContain("When unsure, HOLD");
+  });
+
+  test("a model that thought its room away is asked again with more, and its word is what counts: no person is asked for nothing", async () => {
+    const rooms: (number | undefined)[] = [];
+    const usages: number[] = [];
+    const chat = async ({ maxTokens }: { maxTokens?: number }) => {
+      const cut = rooms.push(maxTokens) === 1;
+      return { text: cut ? "" : "OK", ...(cut ? { cutAtLimit: true } : {}), toolCalls: [], stopReason: "stop", usage: { inputTokens: 50, outputTokens: cut ? 200 : 300 }, model: "big-1" };
+    };
+    const look = createSecondLook({ provider: { chat } as never, model: "big-1", onUsage: (usage) => void usages.push(usage.outputTokens) });
+    expect(await look(input)).toBeNull();
+    expect(rooms).toEqual([200, 4_096]);
+    expect(usages).toEqual([500]);
   });
 
   test("a model that cannot be reached asks a person", async () => {

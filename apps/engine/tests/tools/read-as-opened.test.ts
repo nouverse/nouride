@@ -6,12 +6,12 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, openSync, closeSync, realpathSync, rmSync, writeFileSync, ftruncateSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, openSync, closeSync, realpathSync, rmSync, writeFileSync, ftruncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closeBeneath, openBeneath, PROC_UNREADABLE, readBeneathLater, type Beneath } from "@nouride/runtime";
 import type { ImageRefPart, ToolContext } from "@nouride/shared";
-import { createReadTool } from "@/modules/tools/builtins/files.ts";
+import { createReadTool, editTool } from "@/modules/tools/builtins/files.ts";
 import { grepTool } from "@/modules/tools/builtins/search.ts";
 import { lookAt, type ReadImages } from "@/modules/tools/builtins/read-image.ts";
 import { BEFORE_WINDOW_BYTES, readWindow } from "@/modules/tools/builtins/read-window.ts";
@@ -46,6 +46,22 @@ describe("a picture `read` opened", () => {
       expect(result.media).toBeUndefined();
       expect(String(result.content)).toContain("its copy for this conversation could not be written, so it is not shown");
     }
+  });
+});
+
+describe("a file only its owner may open", () => {
+  // Root opens whatever it likes, so there is nothing to see as root.
+  test.skipIf(process.getuid?.() === 0)("is said to be one, alone and among others, and is no fault of Nouride's", async () => {
+    const dir = folder();
+    writeFileSync(join(dir, "own.txt"), "for my eyes\n");
+    writeFileSync(join(dir, "notes.txt"), "for all\n");
+    chmodSync(join(dir, "own.txt"), 0);
+    const words = `\`${dir}/own.txt\` is closed to Nouride: only its owner may open it, or the folder it is in. Where a command of yours made it, \`chmod g+r\` (\`g+rx\` for a folder) opens it to the file tools.`;
+    const refused = { name: "ToolError", userMessage: words };
+    await expect(Promise.resolve().then(() => createReadTool().execute({ path: "own.txt" }, ctx(dir)))).rejects.toMatchObject(refused);
+    await expect(Promise.resolve().then(() => editTool.execute({ path: "own.txt", old_string: "my", new_string: "your" }, ctx(dir)))).rejects.toMatchObject(refused);
+    const both = String((await createReadTool().execute({ paths: ["own.txt", "notes.txt"] }, ctx(dir))).content);
+    expect([both.includes(`own.txt: ${words}`), both.includes("for all")]).toEqual([true, true]);
   });
 });
 

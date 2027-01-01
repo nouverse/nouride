@@ -83,6 +83,9 @@ describe("the dispatch table", () => {
     expect(unreadWord("help", ["cron"])).toBeNull();
     // After a bare --, the words are the command's own.
     expect(unreadWord("policy", ["check", "--", "rm", "-rf"])).toBeNull();
+    // One that every object has by itself is no action either, and no command.
+    expect([unreadWord("agents", ["constructor"]), unreadWord("db", ["toString"])]).toEqual(["constructor", "toString"]);
+    expect([unreadWord("constructor", ["x"]), unreadFlag("toString", ["--x"]), unreadFlag("agents", ["constructor", "--x"])]).toEqual([null, null, null]);
   });
 });
 
@@ -124,6 +127,25 @@ describe("every command, run for real", () => {
       const agents = await runCli(["agents", "reload"], { cwd: dir, config: join(dir, "config.toml") });
       expect(agents.code).toBe(2);
       expect(agents.err).toContain("`nouride agent reload` is the one that takes it");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("refuses a value given to a flag that takes none, and a flag that takes one given none, with exit 2", async () => {
+    const dir = install();
+    try {
+      const cases: Array<[string[], string]> = [
+        [["update", "--rollback", "--apply=false"], "`--apply` takes no value."],
+        [["status", "--json=false"], "`--json` takes no value."],
+        [["cron", "add", "--message"], "`--message` takes a value."],
+        [["secret", "give", "key", "--only", "--to", "nox"], "`--only` takes a value."],
+        [["secret", "give", "key", "--to", "nox", "--only="], "`--only` was given an empty value."],
+        [["grants", "revoke", "--all", "--agent", ""], "`--agent` was given an empty value."],
+        [["grants", "revoke", "--all", "--agent"], "`--agent` takes a value."],
+      ];
+      const runs = await Promise.all(cases.map(async ([args, said]) => ({ args: args.join(" "), said, ...(await runCli(args, { cwd: dir, config: join(dir, "config.toml") })) })));
+      expect(runs.filter((r) => r.code !== 2 || !(r.err + r.out).includes(r.said)).map((r) => `${r.args}: exit ${r.code} ${(r.err + r.out).split("\n")[0]}`)).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

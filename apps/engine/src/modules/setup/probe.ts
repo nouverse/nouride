@@ -29,7 +29,7 @@ export interface ProbeResult {
    * Why it failed, for the dashboard's words at its route (0.8.20): `error` names the address and its `/v1` for whoever
    * types one into the CLI. `status` is the one it answered with.
    */
-  why?: "invalid_url" | "unauthorized" | "not_found" | "status" | "timeout" | "unreachable";
+  why?: "invalid_url" | "unauthorized" | "not_found" | "status" | "unreadable" | "timeout" | "unreachable";
   status?: number;
 }
 
@@ -57,6 +57,8 @@ export async function probeProvider(input: {
       return fail(`No model list at ${listing.url}. Check the base URL: it usually ends in /v1.`);
     case "status":
       return fail(`The endpoint answered ${listing.status}.`);
+    case "unreadable":
+      return fail(`${listing.url} did not answer with a model list. Check the base URL: it usually ends in /v1.`);
     case "timeout":
       return fail(`No answer from ${listing.url} within 15 seconds.`);
     case "unreachable":

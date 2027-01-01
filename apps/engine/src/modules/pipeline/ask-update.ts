@@ -84,11 +84,15 @@ export function tellAskerTool(ctx: TurnContext, request: PeerTurnRequest, turn: 
     async execute(args) {
       const to = typeof args.to === "string" && args.to.trim() ? args.to.trim() : request.from;
       const text = typeof args.text === "string" ? args.text.trim() : "";
+      // What that agent asked, which is not what this turn was asked where it is an earlier one's: told its update was about
+      // another agent's ask, it passed the news on under the wrong one, or found nothing of its own in it.
+      const task = to === request.from ? request.task : askedBefore(ctx, request, to);
+      if (task === undefined) return { content: `${to} never asked you anything in this conversation: an update goes only to an agent that asked you here. Put it in your answer to ${request.from}.`, isError: true };
       const refused = refusal(ctx, request, { to, text, sent, moved: turn.moved() });
       if (refused) return { content: refused, isError: true };
       sent += 1;
-      const update = keep(ctx, request, { to, text, sessionId: turn.sessionId });
-      ctx.askUpdate?.({ to, from: request.to, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId, task: request.task, text, update });
+      const update = keep(ctx, request, { to, text, task, sessionId: turn.sessionId });
+      ctx.askUpdate?.({ to, from: request.to, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId, task, text, update });
       return {
         content: `Sent to ${to}, in the conversation it asked you from. It passes it on to the person if it matters to them. Go on with the work: your answer at the end still says everything, this included.`,
         isError: false,
@@ -98,13 +102,10 @@ export function tellAskerTool(ctx: TurnContext, request: PeerTurnRequest, turn: 
   };
 }
 
-/** Why it cannot be sent, or null when it can. */
+/** Why it cannot be sent to an agent that did ask, or null when it can. */
 function refusal(ctx: TurnContext, request: PeerTurnRequest, call: { to: string; text: string; sent: number; moved: boolean }): string | null {
   if (!call.text) return "Say what the update is, in `text`.";
   if (call.text.length > MAX_UPDATE_CHARS) return `That update is ${call.text.length} characters; the most is ${MAX_UPDATE_CHARS}. Say what changed, and leave the rest for your answer.`;
-  if (call.to !== request.from && !askedHere(ctx, request, call.to)) {
-    return `${call.to} never asked you anything in this conversation: an update goes only to an agent that asked you here. Put it in your answer to ${request.from}.`;
-  }
   if (wokenByUpdate(ctx, request)) {
     return `${request.from} asked you from a turn an update woke, so an update now would wake it again for nothing a person said. Put it in your answer.`;
   }
@@ -113,10 +114,10 @@ function refusal(ctx: TurnContext, request: PeerTurnRequest, call: { to: string;
   return null;
 }
 
-/** Whether `agent` asked this one anything in this conversation before. */
-function askedHere(ctx: TurnContext, request: PeerTurnRequest, agent: string): boolean {
+/** What `agent` asked this one last in this conversation, or undefined where it never asked it anything here. */
+function askedBefore(ctx: TurnContext, request: PeerTurnRequest, agent: string): string | undefined {
   const asking = sessionIdFor({ agentId: agent, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId });
-  return (ctx.deps.turns?.earlierAsks(asking, request.to, 1).length ?? 0) > 0;
+  return ctx.deps.turns?.earlierAsks(asking, request.to, 1)[0]?.task;
 }
 
 /** Whether the turn that asked was woken by an update: the guard against two agents keeping each other going. */
@@ -126,12 +127,12 @@ function wokenByUpdate(ctx: TurnContext, request: PeerTurnRequest): boolean {
 }
 
 /** The update as the asked agent's own record, kept for the chat's answer line to draw (`ask-answers.store.ts`). */
-function keep(ctx: TurnContext, request: PeerTurnRequest, update: { to: string; text: string; sessionId: string }): string {
+function keep(ctx: TurnContext, request: PeerTurnRequest, update: { to: string; text: string; task: string; sessionId: string }): string {
   // Named before it is kept: the turn it wakes carries the same name, which is how the chat finds it there.
   const name = newId("update");
   const turns = ctx.deps.turns;
   if (!turns) return name;
-  const id = turns.begin({ sessionId: update.sessionId, agentId: request.to, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId, prompt: request.task, cause: { via: "ask_agent", update: name } });
+  const id = turns.begin({ sessionId: update.sessionId, agentId: request.to, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId, prompt: update.task, cause: { via: "ask_agent", update: name } });
   turns.finish(id, { status: "done", reply: update.text });
   // Said in the chat it was asked from, as its answer is: memory's archive keeps it there.
   keepAgentWords(ctx.deps, request.ctx, request.to, `Update for ${update.to}: ${update.text}`, turnSource(id, "ask"), Date.now(), update.to);

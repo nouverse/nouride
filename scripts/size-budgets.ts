@@ -23,40 +23,40 @@ export interface Budget {
 /** Source files over `MAX_CODE_LINES`. */
 export const BUDGET: Record<string, Budget> = {
   "packages/policy/src/hardline.ts": {
-    lines: 559,
-    why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule",
+    lines: 570,
+    why: "a security classifier: what an agent may never do without a human, the list as the host has it, how deep in other commands one is looked for, and credential paths read word by word. It grows by a rule",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
-    lines: 508,
-    why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the dashboard's trusted proxies, now), and splitting it would hide the list it is",
+    lines: 509,
+    why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (how long a connected app's call waits, now), and splitting it would hide the list it is",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 781,
+    lines: 787,
     why: "the service the agents' CLIs run under: which process a turn goes to and what it waits for, sessions (a chat's, a helper's, a restart's), sign-ins, models, lent tools, versions, installs, use",
   },
   "apps/engine/src/modules/external-agents/connection.ts": {
-    lines: 430,
+    lines: 436,
     why: "one CLI's process over ACP, whole: its start, sign-in, sessions opened, reopened, copied, left open for another process, set and let go, a prompt run, held or steered, use and refusals said, its stop",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 529,
-    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt (when it runs, or a stop keeps it, what it leaves), what it is told first, steering, usage, a call's words",
+    lines: 552,
+    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt (when it runs, a stop keeps it, what it leaves), what it is told first, steering, usage, a call's words and home",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
-    lines: 502,
-    why: "the job table, whose a job is, the daemon turning one off with why, `next_run_at` and a lasting job's end, a job checked unwritten, a removed job's waiting change unlinked; rules: `validate.ts`",
+    lines: 537,
+    why: "the job table, whose a job is, why one is off or not turned on, `next_run_at` over a run's end and a save, a lasting or spent job's end, a job checked unwritten, a waiting change's results",
   },
   "apps/engine/src/modules/cron/scheduler.ts": {
-    lines: 412,
-    why: "the ticker: claim, catch up, run now, each kind's dispatch (+4: a mission drafted; +3: a run told its words are kept), a step run's hands. Step runs `step-runs.ts`, ends `ending.ts`, quiet `quiet.ts`",
+    lines: 424,
+    why: "the ticker: claim, catch up, run now and what it refuses, a missed one-time job, each kind's dispatch, a step run's hands. Step runs `step-runs.ts`, ends `ending.ts`, quiet `quiet.ts`",
   },
   "packages/persona/src/config.ts": {
     lines: 461,
     why: "a pack's `config.toml` mapped field by field, so each refusal names its file and field: one list, the pack's schema (a line: a CLI's pack needs no provider). Its MCP readers are the seam past a field",
   },
   "apps/engine/src/modules/jobs/jobs.store.ts": {
-    lines: 547,
-    why: "the background job table: command, helper and ask rows, every write to `jobs.status` in one class (one the last daemon left settled by its exit file too), its log sweep, services, who answered",
+    lines: 567,
+    why: "the background job table: command, helper and ask rows, every write to `jobs.status` in one class, the last daemon's jobs (settled, reported, followed with their deadline), log sweep, services",
   },
 
   "apps/engine/src/modules/tools/registry.ts": {
@@ -64,39 +64,39 @@ export const BUDGET: Record<string, Budget> = {
     why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked and what its gate needs first, what its prompt is told; what the daemon hands out itself",
   },
   "apps/engine/src/modules/tools/builtins/exec.ts": {
-    lines: 436,
-    why: "the exec tool's gate and run: each check a command passes before it starts, in order and rechecked in `execute`; a coding CLI's call waits what its minute has left after a person's answer, or is a job",
+    lines: 449,
+    why: "the exec tool's gate and run: each check a command passes before it starts, in order and again in `execute`, its length, scripts and drives too; a coding CLI's call waits its minute, or is a job",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
-    lines: 542,
-    why: "the approval gate: one table and the requests in flight, asked and for which agent, queued per chat, answered once, kept across a restart, a late answer too, and what a chat said no to",
+    lines: 545,
+    why: "the approval gate: one table and requests in flight, asked and for whom, queued per chat, answered once, kept over a restart, a late answer too, gone where scripts changed; refusals; audit",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
-    lines: 497,
-    why: "the turn record, its question, causes, files, a sent file's artifact page, the clause leaving a delegate's turns out of a chat, queries, a chat's last agent, last answer, asks handed on, marks",
+    lines: 498,
+    why: "the turn record, question, causes, files, a sent file's artifact page, the clause leaving a delegate's turns out of a chat, queries, what an app's is named by, last agent, last answer, asks, marks",
   },
   "apps/engine/src/modules/missions/missions.ts": {
-    lines: 625,
-    why: "the missions' one service (start, dispatcher, who it follows, a turn's shape, tier, pictures, end and wait, word owed, a yes asked once, model, limits, ask, stop, pause, retry, slots, jobs, files)",
+    lines: 635,
+    why: "the missions' one service (start, dispatcher, follows, turn shape, tier, pictures, end and wait, restart, word owed, a yes asked once, model, limits, ask, stop, pause, retry, slots, jobs, files)",
   },
   "packages/gateways/src/channels/telegram/gateway.ts": {
-    lines: 418,
-    why: "one Telegram connection: the bot it starts and waits on, its poll and a failed one, sends in parts at Telegram's pace, files, edits, buttons and links an edit or a refusal keeps, the menu",
+    lines: 423,
+    why: "one Telegram connection: the bot it starts and waits on, its polls, sends in parts at Telegram's pace, files, edits and one put off by a limit, buttons and links an edit or refusal keeps, the menu",
   },
   "packages/gateways/src/commons/resilience.ts": {
-    lines: 457,
-    why: "what every gateway inherits: the connect loop and its teardown, backoff, a budget handed back, slow tries once spent, one connect more outside it, health checks, the send buffer and what drops it",
+    lines: 481,
+    why: "what every gateway inherits: the connect loop, teardown and a replaced attempt, backoff and retry budget, health checks, the send buffer, its flush and bounded retries, what a send left undone",
   },
   "packages/gateways/src/channels/discord/gateway.ts": {
-    lines: 432,
-    why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit, files as a set, buttons and links a refusal keeps, presence, reconnect, a login's timeout",
+    lines: 439,
+    why: "one Discord connection: its client's events, taken in per channel in order, sends in parts at Discord's pace, edits, files as a set, buttons and links, presence, reconnect, a login's timeout",
   },
   "apps/engine/src/modules/reflection/index.ts": {
-    lines: 403,
-    why: "the learning loop in its order: a turn or mission observed, triage, the writing call, the draft raised and told, and the queue a person decides from; its buttons' wiring (cards, posted) is the growth",
+    lines: 405,
+    why: "the learning loop in its order: a turn or mission observed, triage, the writing call, the draft raised and told, and the queue a person decides from; what a draft was written from is the growth",
   },
   "apps/engine/src/modules/pipeline/attachments.ts": {
-    lines: 428,
+    lines: 434,
     why: "the one place a message's files become what the agent gets (stored, shown, described, heard, transcribed, put in a CLI's folder, or handed to a turn at work) and the note that says which",
   },
   "scripts/build/core.ts": {
@@ -104,23 +104,23 @@ export const BUDGET: Record<string, Budget> = {
     why: "the release build in the order a tarball is made: compile, check what is embedded, stage what goes beside the binary, pack, say what was built; staging is the seam; a Mac's own SQLite staged as lib/",
   },
   "scripts/check-sql.ts": {
-    lines: 507,
+    lines: 513,
     why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {
-    lines: 487,
-    why: "the WhatsApp adapter's one state machine (bridge up, number linked, sends held) every handler reads and writes, a logout waited for and checked, a number linked again, a group's people said on",
+    lines: 515,
+    why: "the WhatsApp adapter's one state machine (bridge up, number linked, sends held and in line) every handler reads and writes, a logout checked, a number linked again, a file send's time and copy",
   },
 };
 
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/tools/agent-copy.test.ts": {
-    lines: 1_031,
-    why: "the ten agreed cases of a copied sign-in and what two audits found, each on the one registry, database, folders and stand-in browsers set up here; names alone are in copy-places.test.ts",
+    lines: 1_039,
+    why: "the ten agreed cases of a copied sign-in, what two audits found and the day it is said by, each on the one registry, database, folders and browsers set up here",
   },
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_272,
+    lines: 1_279,
     why: "a CLI's turns against the fake CLI, each on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts and the one its usage keeps, earlier talk, lent tools, its last words",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
@@ -132,7 +132,7 @@ export const TEST_BUDGET: Record<string, Budget> = {
     why: "reflection end to end, written before `modules/reflection` was split, on its `enginePointedAt` harness; new cases go to tests/reflection/. Grew by its fixture's lines for new dials and an import",
   },
   "apps/dashboard/tests/mount.test.ts": {
-    lines: 1_483,
+    lines: 1_466,
     why: "every dashboard page mounted, and the cases that click through one; the harness is `mount-harness.ts`, so a page's new cases go in a file of their own",
   },
 };

@@ -7,6 +7,7 @@
 import type { AgentDeleted, AgentDeletion } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { deleteAgent, summarize, type AgentDeleteDeps } from "../agent-delete.ts";
+import { keptOpen } from "../kept-open.ts";
 import { jsonBody } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 
@@ -16,7 +17,7 @@ const STATUS = { missing: 404, orchestrator: 409, moved: 409 } as const;
 export function registerAgentDeleteRoutes(control: ControlApp, deps: ControlDeps): void {
   const reach = (): AgentDeleteDeps => ({ ...deps, mcp: deps.mcp, account: deps.agentAccounts?.remove, ownUsers: deps.agentAccounts?.own });
 
-  control.get("/agents/:id/delete", async (c) => {
+  control.get("/agents/:id/delete", keptOpen, async (c) => {
     if (!atLeast(c.get("principal"), "admin")) return c.json({ error: "admin only" }, 403);
     const found = await summarize(reach(), c.req.param("id"));
     if ("error" in found) return c.json({ error: found.error, plain: found.plain }, STATUS[found.why]);
