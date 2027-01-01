@@ -79,6 +79,8 @@ test("whether it is a copy is asked as its own answers come, and not at each of 
     await eventually(() => asked > from, 2_000, "asked again");
     return asked - from;
   };
+  // The first answer draws it anew, which asks once more.
+  await askedFor();
   const once = await askedFor();
   expect(await askedFor(["status"], ["approvals"], ["transcript", "ses_2"])).toBe(once);
   root.unmount();

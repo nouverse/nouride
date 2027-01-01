@@ -140,7 +140,8 @@ describe("the chat list", () => {
     await renderPage("/chat", async (host) => {
       await eventually(() => trigger(host) !== null, 3_000, "the dropdown");
       trigger(host)!.click();
-      await eventually(() => offered().length > 0 && !offered().includes("Gading"), 3_000, "the list without the reader's own name");
+      // The names are read as it is opened, and come a moment after the two that are no names.
+      await eventually(() => offered().includes("Raka"), 3_000, "the names");
       list = offered();
     });
     expect(list).toEqual(["Mine", "Everyone", "Kak Sam", "Raka", "Not known"]);
