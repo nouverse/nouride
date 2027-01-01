@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Check, KeyRound, LogOut } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { Card, ErrorNote, Field, PageHeader } from "@/commons/components/ui/ui";
+import { DeviceCard } from "./device.card";
 import { PersonCard } from "./person.card";
 import { useSignOut } from "@/commons/components/layout/sign-out";
 import { offersSignOut, useMe } from "@/commons/lib/session";
@@ -61,6 +62,7 @@ export default function AccountPage() {
           <PasswordCard />
         </div>
       )}
+      <DeviceCard />
     </div>
   );
 }

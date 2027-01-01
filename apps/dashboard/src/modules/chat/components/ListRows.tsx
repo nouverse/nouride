@@ -14,7 +14,7 @@ import { agentChatLink } from "@/commons/hooks/use-agent-chat";
 import { workingWords } from "@/commons/lib/agents";
 import { platformName } from "@/commons/lib/platform";
 import { roomName } from "@/commons/lib/room-name";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { canWrite, useReader } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { lastLine, type ChatRow } from "../lib/chat-list";
@@ -32,7 +32,7 @@ function AgentRow({ row, data, current, unread }: { row: Extract<ChatRow, { kind
   const name = agent.displayName || agent.id;
   const look = data.looks.get(agent.id);
   const working = workingWords(Boolean(entry?.working), entry?.helpers ?? 0);
-  const unsaid = canWrite(useMe().data ?? null) ? `Say hi to ${name}` : NOTHING_SAID;
+  const unsaid = canWrite(useReader()) ? `Say hi to ${name}` : NOTHING_SAID;
   return (
     <ConversationRow
       link={agentChatLink(agent.id, entry?.sessionId)}

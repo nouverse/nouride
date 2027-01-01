@@ -12,7 +12,7 @@
  * sent): that is read back only for that person.
  */
 
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { dropDrafts } from "./draft-file";
 import { forgetLiveEdits } from "./live-edit";
 
@@ -20,7 +20,11 @@ import { forgetLiveEdits } from "./live-edit";
 const NOBODYS = new Set(["me", "setup"]);
 
 export function forgetPerson(queryClient: QueryClient): void {
-  queryClient.removeQueries({ predicate: (query) => !NOBODYS.has(String(query.queryKey[0])) });
+  const theirs = (query: { queryKey: QueryKey }) => !NOBODYS.has(String(query.queryKey[0]));
+  queryClient.removeQueries({ predicate: theirs, type: "inactive" });
+  // What is on screen lets go of it at once and is asked for again, as whoever is signed in now. Taken out of the cache
+  // alone, it stayed drawn until its list was next read on its timer: the last person's chats, for seconds.
+  void queryClient.resetQueries({ predicate: theirs, type: "active" });
   forgetLiveEdits();
   dropDrafts();
 }

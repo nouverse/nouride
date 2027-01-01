@@ -10,14 +10,19 @@
  *
  * What waits for a person while the agent does something else is the mark beside the pill, and stays when the words go.
  * It is a link where the bar is a page's; in a small panel the bar is itself pressed, and it is only said.
+ *
+ * Of a conversation drawn from this device, what its agent does is not known until the daemon says so: the line that
+ * says what it is drawn from stands in the pill's place (`FromDevice`).
  */
 
 import { STATE_WORDS, StatusPill } from "@/commons/components/agents/agent-status-badge";
 import { NeedsMark, NeedsSaid } from "@/commons/components/agents/NeedsMark";
 import { cn } from "@/commons/lib/utils";
 import type { ConversationNow } from "./Conversation";
+import { FromDevice } from "./FromDevice";
 
 export function ChatStatus({ status, compact, className }: { status: ConversationNow["status"]; compact?: boolean | undefined; className?: string | undefined }) {
+  if (status.copy) return <FromDevice copy={status.copy} {...(className ? { className } : {})} />;
   if (!status.state && !status.words) return null;
   const words = `${status.words ?? ""}${status.more ?? ""}`;
   return (

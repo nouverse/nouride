@@ -142,7 +142,7 @@ export const SETTINGS: { group: string; items: NavItem[] }[] = [
       // Beside Access: the agents nobody asks for a code, and the people who wrote to each, one agent at a time.
       { to: "/open-agents", label: "Open agents", icon: Globe, about: "The agents anyone may write to: who wrote to each, and who it keeps out." },
       { to: "/users", label: "Users", icon: Users, adminOnly: true, about: "Who can sign in to this dashboard." },
-      { to: "/account", label: "My Account", icon: UserCog, about: "Your name and your password." },
+      { to: "/account", label: "My Account", icon: UserCog, about: "Your name, your password, and what this device keeps." },
     ],
   },
   {

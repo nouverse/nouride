@@ -16,7 +16,7 @@ import { api } from "@/commons/lib/api";
 import type { MissionView } from "@nouride/wire";
 import { couldNotRead } from "@/commons/lib/held-read";
 import { waitsForReader } from "@/commons/lib/mission-waits";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { canWrite, useReader } from "@/commons/lib/session";
 import { useOpenConnections } from "./use-open-connections";
 import { useWaitingSteps } from "./use-waiting-steps";
 
@@ -61,7 +61,7 @@ export function useNeedsYou(): NeedsYou {
   const waitingSteps = useWaitingSteps();
   const missions = useQuery({ queryKey: MOVING_MISSIONS, queryFn: () => api.missions(), refetchInterval: 15_000, retry: false });
   // The Memory page's own keys, so deciding there clears the count here. A minute apart: nothing in them expires.
-  const operator = canWrite(useMe().data ?? null);
+  const operator = canWrite(useReader());
   const proposals = useQuery({ queryKey: ["memory-proposals"], queryFn: api.memoryProposals, enabled: operator, refetchInterval: 60_000, retry: false });
   const knowledge = useQuery({ queryKey: ["knowledge"], queryFn: api.knowledge, enabled: operator, refetchInterval: 60_000, retry: false });
   const collections = (knowledge.data?.collections ?? []).filter((collection) => !collection.archived);

@@ -9,7 +9,7 @@ import { useToast } from "@/commons/components/ui/toast";
 import { useAgentFaces } from "@/commons/hooks/use-agent-face";
 import { goToMessage } from "@/commons/lib/go-to-message";
 import { preview, type Answered } from "@/commons/lib/said";
-import { useMe } from "@/commons/lib/session";
+import { useReader } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
 
 type Writer = Pick<QuotedMessage, "agentId" | "name">;
@@ -17,7 +17,7 @@ type Writer = Pick<QuotedMessage, "agentId" | "name">;
 /** Who wrote it, as the reader calls them. Null for the reader: in a chat of the dashboard's own, whoever has no name there too. */
 function useWriterOf(): (message: Writer) => string | null {
   const faceOf = useAgentFaces();
-  const user = useMe().data?.user;
+  const user = useReader()?.user;
   const mine = user?.displayName?.trim() || user?.username?.trim();
   return ({ agentId, name }) => (agentId ? faceOf(agentId).name : !name || name === mine ? null : name);
 }

@@ -11,7 +11,7 @@ import { AgentPickList } from "@/commons/components/agents/AgentPickList";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
 import { orchestratorFirst } from "@/commons/lib/agents";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { canWrite, useReader } from "@/commons/lib/session";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { NewRoomDialog } from "./NewRoom";
 
@@ -21,7 +21,7 @@ export function StartMenu({ data }: { data: ChatListData }) {
   const [picking, setPicking] = useState(false);
   const [making, setMaking] = useState(false);
   const agents = orchestratorFirst(data.agents, data.orchestrator);
-  if (!canWrite(useMe().data ?? null)) return null;
+  if (!canWrite(useReader())) return null;
 
   return (
     <span ref={anchor} className="inline-flex">

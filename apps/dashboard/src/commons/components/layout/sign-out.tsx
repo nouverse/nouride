@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
+import { forgetChats } from "@/commons/lib/device-copy";
 import { forgetLastSession } from "@/commons/lib/last-session";
 import { forgetPerson } from "@/commons/lib/forget-person";
 import { useConfirm } from "@/commons/components/ui/confirm";
@@ -32,6 +33,8 @@ export function useSignOut() {
     }
     // The layout drawn from the last session is this account's: not shown to whoever opens this browser next.
     forgetLastSession();
+    // Nor what this browser kept of their chats, gone before the page moves on.
+    await forgetChats();
     // And what the tab held of them in memory, here and now: the page is not reloaded on the way to the sign-in form.
     forgetPerson(queryClient);
     queryClient.clear();

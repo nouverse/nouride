@@ -625,13 +625,18 @@ export interface MountedApp {
   location: () => string;
   /** The address's search parameters as the router holds them now: what a reload would read. */
   search: () => Record<string, unknown>;
+  /** To another page, as a link to it goes. */
+  navigate: (to: string) => void;
   /** The browser's Back and Forward, as the router's own history takes them. */
   back: () => void;
   forward: () => void;
 }
 
-/** Mount the app at one route and return what it drew — after `interact`, when a test clicks through it. */
-export async function renderPage(path: string, interact?: (host: HTMLElement, app: MountedApp) => Promise<void>): Promise<string> {
+/**
+ * Mount the app at one route and return what it drew — after `interact`, when a test clicks through it. `before`: what the
+ * page does with its query client before it is drawn, as `main.tsx` does (`mount-device-copy.test.ts`).
+ */
+export async function renderPage(path: string, interact?: (host: HTMLElement, app: MountedApp) => Promise<void>, before?: (queryClient: MountedApp["queryClient"]) => Promise<void>): Promise<string> {
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
@@ -651,6 +656,8 @@ export async function renderPage(path: string, interact?: (host: HTMLElement, ap
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
+
+  await before?.(queryClient);
 
   const host = dom.document.createElement("div");
   dom.document.body.appendChild(host);
@@ -678,6 +685,7 @@ export async function renderPage(path: string, interact?: (host: HTMLElement, ap
         queryClient,
         location: () => router.state.location.pathname,
         search: () => ({ ...router.state.location.search }),
+        navigate: (to) => void router.navigate({ to }),
         back: () => router.history.back(),
         forward: () => router.history.forward(),
       });

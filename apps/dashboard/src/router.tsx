@@ -10,6 +10,9 @@ export function createAppRouter(history?: RouterHistory) {
     basepath: "/dashboard",
     defaultErrorComponent: RouteError,
     defaultNotFoundComponent: NotFound,
+    // A loader puts on the page what this device keeps of it (`device-copy.ts`), and is waited for at every visit. With
+    // the last visit's result kept it is run beside the page, which is then drawn empty until it is done.
+    defaultGcTime: 0,
     ...(history ? { history } : {}),
   });
 }

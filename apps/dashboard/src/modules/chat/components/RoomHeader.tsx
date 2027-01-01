@@ -11,6 +11,8 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Hash, Settings2 } from "lucide-react";
 import type { ChatListRoom, OpenRoom, RoomTopic } from "@nouride/wire";
 import { StackedAvatars } from "@/commons/components/chat/Avatars";
+import { FromDevice } from "@/commons/components/chat/FromDevice";
+import type { CopyShown } from "@/commons/lib/device-copy";
 import { roomName } from "@/commons/lib/room-name";
 import { cn } from "@/commons/lib/utils";
 import type { ChatListData } from "../hooks/use-chat-list";
@@ -22,12 +24,14 @@ interface HeaderProps {
   room: OpenRoom | null;
   /** Its row in the reader's chat list, where it has one: the bar is drawn by it until the room has been read. */
   row: ChatListRoom | undefined;
+  /** Set while the conversation under it is this device's copy: said in place of who is in the room. */
+  copy?: CopyShown | undefined;
   data: ChatListData;
   onDelete: (room: OpenRoom) => void;
   deleting: boolean;
 }
 
-export function RoomHeader({ room, row, data, onDelete, deleting }: HeaderProps) {
+export function RoomHeader({ room, row, copy, data, onDelete, deleting }: HeaderProps) {
   // Asked for before the room has been read, its settings open once it has.
   const [open, setOpen] = useState(false);
   const known = room ?? row;
@@ -62,7 +66,7 @@ export function RoomHeader({ room, row, data, onDelete, deleting }: HeaderProps)
               {name}
             </button>
           </h2>
-          <p className="truncate text-xs text-base-content/65">{topic ? `${topicWords(topic, parent, data.nameOf)} · ${here}` : here}</p>
+          <p className="truncate text-xs text-base-content/65">{copy ? <FromDevice copy={copy} /> : topic ? `${topicWords(topic, parent, data.nameOf)} · ${here}` : here}</p>
         </div>
       </div>
       <button type="button" className={cn(HEADER_BUTTON, "ml-auto w-11 px-0 sm:w-9")} aria-label={settings} title={settings} aria-haspopup="dialog" onClick={() => setOpen(true)}>

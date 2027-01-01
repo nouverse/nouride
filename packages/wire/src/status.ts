@@ -27,6 +27,8 @@ export interface HealthPayload {
   /** A paired Nouride Box. Absent from a daemon older than the Pro editions, which no Box runs. */
   appliance?: boolean;
   agents: number;
+  /** Which install this daemon is, as a hash: what a browser keeps of the chats is one install's alone. */
+  install?: string;
   gateways: Record<string, string>;
   issues?: string[];
   /** The packs that did not load, by id — absent when none failed, and from a daemon older than 0.7.11. */

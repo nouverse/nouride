@@ -19,6 +19,7 @@ import { api } from "@/commons/lib/api";
 import { missionName } from "@/commons/lib/mission-name";
 import { newNotices, noticeWords, type Announced, type Kept } from "@/commons/lib/mission-notices";
 import { notifyThroughWorker, onNotificationTap } from "@/commons/lib/shell-worker";
+import { useCopyShown } from "./use-from-device";
 import { MOVING_MISSIONS } from "./use-needs-you";
 
 const KEY = "nouride.mission-notices";
@@ -80,7 +81,9 @@ export function useMissionNotices(): void {
   const toast = useToast();
   const navigate = useNavigate();
   const router = useRouter();
-  const list = missions.data?.missions;
+  // How they stood when this device last read them was said then, or is no news now.
+  const old = useCopyShown([MOVING_MISSIONS]) !== null;
+  const list = old ? undefined : missions.data?.missions;
   const agents = status.data?.agents;
 
   useEffect(() => onNotificationTap((page) => void router.navigate({ to: page as "/" })), [router]);

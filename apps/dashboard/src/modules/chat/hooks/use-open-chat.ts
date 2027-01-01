@@ -9,6 +9,7 @@ import type { OpenRoom } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
 import { forgetBox } from "@/commons/lib/chat-box";
 import { refreshChatLists } from "@/commons/lib/chat-lists";
+import { forgetChat } from "@/commons/lib/device-copy";
 import { useWho } from "@/commons/lib/session";
 import { useToast } from "@/commons/components/ui/toast";
 import { kindOf } from "../lib/topics";
@@ -30,6 +31,7 @@ export function useOpenChat({ sessionId, onLeave }: { sessionId: string | undefi
     mutationFn: (id: string) => api.deleteSession(id),
     onSuccess: (_, id) => {
       forgetBox(who, { sessionId: id });
+      forgetChat({ sessionId: id });
       refreshChatLists(queryClient);
       onLeave();
     },
@@ -41,6 +43,7 @@ export function useOpenChat({ sessionId, onLeave }: { sessionId: string | undefi
     mutationFn: ({ chatId }: OpenRoom) => api.deleteRoom(chatId),
     onSuccess: (result, room) => {
       forgetBox(who, { roomChatId: room.chatId });
+      forgetChat({ roomChatId: room.chatId });
       refreshChatLists(queryClient, room.chatId);
       toast.success(room.topic ? "Topic deleted" : "Room deleted", `${result.turns} answer(s) and every member's conversation here went with it.`);
       onLeave(room.topic?.of);

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { fillFromDevice } from "@/commons/lib/device-copy";
 import ChatPage from "@/modules/chat/index.page";
 
 /**
@@ -6,6 +7,7 @@ import ChatPage from "@/modules/chat/index.page";
  * on its app.
  */
 export const Route = createFileRoute("/chat/group/$platform/$chatId")({
+  loader: () => fillFromDevice([], { frame: true }),
   component: ChatGroupRoute,
 });
 

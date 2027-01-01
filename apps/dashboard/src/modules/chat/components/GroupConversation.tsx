@@ -19,6 +19,8 @@ import { ReadOnlyNote } from "@/commons/components/chat/ReadOnlyNote";
 import { RoomLine } from "@/commons/components/chat/PersonMessage";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { EmptyState } from "@/commons/components/ui/ui";
+import { useCopyShown, useFromDevice } from "@/commons/hooks/use-from-device";
+import { FromDevice } from "@/commons/components/chat/FromDevice";
 import { useStickyScroll } from "@/commons/hooks/use-sticky-scroll";
 import { api } from "@/commons/lib/api";
 import { platformName, roomWord } from "@/commons/lib/platform";
@@ -62,7 +64,15 @@ export function GroupConversation({ platform, chatId, data, ...read }: { platfor
   return <GroupView group={group} data={data} {...read} />;
 }
 
-function GroupView({ group, data, lastSeen, readAs }: { group: ChatListGroup; data: ChatListData } & Read) {
+type ViewProps = { group: ChatListGroup; data: ChatListData } & Read;
+
+/** The group, drawn as soon as what this device keeps of each agent's side of it is on the page (`use-from-device.ts`). */
+function GroupView(props: ViewProps) {
+  const drawn = useFromDevice(props, props.group.sessions.map(({ sessionId }) => ({ sessionId })));
+  return drawn ? <GroupHere {...drawn} /> : null;
+}
+
+function GroupHere({ group, data, lastSeen, readAs }: ViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const [pinned, togglePin] = usePinnedGroups();
@@ -104,11 +114,12 @@ function GroupView({ group, data, lastSeen, readAs }: { group: ChatListGroup; da
   const { days, unread } = useStreamMarks(entries, lastSeen, { away: scroll.left, scope: key, loaded, readAs });
   const newFrom = (index: number) => (unread?.index === index ? unread.count : undefined);
 
+  const copy = useCopyShown(group.sessions.map((session) => ["transcript", session.sessionId]));
   const agentsHere = group.agents.map(data.nameOf).join(", ");
   const people = group.people === 1 ? "1 person" : `${group.people} people`;
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden">
+    <div className="relative flex h-full w-full flex-col overflow-hidden" data-copy={copy ? "" : undefined}>
       <header className={HEADER}>
         <Link to="/chat" className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px] md:hidden" aria-label="Back to chats">
           <ChevronLeft size={22} aria-hidden="true" />
@@ -124,8 +135,8 @@ function GroupView({ group, data, lastSeen, readAs }: { group: ChatListGroup; da
           </div>
           <p className="truncate text-xs text-base-content/65">
             <span className="sm:hidden">Read-only · {app} · </span>
-            {group.agents.length > 0 ? `Agents here: ${agentsHere}` : "No agent here yet"}
-            {group.people > 0 ? ` · ${people}` : ""}
+            {copy ? <FromDevice copy={copy} /> : group.agents.length > 0 ? `Agents here: ${agentsHere}` : "No agent here yet"}
+            {!copy && group.people > 0 ? ` · ${people}` : ""}
           </p>
         </div>
         <button type="button" aria-pressed={isPinned} className={cn(HEADER_BUTTON, isPinned && "bg-secondary/10 text-secondary")} aria-label={isPinned ? "Unpin from Chats" : "Pin to Chats"} onClick={() => togglePin(key)}>

@@ -36,6 +36,9 @@ interface Stored {
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** Which account a session is on, by what stays when it is renamed; the control token, which has none, by its own name. */
+export const accountIn = (principal: Principal): string => principal.user?.id ?? principal.actor;
+
 function local(): Store | undefined {
   try {
     return window.localStorage;

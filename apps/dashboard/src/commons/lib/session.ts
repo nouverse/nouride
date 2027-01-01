@@ -14,7 +14,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import { forgetLastSession, keepLastSession, lastSession } from "./last-session";
+import { forgetChats, keepFor } from "./device-copy";
+import { accountIn, forgetLastSession, keepLastSession, lastSession } from "./last-session";
 import { forgetPerson } from "./forget-person";
 import type { Principal, SetupState } from "@nouride/wire";
 import { ApiError } from "./api.client";
@@ -32,6 +33,16 @@ export interface Gate {
 /** While the daemon does not answer, how often to ask again — so the page comes back by itself. */
 const RECONNECT_MS = 2_000;
 
+/** When the question was sent whose answer says who is signed in now: what that answer is older than, it says nothing of. */
+let askedAt = 0;
+
+async function askWho(): Promise<Principal> {
+  const at = Date.now();
+  const principal = await api.me();
+  askedAt = at;
+  return principal;
+}
+
 /**
  * Who is signed in: one query, with its options in one place, for the gate and every page that asks.
  *
@@ -41,7 +52,7 @@ const RECONNECT_MS = 2_000;
 export function useMe() {
   return useQuery({
     queryKey: ["me"],
-    queryFn: api.me,
+    queryFn: askWho,
     // A 401 is the normal state for a visitor who has not signed in, not a failure to retry.
     retry: false,
     staleTime: 30_000,
@@ -55,6 +66,15 @@ export function useMe() {
  */
 export function useWho(): string {
   return useMe().data?.actor ?? lastSession()?.principal.actor ?? "";
+}
+
+/**
+ * Who reads the chats: from the last session until `/auth/me` answers, as the layout is. A conversation drawn from this
+ * device is theirs to write in from its first paint, and its bar and the list do not change under them as the answer comes.
+ */
+export function useReader(): Principal | null {
+  const me = useMe();
+  return me.data ?? (me.error ? null : (lastSession()?.principal ?? null));
 }
 
 /**
@@ -101,7 +121,7 @@ export function useGate(pathname: string, search = ""): Gate {
   });
   const me = useMe();
   // Read once, as the page opens: what draws the layout until the daemon answers (`last-session.ts`).
-  const [kept] = useState(() => (chromelessPath(pathname) ? null : lastSession()));
+  const [opened] = useState(() => (chromelessPath(pathname) ? null : lastSession()));
   // That nobody is signed in stands while it is asked again. The query then holds an error and nothing else, so asking
   // puts it back to its start: read as nothing known yet, that drew the loading picture over the sign-in page whenever
   // its tab was come back to, and what had been typed there was gone. An answer that names somebody is not held: its
@@ -111,21 +131,32 @@ export function useGate(pathname: string, search = ""): Gate {
   const now = settled ? sessionFrom(me.data, me.error) : nobody.current;
   nobody.current = now?.principal ? null : now;
   const answered = now !== null;
-  const { principal, offline } = now ?? { principal: null, offline: false };
+  const offline = now?.offline ?? false;
+  // And while it does not answer at all: opened away from its Nouride the page is drawn as it was left, with what this
+  // device keeps of the chats, and the strip over it says that it reconnects. Not once it was signed out of.
+  const kept = opened && !now?.principal && (!answered || offline) && !chromelessPath(pathname) && lastSession() ? opened : null;
+  const principal = now?.principal ?? (offline ? (kept?.principal ?? null) : null);
 
+  // With each answer, and not only the first: signed out and in again in another tab, what is kept here is taken anew.
   useEffect(() => {
     // Not answering says nothing about the session: what is kept stays.
     if (!answered || offline) return;
-    if (!principal) forgetLastSession();
-    else if (setup.data) keepLastSession(principal, setup.data);
-  }, [answered, offline, principal, setup.data]);
+    if (!principal) {
+      forgetLastSession();
+      void forgetChats();
+    } else if (setup.data) {
+      keepLastSession(principal, setup.data);
+      keepFor(principal, askedAt);
+    }
+  }, [answered, offline, principal, setup.data, me.dataUpdatedAt]);
 
   // Somebody was signed in here and the daemon now says nobody is, or somebody else: what the tab held of them goes
-  // (`forget-person.ts`). By the account, so the same person asked again forgets nothing; nor does a daemon not
-  // answering, whose silence leaves the principal last seen standing (`sessionFrom`).
+  // (`forget-person.ts`). By the account, so the same person asked again forgets nothing, nor one who changed their
+  // name; nor does a daemon not answering, whose silence leaves the principal last seen standing (`sessionFrom`).
   const queryClient = useQueryClient();
-  const who = principal?.actor ?? null;
-  const was = useRef<string | null>(null);
+  const who = principal && accountIn(principal);
+  // The account the page was drawn for as it opened, whose chats are on it: the first answer may name another one.
+  const was = useRef<string | null>(opened && accountIn(opened.principal));
   useEffect(() => {
     if (!answered) return;
     if (was.current !== null && was.current !== who) forgetPerson(queryClient);
@@ -133,13 +164,13 @@ export function useGate(pathname: string, search = ""): Gate {
   }, [answered, who, queryClient]);
 
   if (!answered) {
-    if (kept && !chromelessPath(pathname)) {
+    if (kept) {
       return { loading: false, principal: kept.principal, setup: kept.setup, redirectTo: redirectFor(kept.principal, kept.setup, pathname, search), offline: false };
     }
     return { loading: true, principal: null, setup: null, redirectTo: null, offline: false };
   }
 
-  const state = setup.data ?? null;
+  const state = setup.data ?? kept?.setup ?? null;
   // Not answering and nobody known yet — a first load during a boot: nowhere to send them, the login form least.
   const redirectTo = offline && !principal ? null : redirectFor(principal, state, pathname, search);
   return { loading: false, principal, setup: state, redirectTo, offline };

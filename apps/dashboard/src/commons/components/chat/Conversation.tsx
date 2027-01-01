@@ -25,6 +25,7 @@ import { useAttachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import { useChatBox } from "@/commons/hooks/use-chat-box";
 import { useConversation, type Began, type Conversation as ConversationHeld } from "@/commons/hooks/use-conversation";
+import { useCopyShown, useFromDevice } from "@/commons/hooks/use-from-device";
 import { useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { usePageFollows } from "@/commons/hooks/use-page-follows";
@@ -37,11 +38,12 @@ import { refreshChatLists } from "@/commons/lib/chat-lists";
 import { askedInLog, oldestLine } from "@/commons/lib/group-stream";
 import type { Outgoing } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
+import { transcriptKey, type CopyShown } from "@/commons/lib/device-copy";
 import { interleave } from "@/commons/lib/interleave";
 import type { HeldOn } from "@/commons/lib/platform";
 import { roomName } from "@/commons/lib/room-name";
 import { lineMarked, turnMarked } from "@/commons/lib/stream-marks";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { canWrite, useReader } from "@/commons/lib/session";
 import { newChatWith, startWith } from "@/commons/lib/start-with";
 import { cn } from "@/commons/lib/utils";
 import { ApprovalStrip } from "./ApprovalStrip";
@@ -66,9 +68,9 @@ export interface ConversationNow {
   /**
    * What that agent is doing, for the one pill (`ChatStatus`): its state, none for an agent that was deleted; the
    * words beside the pill, and a longer tail of them for where there is room ("in the background"). `needs`: what of
-   * the agent's waits for a person beside that.
+   * the agent's waits for a person beside that. `copy`: what is drawn is this device's, and says nothing of now.
    */
-  status: { state?: AgentState; title?: string; words?: string; more?: string; needs?: { of: AgentSummary; what: Needs } };
+  status: { state?: AgentState; title?: string; words?: string; more?: string; needs?: { of: AgentSummary; what: Needs }; copy?: CopyShown };
   /** The room, when it is one: nobody may have spoken in it yet. */
   room: OpenRoom | null;
   /** The chat app a private chat lives on, or the connected app that began it: read here, answered there. */
@@ -137,7 +139,7 @@ function whoseChat(chat: { inRoom: boolean; sessionId: string | undefined; sessi
 }
 
 /** What it knows of itself now, from the daemon's words on its agent and on the work in it. */
-function nowOf(whose: ReturnType<typeof whoseChat>, conversation: Pick<ConversationHeld, "jobs" | "busy" | "session">, at: Pick<ConversationNow, "look" | "room" | "elsewhere">): ConversationNow {
+function nowOf(whose: ReturnType<typeof whoseChat>, conversation: Pick<ConversationHeld, "jobs" | "busy" | "session">, copy: CopyShown | null, at: Pick<ConversationNow, "look" | "room" | "elsewhere">): ConversationNow {
   const { unknown, selectedAgent, gone, currentAgent } = whose;
   // In the background: one a turn still waits on is that turn's work, and its status says so already.
   const helpers = conversation.jobs.filter((job) => job.kind === "helper" && !job.waited).length;
@@ -152,7 +154,7 @@ function nowOf(whose: ReturnType<typeof whoseChat>, conversation: Pick<Conversat
   return {
     agentId: selectedAgent,
     agentName: unknown ? "" : currentAgent?.displayName || selectedAgent || "Agent",
-    status: gone ? { words: "Deleted" } : atWork ? { state: "working", ...helping, ...needs } : doing ? { state: doing.state, title: doing.title, ...(doing.detail ? { words: doing.detail } : {}), ...needs } : {},
+    status: copy ? { copy } : gone ? { words: "Deleted" } : atWork ? { state: "working", ...helping, ...needs } : doing ? { state: doing.state, title: doing.title, ...(doing.detail ? { words: doing.detail } : {}), ...needs } : {},
     gone,
     ...at,
     ...(conversation.session?.title !== undefined ? { title: conversation.session.title } : {}),
@@ -186,18 +188,27 @@ function useApprovalsHere({ busy, streaming, session, liveTurns }: Pick<Conversa
     retry: false,
   });
   const chatId = session?.chatId ?? liveTurns[0]?.chatId;
+  // What waited when this device last read it may have been answered since: counted in the menu, and not offered here.
+  const old = useCopyShown([["approvals"]]) !== null;
   // What an answer did — or that it changed nothing — is said by the hook, in a toast that outlives the card.
   const answer = useAnswerApproval();
   return {
-    requests: (query.data?.pending ?? []).filter((request) => askedHere(request, chatId, session?.gatewayId)),
+    requests: old ? [] : (query.data?.pending ?? []).filter((request) => askedHere(request, chatId, session?.gatewayId)),
     answering: answer.isPending,
     onAnswer: (request, decision) => answer.mutate({ request, decision }),
   };
 }
 
-export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, answers, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
+/** One conversation, drawn as soon as what this device keeps of it is on the page (`use-from-device.ts`). */
+export function Conversation(props: ConversationProps) {
+  const { sessionId, roomChatId } = props;
+  const drawn = useFromDevice(props, [{ sessionId, roomChatId }]);
+  return drawn ? <ConversationHere {...drawn} /> : null;
+}
+
+function ConversationHere({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, answers, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
-  const me = useMe();
+  const reader = useReader();
   const { room } = useRoom(roomChatId);
   useStateReadAgain();
 
@@ -210,7 +221,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   /** The agent's work notes: the plan kept in them is drawn over the box (`PlanStrip`). */
   const workNotes = useWorkNotes(sessionId);
 
-  const user = me.data?.user;
+  const user = reader?.user;
   /**
    * What to call them on screen: the same order the daemon uses for the agent's prompt — display name, then the account
    * they signed in with. Nothing is invented when both are empty.
@@ -234,7 +245,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const { selectedAgent, gone, currentAgent } = whose;
 
   /** An account that only looks: no message of theirs is taken, in any conversation, so no box is drawn for one. */
-  const looksOnly = me.data !== undefined && !canWrite(me.data);
+  const looksOnly = reader !== null && !canWrite(reader);
   const answeredHere = conversation.session?.writable ?? true;
   const writable = answeredHere && !looksOnly;
   /**
@@ -245,6 +256,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
    */
   const transcriptId = conversation.session?.id ?? sessionId ?? "";
   const approvals = useApprovalsHere(conversation);
+  // Until the daemon has answered for the conversation and for its agent: in a chat not begun, for the agent alone.
+  const copy = useCopyShown([transcriptKey({ sessionId, roomChatId })]) ?? chat.agentsCopy;
 
   const composerRef = useRef<ConversationComposerHandle>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -312,7 +325,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const elsewhere = !answeredHere && conversation.session ? { platform: conversation.session.gatewayId, app: conversation.session.app } : undefined;
   // In a room, and in a group on a chat app whose lines are kept, what was asked is a message of its own in the stream.
   const oldest = oldestLine(conversation.messages);
-  const now = nowOf(whose, conversation, { look: chat.looks.get(selectedAgent), room, elsewhere });
+  const now = nowOf(whose, conversation, copy, { look: chat.looks.get(selectedAgent), room, elsewhere });
 
   const streamAt: StreamContext = {
     elsewhere: elsewhere !== undefined,
@@ -326,7 +339,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   };
 
   return (
-    <div className="relative flex flex-col h-full w-full overflow-hidden">
+    <div className="relative flex flex-col h-full w-full overflow-hidden" data-copy={copy ? "" : undefined}>
       {header(now)}
 
       <div className="relative flex-1 min-h-0 flex overflow-hidden">

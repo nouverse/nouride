@@ -10,6 +10,7 @@ import type { AgentSummary } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
 import { looksOf } from "@/commons/cat/look";
 import type { Face } from "@/commons/components/chat/Avatars";
+import { useCopyShown } from "./use-from-device";
 
 export function useChatAgents() {
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
@@ -24,8 +25,10 @@ export function useChatAgents() {
     return look ? { id: agentId, name: nameOf(agentId), look } : null;
   };
   const faces = (ids: readonly string[]) => ids.map(faceOf).filter((face): face is Face => face !== null);
-  return { status, agents, orchestrator, looks, byId, nameOf, faceOf, faces };
+  /** Set while they are as this device kept them (`use-from-device.ts`), and what each does is not known yet. */
+  const agentsCopy = useCopyShown([["status"]]);
+  return { status, agents, agentsCopy, orchestrator, looks, byId, nameOf, faceOf, faces };
 }
 
 /** What a conversation reads of it: who the agents are, which answers when none is named, and each one's cat. */
-export type ChatAgents = Pick<ReturnType<typeof useChatAgents>, "agents" | "orchestrator" | "looks" | "nameOf">;
+export type ChatAgents = Pick<ReturnType<typeof useChatAgents>, "agents" | "agentsCopy" | "orchestrator" | "looks" | "nameOf">;

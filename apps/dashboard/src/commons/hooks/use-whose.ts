@@ -5,7 +5,7 @@
  * Missions; anyone else has nothing to pick, and the daemon answers them with their own whatever they ask.
  */
 
-import { isAdmin, useMe } from "@/commons/lib/session";
+import { isAdmin, useReader } from "@/commons/lib/session";
 import { useKept } from "@/commons/hooks/use-kept";
 
 /** What the daemon is asked (`?whose=`): `mine`, `everyone`, `person:<key>` or `unknown`. */
@@ -17,8 +17,7 @@ export type WhosePage = "chat" | "automations" | "missions";
 const isWhose = (value: unknown): value is Whose => value === "mine" || value === "everyone" || value === "unknown" || (typeof value === "string" && /^person:.+/.test(value));
 
 export function useWhose(page: WhosePage): { whose: Whose; setWhose: (next: Whose) => void; canPick: boolean } {
-  const me = useMe();
-  const admin = isAdmin(me.data ?? null);
+  const admin = isAdmin(useReader());
   const [kept, setKept] = useKept<Whose>(`nouride-${page}-whose`, "mine", isWhose);
   return { whose: admin ? kept : "mine", setWhose: setKept, canPick: admin };
 }

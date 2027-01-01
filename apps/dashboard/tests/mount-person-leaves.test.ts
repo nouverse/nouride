@@ -8,7 +8,9 @@
  */
 
 import { expect, test } from "bun:test";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { LiveEditOffer } from "@nouride/wire";
+import { forgetPerson } from "@/commons/lib/forget-person";
 import { offerLiveEdit, waitingLiveEdit } from "@/commons/lib/live-edit";
 import { answer, renderPage, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
@@ -70,6 +72,27 @@ test("another person's session taking this tab's place, with nobody signed out b
     await app.queryClient.invalidateQueries({ queryKey: ["me"] });
     await eventually(() => nothingOfThem(app), 3_000, "what the tab held of the first person gone");
     expect(app.location()).toBe("/agents");
+  });
+});
+
+test("what is on screen lets go of them at once, not when its list is next asked for", async () => {
+  const client = new QueryClient();
+  client.setQueryData(THEIRS, ["a conversation of theirs"]);
+  const drawn: unknown[] = [];
+  const stop = new QueryObserver(client, { queryKey: THEIRS, queryFn: () => new Promise<never>(() => {}), staleTime: Infinity }).subscribe((result) => void drawn.push(result.data));
+  forgetPerson(client);
+  await eventually(() => drawn.length > 0 && drawn.at(-1) === undefined, 1_000, "the screen told that it has nothing");
+  stop();
+  client.clear();
+});
+
+test("the same person under a new name keeps what their pages hold", async () => {
+  await renderPage("/agents", async (host, app) => {
+    await asTheFirstPerson(host, app);
+    answer({ "/auth/me": { status: 200, body: { ...ME, actor: "renamed", user: { ...ME.user, username: "renamed" } } } });
+    await app.queryClient.invalidateQueries({ queryKey: ["me"] });
+    await eventually(() => localStorage.getItem(KEPT)?.includes("renamed") === true, 3_000, "the gate answered with the new name");
+    expect(nothingOfThem(app)).toBe(false);
   });
 });
 

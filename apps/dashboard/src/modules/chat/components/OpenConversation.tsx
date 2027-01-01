@@ -14,7 +14,7 @@ import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { useRoom } from "@/commons/hooks/use-room";
 import { useChatAsks } from "@/commons/lib/chat-draft";
 import { RoomActionsProvider } from "@/commons/lib/message-acts";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { canWrite, useReader } from "@/commons/lib/session";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { useOpenChat } from "../hooks/use-open-chat";
 import { useRoomMoved } from "../hooks/use-room-moved";
@@ -49,7 +49,7 @@ export function OpenConversation(props: OpenProps) {
 function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen, readAs }: OpenProps) {
   const navigate = useNavigate();
   const asks = useChatAsks(sessionId);
-  const me = useMe();
+  const reader = useReader();
 
   const open = useOpenChat({
     sessionId,
@@ -84,7 +84,8 @@ function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen, readAs 
   };
 
   const roomEntry = roomChatId ? data.list.data?.rooms.find((one) => one.chatId === roomChatId) : undefined;
-  useRoomMoved(roomChatId, roomEntry?.at);
+  // From the daemon's own word of its row on: as this device kept it, the row had moved since in the meantime.
+  useRoomMoved(roomChatId, data.listCopy ? undefined : roomEntry?.at);
 
   /**
    * The model and effort picked for a conversation not begun, which go with its first message (`ChatChoice`). Another
@@ -92,7 +93,7 @@ function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen, readAs 
    */
   const [first, setFirst] = useState<FirstChoice>({});
   useEffect(() => setFirst({}), [agent, sessionId]);
-  const writes = canWrite(me.data ?? null);
+  const writes = canWrite(reader);
   const topics = useRoomTopics(roomChatId, data, writes);
 
   return (
@@ -115,7 +116,7 @@ function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen, readAs 
           roomChatId ? (
             <>
               {/* Its own for each room: gone from one to another, what was open or typed in the first is put away with it. */}
-              <RoomHeader key={roomChatId} room={now.room} row={roomEntry} data={data} onDelete={open.deleteRoom} deleting={open.deleting} />
+              <RoomHeader key={roomChatId} room={now.room} row={roomEntry} copy={now.status.copy} data={data} onDelete={open.deleteRoom} deleting={open.deleting} />
               {now.room ? topics.brief(now.room) : null}
             </>
           ) : (

@@ -19,7 +19,8 @@ import { useWhose } from "@/commons/hooks/use-whose";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { usePinnedGroups } from "../hooks/use-pinned";
 import { useSeen } from "@/commons/hooks/use-seen";
-import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
+import { FromDevice } from "@/commons/components/chat/FromDevice";
+import { canWrite, isAdmin, useReader } from "@/commons/lib/session";
 import { chatsView, groupKey, type ChatRow } from "../lib/chat-list";
 import { foldTopics } from "../lib/topics";
 import { EveryoneList } from "./EveryoneList";
@@ -57,7 +58,8 @@ export function ChatList({ data, open: opened, className, onOpened }: { data: Ch
   const [tab, setTab] = useState<"chats" | "groups">(opened.group ? "groups" : "chats");
   // An admin reads their own by default; everyone's, one person's or nobody known's when they pick it beside the search.
   const { whose, setWhose, canPick } = useWhose("chat");
-  const me = useMe().data ?? null;
+  const me = useReader();
+  const copy = data.listCopy ?? data.agentsCopy;
   const [query, setQuery] = useState("");
   const [pinnedGroups] = usePinnedGroups();
   const seen = useSeen();
@@ -113,6 +115,8 @@ export function ChatList({ data, open: opened, className, onOpened }: { data: Ch
       <div className="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-2 sm:px-4">
         <div className="flex items-center justify-between gap-2 px-1">
           <h1 className="font-display text-2xl font-medium tracking-tight text-base-content">Chats</h1>
+          {/* Beside a conversation its bar says it: here on a phone alone, where the list is the whole screen. */}
+          {copy ? <FromDevice copy={copy} className="mr-auto md:hidden" /> : null}
           <StartMenu data={data} />
         </div>
         <div className="flex items-center gap-2">

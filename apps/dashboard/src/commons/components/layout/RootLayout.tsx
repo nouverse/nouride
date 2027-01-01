@@ -7,6 +7,7 @@ import { Link, Outlet, useMatches, useNavigate, useRouterState } from "@tanstack
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft } from "lucide-react";
+import type { HealthPayload } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
 import { homeAppPageBack, inHomeApp } from "@/commons/lib/home-app";
 import { ReconnectingBanner, ReconnectingScreen, RestartedToast, RestartPendingBar } from "./Reconnecting";
@@ -14,6 +15,7 @@ import { NewBuildBar, UpdatedBanner, useNewBuildWaiting } from "./UpdatedBanner"
 import { ImageMovedBanner } from "./ImageMovedBanner";
 import { ProOffBar } from "./ProOffBar";
 import { bundleVersion, staleBundle } from "@/commons/lib/bundle";
+import { accountIn } from "@/commons/lib/last-session";
 import { chromelessPath, isAdmin, offersSignOut, useGate } from "@/commons/lib/session";
 import { useTheme } from "@/commons/lib/theme";
 import { useSignOut } from "@/commons/components/layout/sign-out";
@@ -35,6 +37,7 @@ import { SettingsBack } from "@/commons/components/layout/SettingsBack";
 import { Mascot } from "@/commons/components/brand/Mascot";
 import { shownCount, useNeedsYou } from "@/commons/hooks/use-needs-you";
 import { useMissionNotices } from "@/commons/hooks/use-mission-notices";
+import { useCopiesOnChats, useCopyShown } from "@/commons/hooks/use-from-device";
 import { watchTyping } from "@/commons/lib/unsaved";
 import { cn } from "@/commons/lib/utils";
 
@@ -147,7 +150,7 @@ export function RootLayout() {
   // minute is fine: it changes only with the binary or a flash.
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, staleTime: 60_000 });
   const onBox = isPairedBox(health.data);
-  const newBuild = useNewBuildWaiting();
+  useCopiesOnChats(onChats(pathname));
 
   useEffect(() => {
     // `href`, not `to`: the login form's address carries the page it goes on to (`?next=`).
@@ -188,9 +191,13 @@ export function RootLayout() {
 
   const chromeless = chromelessPath(pathname);
 
-  if (chromeless || fullScreen) return <BarePage offline={gate.offline} newBuild={newBuild} whole={fullScreen} />;
+  if (chromeless || fullScreen) return <BarePage offline={gate.offline} whole={fullScreen} />;
 
   const where = { admin: isAdmin(gate.principal), onBox };
+  // Drawn anew for another person: what a page holds of its own (a turn being written, a question open over it) is the
+  // last one's, and is in no cache that could be emptied of it.
+  const person = gate.principal ? accountIn(gate.principal) : "";
+  const page = <Outlet key={person} />;
   // On a phone a conversation is the whole screen (`chat-place.ts`).
   const chats = onChats(pathname);
   const compact = !laptop || menu.folded || viewFull;
@@ -260,9 +267,7 @@ export function RootLayout() {
         <ReconnectingBanner offline={gate.offline} />
         <RestartPendingBar />
         <RestartedToast />
-        {newBuild ? <NewBuildBar /> : !gate.offline && health.data && staleBundle(bundleVersion(), health.data.version) && <UpdatedBanner running={health.data.version} />}
-        {/* For whoever can change how the server runs: the image's new name is theirs to switch to. */}
-        {where.admin && health.data?.imageMovedTo && <ImageMovedBanner to={health.data.imageMovedTo} />}
+        <VersionBars health={health.data} offline={gate.offline} admin={where.admin} />
         {gate.principal?.proOff && pathname !== "/license" && <ProOffBar why={gate.principal.proOff} />}
 
         {/* A page fades in as it is drawn (`*:animate-fade`): its root is a new element when the page changes, and the
@@ -274,7 +279,7 @@ export function RootLayout() {
             {phoneHeader}
             <main className={cn("flex min-h-0 flex-1 flex-col overflow-hidden *:animate-fade", !phoneChat && TAB_BAR_SPACE)}>
               <PageTop pathname={pathname} admin={where.admin} className="mx-4 mt-2 sm:mx-6 lg:mx-8 lg:mt-4" />
-              <Outlet />
+              {page}
             </main>
           </>
         ) : fillsViewport ? (
@@ -286,7 +291,7 @@ export function RootLayout() {
                 does — a list scrolling inside a card inside a scrolling page, under a header, is a sliver there. */}
             <main className={`mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-2 sm:px-6 sm:pt-4 lg:h-full lg:p-8 ${HELD_BOTTOM} *:animate-fade lg:data-full:max-w-none lg:data-full:p-0`} data-full={viewFull ? "" : undefined}>
               <PageTop pathname={pathname} admin={where.admin} />
-              <Outlet />
+              {page}
             </main>
           </div>
         ) : (
@@ -294,7 +299,7 @@ export function RootLayout() {
             {phoneHeader}
             <main className={`mx-auto w-full max-w-6xl space-y-6 px-4 pt-2 sm:px-6 sm:pt-4 lg:p-8 ${PAGE_BOTTOM} *:animate-fade`}>
               <PageTop pathname={pathname} admin={where.admin} />
-              <Outlet />
+              {page}
             </main>
           </div>
         )}
@@ -302,8 +307,21 @@ export function RootLayout() {
 
       <TabBar pathname={pathname} more={moreOpen} onMore={() => setMoreOpen((open) => !open)} onTab={() => setMoreOpen(false)} phoneChat={phoneChat} />
       {/* A chat over every page but the one that is the chat: there the conversation is the page, and its box is at the foot. */}
-      {!chats && <FloatingChat pathname={pathname} />}
+      {!chats && <FloatingChat key={person} pathname={pathname} />}
     </div>
+  );
+}
+
+/** What is to be done about the version that runs, as the daemon says it now: this device may have kept the last one's. */
+function VersionBars({ health, offline, admin }: { health: HealthPayload | undefined; offline: boolean; admin: boolean }) {
+  const running = useCopyShown([["health"]]) ? undefined : health;
+  const newBuild = useNewBuildWaiting();
+  return (
+    <>
+      {newBuild ? <NewBuildBar /> : !offline && running && staleBundle(bundleVersion(), running.version) && <UpdatedBanner running={running.version} />}
+      {/* For whoever can change how the server runs: the image's new name is theirs to switch to. */}
+      {admin && running?.imageMovedTo && <ImageMovedBanner to={running.imageMovedTo} />}
+    </>
   );
 }
 
@@ -312,7 +330,8 @@ export function RootLayout() {
  * back to Nouride Home inside its content (`HomeAppLeave`). One that is the whole window (`whole`, an artifact full
  * screen) is held to it, and draws its own way back to the chat it came from.
  */
-function BarePage({ offline, newBuild, whole }: { offline: boolean; newBuild: boolean; whole: boolean }) {
+function BarePage({ offline, whole }: { offline: boolean; whole: boolean }) {
+  const newBuild = useNewBuildWaiting();
   return (
     <div className={cn("text-base-content selection:bg-primary/20", whole ? "bg-base-100 h-dvh overflow-hidden" : "bg-base-200/50 min-h-dvh *:animate-fade")}>
       <ReconnectingBanner offline={offline} />

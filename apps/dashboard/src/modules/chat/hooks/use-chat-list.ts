@@ -9,6 +9,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ChatListPayload } from "@nouride/wire";
 import { useChatAgents } from "@/commons/hooks/use-chat-agents";
+import { useCopyShown } from "@/commons/hooks/use-from-device";
 import { useWhose } from "@/commons/hooks/use-whose";
 import { api } from "@/commons/lib/api";
 
@@ -27,7 +28,9 @@ export function useChatList() {
     retry: false,
     refetchInterval: (query) => (working(query.state.data) ? BUSY_MS : IDLE_MS),
   });
-  return { ...agents, list, whose };
+  /** Set while the list is as this device kept it. */
+  const listCopy = useCopyShown([["chat-list", whose]]);
+  return { ...agents, list, listCopy, whose };
 }
 
 export type ChatListData = ReturnType<typeof useChatList>;

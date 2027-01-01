@@ -5,7 +5,7 @@
 
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { api } from "@/commons/lib/api";
 import { carried, differing, draftOf, type Draft } from "../lib/draft";
 import { baseOf } from "../lib/kept-draft";
@@ -21,6 +21,9 @@ export function useSavePage(id: string | null, loaded: Draft, editor: Editor, ke
   const latest = useRef(editor.draft);
   latest.current = editor.draft;
   const here = useRef(true);
+  // Where it was opened: on the way to another page, this one is drawn until that one has what it reads first.
+  const router = useRouter();
+  const at = useRef(router.state.location.pathname);
   useEffect(() => {
     here.current = true;
     return () => {
@@ -58,7 +61,7 @@ export function useSavePage(id: string | null, loaded: Draft, editor: Editor, ke
       // And a change the agent wrote to the one being made, still waiting: it was for this draft, which is over.
       over();
       // A person who has left the page is not taken back to it.
-      if (here.current) void navigate({ to: "/automations/$id", params: { id: saved } });
+      if (here.current && router.state.location.pathname === at.current) void navigate({ to: "/automations/$id", params: { id: saved } });
     },
     editor.sending,
   );

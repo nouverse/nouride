@@ -33,6 +33,7 @@ import { useDebounced } from "@/commons/hooks/use-debounced";
 import { useWhose } from "@/commons/hooks/use-whose";
 import { api } from "@/commons/lib/api";
 import { forgetBox } from "@/commons/lib/chat-box";
+import { forgetChat } from "@/commons/lib/device-copy";
 import { onDashboard, platformName } from "@/commons/lib/platform";
 import { canWrite, useMe, useWho } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
@@ -107,6 +108,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
     mutationFn: (id: string) => api.deleteSession(id),
     onSuccess: (_, id) => {
       forgetBox(who, { sessionId: id });
+      forgetChat({ sessionId: id });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       void queryClient.invalidateQueries({ queryKey: ["chat-list"] });
       // The one on screen leaves it, where its bar's Delete goes (`useOpenChat`).
