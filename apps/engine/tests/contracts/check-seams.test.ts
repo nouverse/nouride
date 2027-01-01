@@ -84,7 +84,7 @@ describe("the types kept on two sides", () => {
   });
 
   test("a version bumped on one side only is caught", () => {
-    const texts = drifted("packages/wa-bridge/src/protocol.ts", "BRIDGE_PROTOCOL_VERSION = 5;", "BRIDGE_PROTOCOL_VERSION = 6;");
+    const texts = drifted("packages/wa-bridge/src/protocol.ts", "BRIDGE_PROTOCOL_VERSION = 6;", "BRIDGE_PROTOCOL_VERSION = 7;");
     const { problems } = checkSeams(texts, only("the bridge protocol's version"));
     expect(problems.join("\n")).toContain("the bridge protocol's version");
   });
