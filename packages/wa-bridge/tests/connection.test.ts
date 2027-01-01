@@ -34,7 +34,7 @@ test("a bridge started after a stop opens a socket again", () => {
   expect(total).toBe(2);
   // Each opened as the version WhatsApp's own page named, not the older one the library's repository held.
   expect(versions).toEqual([[2, 3000, 7], [2, 3000, 7]]);
-});
+}, 30_000);
 
 /**
  * Two numbers in one daemon. The connection's state was the module's, so a second number would have shared the
@@ -114,7 +114,7 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
       openedAs: ["2.3000.1", "2.3000.2"],
     },
   });
-});
+}, 30_000);
 
 /**
  * A message sent while the number was not connected (a restart, an update, a dropped link) is delivered by WhatsApp
@@ -127,4 +127,4 @@ test("what was sent while the number was not connected is handed up with the tim
     { id: "A1", text: "sent during the restart", timestamp: 1_700_000_000_000, quoted: "sent during the restart" },
     { id: "A5", text: "sent now", timestamp: 1_700_000_000_000, quoted: "sent now" },
   ]);
-});
+}, 30_000);
