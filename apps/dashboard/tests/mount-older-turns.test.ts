@@ -12,7 +12,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ChatTurn, QuotedMessage, Transcript } from "@nouride/wire";
 import { borrowedGlobals, onClass } from "./borrowed-globals.ts";
 import { body, framed, shows } from "./message-harness.ts";
-import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, dom, type MountedApp, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { answered, chatPages, exchange, groupPages, line, NOW, ok, roomPages } from "./room-pages.ts";
 import { boxOf, contentOf, reads, scrolled, useWatchedGrowth, WatchedGrowth } from "./scroll-harness.ts";
 import { eventually } from "./wait.ts";
@@ -133,6 +133,12 @@ function asFirstSeen(id: string, then: () => void = () => {}): { drawn: string[]
   return first;
 }
 const isAsked = (times = 1) => eventually(() => asked.length === times, 3_000, `asked ${times} times for what is older, not ${asked.length}`);
+/** All of the newest part is there and one more turn is said: by then the page has done whatever drawing that part leads to. */
+async function goesOn(host: HTMLElement, { queryClient }: MountedApp, whole: Transcript): Promise<void> {
+  await shows(host, "asked-t11");
+  queryClient.setQueryData(["transcript", "ses_1"], { ...whole, turns: some(12, 41), more: at(12) });
+  await shows(host, "t41");
+}
 
 describe("a conversation as it opens", () => {
   const both = (turns: ChatTurn[]) => turns.flatMap(({ id }) => [`asked-${id}`, id]);
@@ -342,9 +348,11 @@ describe("a chat with more turns than its page opens on", () => {
 
   test("does not ask for them where what is new to its reader is all there", async () => {
     dom.localStorage.setItem("nouride-chat-seen", JSON.stringify({ since: NOW - 30 * 86_400_000, rows: { "agent:nouva": at(20) + 2_000 }, groups: 0 }));
-    answer(chat().pages);
-    await renderPage("/chat/ses_1", async (host) => {
+    const { pages, whole } = chat();
+    answer(pages);
+    await renderPage("/chat/ses_1", async (host, app) => {
       await eventually(() => body().textContent!.includes("20 new messages"), 4_000, "the line");
+      await goesOn(host, app, whole);
       expect([asked.length, older(host)?.dataset.older]).toEqual([0, "more"]);
     });
   });
@@ -359,11 +367,12 @@ describe("a chat with more turns than its page opens on", () => {
           return 800;
         },
       });
-    answer(chat().pages);
+    const { pages, whole } = chat();
+    answer(pages);
     restores.push(tall(1_700));
-    await renderPage("/chat/ses_1", async (host) => {
-      await shows(host, "t40");
-      expect(asked).toHaveLength(0);
+    await renderPage("/chat/ses_1", async (host, app) => {
+      await goesOn(host, app, whole);
+      expect([asked.length, older(host)?.dataset.older]).toEqual([0, "more"]);
     });
     restores.pop()!();
     restores.push(tall(1_500));
