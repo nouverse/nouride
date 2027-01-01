@@ -555,8 +555,8 @@ export async function wholeInstall() {
       [home.config.memory.dir, "/srv/nouride/memory"],
     ]);
     const asked = { session: ids.session, mission: work.working, automation: jobs.names[0]![0], watch: jobs.names[5]![0] };
-    /** A route, asked as whoever this cookie signs in. */
-    const request = (path: string, as: string | null = cookie) => app.request(`/api/control${path}`, { headers: as ? { cookie: as } : {} }, { clientAddress: "203.0.113.10" });
+    /** A route, asked as whoever this cookie signs in, with what else the request says. */
+    const request = (path: string, as: string | null = cookie, says: Record<string, string> = {}) => app.request(`/api/control${path}`, { headers: { ...says, ...(as ? { cookie: as } : {}) } }, { clientAddress: "203.0.113.10" });
     return { request, ctx, users, bench, home, names, asked, close };
   } catch (error) {
     close();

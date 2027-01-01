@@ -26,6 +26,7 @@ const READERS: Record<string, readonly [count: number, what: string]> = {
   "apps/engine/src/modules/tools/builtins/read-image.ts": [2, FILE],
   "apps/engine/src/modules/web/control/marks.ts": [1, OWN],
   "apps/engine/src/modules/web/control/mission-sent.ts": [1, REQUEST],
+  "apps/engine/src/modules/web/control/packed.ts": [1, OWN],
   "apps/engine/src/modules/web/control/payloads.ts": [1, REQUEST],
   "apps/engine/src/modules/web/control/routes/appliance.ts": [1, REQUEST],
   "apps/engine/src/modules/web/control/routes/chat-open.ts": [1, OWN],

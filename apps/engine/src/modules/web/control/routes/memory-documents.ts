@@ -12,7 +12,7 @@
  */
 
 import type { AgentNotes, Episode, EpisodeSummary, GraphShow, MemoryFacets, MemoryGraph, PersonSummary } from "@nouride/wire";
-import { gzipText, join, readTextFileIfExists, statFile } from "@nouride/runtime";
+import { join, readTextFileIfExists, statFile } from "@nouride/runtime";
 import type { EpisodeStatus } from "@/modules/memory/index.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -26,16 +26,6 @@ const GRAPH_MAX = 1500;
 /** Values per filter kind — a checklist ticked by hand, so far past anything a person picks. */
 const GRAPH_VALUES_MAX = 50;
 const STATUSES: readonly EpisodeStatus[] = ["raw", "summarized", "compacted"];
-
-/**
- * JSON, gzipped when the browser takes it — the graph and its facets are the two memory answers big
- * enough to matter on a phone link, a fifth of their size compressed. The daemon sits behind no proxy
- * that would do it.
- */
-function jsonGzipped(c: { req: { header(name: string): string | undefined }; json(body: unknown): Response; body(data: Uint8Array<ArrayBuffer>, status: 200, headers: Record<string, string>): Response }, body: unknown): Response {
-  if (!/\bgzip\b/.test(c.req.header("accept-encoding") ?? "")) return c.json(body);
-  return c.body(gzipText(JSON.stringify(body)) as Uint8Array<ArrayBuffer>, 200, { "content-type": "application/json; charset=utf-8", "content-encoding": "gzip", vary: "accept-encoding" });
-}
 
 export function registerMemoryDocumentRoutes(control: ControlApp, deps: ControlDeps): void {
   function refusal(principal: Parameters<typeof atLeast>[0]): [string, 403 | 501] | null {
@@ -164,14 +154,14 @@ export function registerMemoryDocumentRoutes(control: ControlApp, deps: ControlD
       limit,
       { show, ...(collections.length ? { collections } : {}), ...(document ? { document } : {}) },
     );
-    return jsonGzipped(c, graph satisfies MemoryGraph);
+    return c.json(graph satisfies MemoryGraph);
   });
 
   /** Every agent, person and tag the graph can be filtered by, with how many conversations have each. */
   control.get("/memory/facets", (c) => {
     const no = refusal(c.get("principal"));
     if (no) return c.json({ error: no[0] }, no[1]);
-    return jsonGzipped(c, deps.memory!.graphFacets() satisfies MemoryFacets);
+    return c.json(deps.memory!.graphFacets() satisfies MemoryFacets);
   });
 
   control.get("/memory/episodes/:id", async (c) => {

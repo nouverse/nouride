@@ -18,6 +18,7 @@ import { Hono } from "hono";
 import type { Principal } from "@/modules/users/auth.ts";
 import { controlGuard } from "./guard.ts";
 import { marked } from "./marks.ts";
+import { packed } from "./packed.ts";
 import type { ControlApp, ControlDeps, ControlEnv } from "./types.ts";
 import { registerSetupRoutes } from "./routes/setup.ts";
 import { registerFileRoutes } from "./routes/files.ts";
@@ -115,6 +116,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
     Bindings: ControlEnv;
   }>();
 
+  control.use("*", packed);
   control.use("*", marked);
   control.use("*", controlGuard(deps));
 
