@@ -6,6 +6,7 @@
  */
 
 import { expect, test } from "bun:test";
+import { onClass } from "./borrowed-globals.ts";
 import { AT_REST, card, floatButton } from "./floating-chat-harness.ts";
 import { before, box, browser, calm, farAway, forgetShape, line, LIST, NOTHING, ok, open, put, putAway, READ, readOnce, says, SHAPE, shapeDrawn, transcript, turn, useKeptChats } from "./kept-chats-harness.ts";
 import { answer, dom, WIRE } from "./mount-harness.ts";
@@ -345,6 +346,29 @@ test("a room deleted elsewhere is gone here too, where the daemon says there is 
     await eventually(() => says(host, "This room is not here any more"), 3_000, "said gone");
     await eventually(() => !browser.found().includes("answered in the room"), 2_000, "and not kept");
   });
+});
+
+test("Nouride Home's window is asked to hold on to it where the device runs out of room; a browser, which may ask its person, is not", async () => {
+  answer(READ);
+  const asked: string[] = [];
+  const opened = async (mark: string, keeps = true) => {
+    localStorage.setItem("nouride-keep-chats", JSON.stringify(keeps));
+    const giveBack = onClass(navigator, {
+      get userAgent() { return `Mozilla/5.0 (Linux; Android 15; wv) Chrome/131.0 Mobile Safari/537.36${mark}`; },
+      // A window that refuses it is no error to anybody.
+      get storage() { return { persist: () => (asked.push(mark || "a browser"), Promise.reject(new Error("refused"))) }; },
+    });
+    try {
+      await open("/chat/ses_1", (host) => eventually(() => says(host, "kept words"), 3_000, "the conversation, read"));
+    } finally {
+      giveBack();
+    }
+  };
+  await opened("");
+  await opened(" NourideHome/2", false);
+  expect(asked).toEqual([]);
+  await opened(" NourideHome/2");
+  expect(asked).toEqual([" NourideHome/2"]);
 });
 
 test("turned off on My Account, what was kept is removed and nothing more is; turned on again, it is kept again", async () => {

@@ -20,6 +20,7 @@ import { followAnswers, heldAnswer, holdAnswer, leaveAnswers } from "./answers";
 import { ApiError } from "./api.client";
 import { bundleVersion } from "./bundle";
 import { AROUND, askedOf, partsOf, placeAt, placeOf, transcriptKey, type ChatPlace, type Part } from "./chat-parts";
+import { inHomeApp } from "./home-app";
 import { dropChat, emptyStore, keepChat, keepFrame, keepOf, letGoOfStore, readStore, takeStore, type Held, type KeptParts, type Wanted } from "./device-store";
 import { accountIn, lastSession } from "./last-session";
 
@@ -248,7 +249,11 @@ export function keepOnDevice(queryClient: QueryClient): () => void {
 
 /** The daemon said who is signed in, to a question sent at `askedAt`: what is kept from here on is theirs. */
 export function keepFor(principal: Principal, askedAt: number): void {
-  if (keepsChats()) void takeStore(accountOf(principal), askedAt);
+  if (!keepsChats()) return;
+  void takeStore(accountOf(principal), askedAt);
+  // Not to be let go of when the device is short of room, where the app says that it may. A browser may put that as a
+  // question to its person, about a copy that costs one slow opening to lose, and is not asked.
+  if (inHomeApp()) void navigator.storage?.persist?.().catch(() => false);
 }
 
 /** A conversation deleted on this page: gone from this device as well, and not when it is next asked for. */
