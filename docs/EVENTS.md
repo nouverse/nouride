@@ -186,7 +186,9 @@ Two read routes still serve a turn's progress, and stay — decided for 0.7.11:
   computed view the stream does not carry — durations, running jobs, the newest turn even once it ended — and a
   0.7.10 tab left open across an update polls them, so they are **kept**, not merged into the stream: merging would
   move turn assembly into the browser, a change nothing planned asks for. They read the same rows the stream
-  writes (`turns.stepsSince`), so the two cannot disagree on a step.
+  writes (`turns.stepsSince`), so the two cannot disagree on a step. `?brief=1` on a session's (0.8.75) is for a page
+  that reads the history beside it: a newest turn that is over is named (`over`: its id, and the next `after`), and not
+  sent a second time.
 - **`GET /activity`** is gone since 0.8.0: 404. `nouride chat` follows the stream since 0.7.11; through 0.7.x the
   route answered an older CLI from the stream in its old shape. A `nouride chat` from before 0.7.11 pointed at a
   0.8.0 daemon (`NOURIDE_URL`) gets the 404, which it reads as a daemon older than itself.

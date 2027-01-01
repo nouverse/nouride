@@ -927,6 +927,28 @@ send it or empty the box, and with the conversation when you delete that.
 - **A message that could not be sent comes back to its box,** files and all, with the reason over it: its agent is asleep,
   or the connection dropped. If you are on another page by then, a notice says which chat it is in.
 
+### A chat you have read opens at once
+
+Your browser keeps the chats you opened last (0.8.75). Open one again, or reload the page, and its messages are there
+before Nouride has answered, also far from home or on a slow connection. A line at the top says how old they are, **As of
+14:05 · updating**, and goes as the answer comes. On a good connection you will hardly see it. With no connection it says
+**no connection**, and what was kept stays there to read.
+
+- **What is kept:** the newest messages of the 50 chats you opened last, your list of chats, and the names and counts
+  around it. Older messages and an agent's steps are read from Nouride as you ask for them.
+- **Until you sign out.** Signing out removes all of it from the browser. So does a sign-in that ran out, a week in which
+  you do not open the dashboard there, another account signing in, and Nouride's next version. A conversation you delete
+  goes at once; one deleted elsewhere goes as this browser hears of it.
+- **To keep none of it,** open **Settings → My Account** and turn off **Keep chats on this device**. What was kept is
+  removed, and chats open from Nouride alone, as they did before. Do this on a computer you share. The choice is that
+  browser's: each device has its own.
+- **It is a copy.** Your conversations are on the machine Nouride runs on, and what it answers takes the copy's place.
+
+Pictures and files are not part of it. The browser itself keeps the ones it has shown for up to a week, as it does on any
+site, and shows them again only to the sign-in that opened them. Clearing the browser's data removes those too.
+
+In **Nouride Home** it works the same way, and closing the app or updating it removes nothing.
+
 **Code in a reply.** A block of code is coloured by its language, in the theme's own colours, and has **Copy** at its
 top: the code goes to your clipboard as it was written. A block that names no language, or one Nouride does not colour,
 stays plain.
@@ -1019,6 +1041,10 @@ to the next, and "4 / 8" says where you are. Under a reply with two files or mor
 last one saying how many more there are ("+4"). A tile opens the set where it is, and a video plays there. One
 picture or one video alone is drawn as before, a video with its player in place.
 
+**Pictures come as you reach them** (0.8.75), two at a time and the nearest first, with a quiet shape in each one's place
+until then. A dozen photos no longer hold up the message you are sending. A video is fetched once you play it: in an
+album its tile says its name. A voice note says how long it is before you play it, a recording over 1 MB once you do.
+
 **Your chats are yours.** Each account sees its own: its conversations with each agent here, its private chats with the
 agents on Telegram, Discord and WhatsApp (by the person it is under People), the groups that person spoke in, and the
 rooms it made or spoke in. Two accounts talking to the same agent each have their own conversation. A viewer reads its
@@ -1034,6 +1060,9 @@ yours already (0.8.33). An automation's own conversation and a mission's follow 
 stays where you put it; a small arrow at the foot of the conversation takes you back to the newest message. Sending a
 message takes you there too, wherever you were reading. The chat that floats over other pages does the same, without
 the arrow.
+
+It opens with its newest part, and the older messages come as you scroll up, without moving what you are reading
+(0.8.75). An agent's steps stay folded with their count (**12 steps**) and are read when you open them.
 
 **An agent's chat** opens its latest conversation, to carry on where you left off. **History**, in its header, lists
 only that agent's conversations: the ones in the dashboard, and its private chats on chat apps, each saying where it is

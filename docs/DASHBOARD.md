@@ -351,6 +351,22 @@ card runs to the page's own margin at the window's foot, the floating chat's but
 scrolls ends with room to bring its last row clear (`HELD_END`). `tests/mount-page-scroll.test.ts`,
 `tests/sticky-bar.test.ts`, `tests/list-card.test.ts` and `tests/phone-layout.test.ts` hold these.
 
+**What a device keeps is a copy, and it says how old it is** (0.8.75). Away from home, a conversation read an hour ago
+opened on a skeleton until all of it had crossed the link again. Now the browser keeps the daemon's last answers and
+puts them in the query cache before the page is drawn, so a kept conversation and a fresh one are drawn by the same
+code. Four rules come with that:
+
+- The daemon's answer takes the copy's place whole. Nothing is merged, and a copy in doubt is thrown away: losing it
+  costs one slow opening.
+- A copy is drawn on Chats alone, under a line with its time. A list of things to decide, on a page of its own, is never
+  shown as it was some time ago.
+- Everything kept is one account's. A new part is named in `chat-parts.ts` and goes through `device-store.ts`, so that a
+  sign-out, an ended session and another account empty it with the rest. Never a second store beside it.
+- A picture in a conversation is a `QueuedPicture`, which takes its turn. An `<img>` of its own asks at once, and a dozen
+  of them take every connection the browser has.
+
+`tests/mount-device-copy.test.ts`, `tests/device-store.test.ts` and `tests/queued-pictures-only.test.ts` hold these.
+
 **Empty is a real value.** An account with no name set means nobody has said what to call them. The
 agent then uses no name at all, rather than falling back to the login handle. This is the fix for a
 real bug: setup used to ask "what should the agent call you", wrote the answer into a file every
@@ -429,6 +445,8 @@ reaches the daemon over HTTP only (`ARCHITECTURE.md` §3).
 | `src/commons/lib/unsaved.ts` | `useUnsaved(holds)`: a page says it holds something written and not saved, so nothing takes the person off it by itself |
 | `src/commons/components/ui/Markdown.tsx` | the deliberately small, HTML-free renderer: HTML written into a text is shown as an `html` block (`lib/html-run.ts`), never drawn in the page itself: a stored reply's is drawn in a sandboxed frame inside the reply (`HtmlFrame.tsx`) |
 | `src/commons/lib/api.ts` and `api.*.ts` | every control-API call, typed by `@nouride/wire`; cookie auth, same-origin |
+| `src/commons/lib/chat-parts.ts`, `chat-open.ts` | what a page of Chats is drawn from, each part with its query and its route, and the one request that asks for all of them as it opens |
+| `src/commons/lib/device-copy.ts`, `device-store.ts` | the chats this browser keeps: what of the daemon's answers is kept and drawn, and how it is held in IndexedDB and whose it is |
 | `src/commons/lib/session.ts` | the single description of who may be where, and the redirects |
 
 `session.ts` holds the redirect decision in one place on purpose. Spread across five components it

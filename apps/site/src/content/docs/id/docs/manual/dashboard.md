@@ -975,6 +975,30 @@ hapus.
 - **Pesan yang gagal terkirim kembali ke kotaknya,** lengkap dengan filenya, dan alasannya tampil di atasnya: agent-nya
   sedang tidur, atau koneksinya putus. Kalau waktu itu kamu sudah di halaman lain, sebuah notifikasi menyebut chat mana.
 
+### Chat yang pernah kamu baca langsung terbuka
+
+Browser kamu menyimpan chat yang terakhir kamu buka (0.8.75). Buka lagi salah satunya, atau muat ulang halamannya, dan
+pesan-pesannya sudah ada sebelum Nouride menjawab, juga waktu kamu jauh dari rumah atau koneksinya lambat. Satu baris di
+atas bilang pesan itu per jam berapa, **As of 14:05 · updating**, dan hilang begitu jawabannya datang. Di koneksi yang
+bagus kamu hampir gak akan melihatnya. Kalau gak ada koneksi, tulisannya **no connection**, dan yang tersimpan tetap bisa
+dibaca.
+
+- **Yang disimpan:** pesan-pesan terbaru dari 50 chat yang terakhir kamu buka, daftar chat kamu, serta nama dan angka di
+  sekitarnya. Pesan yang lebih lama dan langkah-langkah agent dibaca dari Nouride waktu kamu membukanya.
+- **Sampai kamu sign out.** Sign out menghapus semuanya dari browser. Begitu juga login yang sudah habis masanya, seminggu
+  tanpa membuka dashboard di situ, akun lain yang login di situ, dan versi Nouride berikutnya. Percakapan yang kamu hapus
+  langsung ikut hilang; yang dihapus dari tempat lain hilang begitu browser ini tahu.
+- **Kalau gak mau ada yang disimpan,** buka **Settings → My Account** dan matikan **Keep chats on this device**. Yang sudah
+  tersimpan dihapus, dan chat dibuka dari Nouride saja seperti dulu. Lakukan ini di komputer yang dipakai bersama. Pilihan
+  ini berlaku untuk browser itu saja: tiap perangkat punya pilihannya sendiri.
+- **Ini salinan.** Percakapanmu ada di mesin tempat Nouride jalan, dan jawabannya menggantikan salinan itu.
+
+Gambar dan file gak termasuk. Browser sendiri yang menyimpan gambar dan file yang pernah ditampilkannya sampai seminggu,
+seperti di situs mana pun, dan menampilkannya lagi cuma untuk login yang membukanya. Menghapus data browser ikut
+menghapusnya.
+
+Di **Nouride Home** cara kerjanya sama, dan menutup atau meng-update aplikasinya gak menghapus apa pun.
+
 **Kode di jawaban.** Blok kode diwarnai sesuai bahasanya, memakai warna tema, dan punya tombol **Copy** di atasnya:
 kodenya masuk clipboard persis seperti ditulis. Blok yang gak menyebut bahasa, atau bahasanya gak diwarnai Nouride,
 tetap polos.
@@ -1072,6 +1096,11 @@ empat, dan kotak terakhir bilang berapa lagi sisanya ("+4"). Menekan satu kotak 
 dan video diputar di sana. Satu gambar atau satu video saja digambar seperti sebelumnya, video dengan pemutarnya di
 tempat.
 
+**Gambar datang begitu kamu sampai di sana** (0.8.75), dua sekaligus dan yang terdekat dulu, dengan bentuk polos di
+tempatnya selama belum datang. Selusin foto gak lagi menahan pesan yang sedang kamu kirim. Video baru diambil waktu kamu
+memutarnya: di album, kotaknya menampilkan namanya. Pesan suara bilang berapa lama durasinya sebelum kamu putar, rekaman di
+atas 1 MB baru waktu kamu memutarnya.
+
 **Chat kamu milik kamu.** Tiap akun melihat miliknya sendiri: percakapannya dengan tiap agent di sini, chat pribadinya
 dengan agent di Telegram, Discord, dan WhatsApp (lewat orang yang jadi akun itu di People), grup tempat orang itu pernah
 bicara, dan room yang ia buat atau pernah bicara di dalamnya. Dua akun yang bicara dengan agent yang sama masing-masing
@@ -1086,6 +1115,10 @@ sendiri tidak ada di daftar itu: **Mine** memang sudah milikmu (0.8.33). Percaka
 posisinya tetap di tempat kamu berhenti; panah kecil di kaki percakapan membawamu kembali ke pesan terbaru. Mengirim
 pesan juga membawamu ke sana, di mana pun kamu sedang membaca. Chat yang melayang di halaman lain bekerja sama, tanpa
 panahnya.
+
+Yang dibuka duluan adalah bagian terbarunya, dan pesan yang lebih lama datang waktu kamu scroll ke atas, tanpa menggeser
+yang sedang kamu baca (0.8.75). Langkah-langkah agent tetap terlipat dengan jumlahnya (**12 steps**) dan dibaca waktu kamu
+membukanya.
 
 **Chat dengan agent** membuka percakapan terakhirnya, jadi kamu lanjut dari yang tadi. **History** di header-nya hanya
 berisi percakapan agent itu: yang di dashboard, dan chat pribadinya di aplikasi chat, masing-masing dengan asalnya.
