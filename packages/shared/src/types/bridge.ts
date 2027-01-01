@@ -12,7 +12,18 @@
  * Framing: newline-delimited JSON, one message per line, in both directions.
  */
 
-export const BRIDGE_PROTOCOL_VERSION = 5;
+export const BRIDGE_PROTOCOL_VERSION = 6;
+
+/**
+ * What a person sends that is neither words nor a file, as its platform said it: a place, people's contacts (`card` is
+ * a vCard, or its lines that say who it is of and how to reach them), a poll, a sticker that the phone draws as it
+ * plays and no picture is behind. A gateway says it in words (`commons/things.ts` there), the same for every platform.
+ */
+export type SentThing =
+  | { kind: "location"; latitude: number; longitude: number; name?: string; address?: string; live?: true }
+  | { kind: "contacts"; contacts: { name?: string; phone?: string; card?: string }[] }
+  | { kind: "poll"; question: string; options: string[]; several?: true }
+  | { kind: "sticker"; label?: string };
 
 /** Engine → bridge. */
 export type BridgeCommand =
@@ -53,6 +64,10 @@ export type BridgeEvent =
       quotedText?: string;
       /** Who wrote the quoted message. */
       quotedSender?: string;
+      /** (6) What was sent that is neither words nor a file; `text` is what was written with it. */
+      thing?: SentThing;
+      /** (6) The same of the message being replied to. */
+      quotedThing?: SentThing;
       /**
        * The sender's other address, where WhatsApp gave one: the phone number's behind a hidden id (`…@lid`), or
        * the hidden id behind a number. Access is asked about each.

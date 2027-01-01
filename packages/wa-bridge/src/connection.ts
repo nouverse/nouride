@@ -18,10 +18,11 @@ import makeWASocket, {
 import { proto } from "@whiskeysockets/baileys";
 import { ensureDir, join, linkTarget, listDir, openFileWriter, proxyAgentFor, readTextFileSync, removePath, statFile, writeBytesSync, type FileWriter } from "@nouride/runtime";
 import { parseKey, useEncryptedAuthState, type EncryptedAuthState } from "./auth.ts";
-import { heldRef, HeldFiles, type Held } from "./held.ts";
+import { heldRef, HeldFiles } from "./held.ts";
 import { idToSend, sentBefore, sentHere } from "./sent-here.ts";
 import { Quotes } from "./quotes.ts";
-import { editEvent, extensionFor, incoming, incomingEdit, mediaSize, messageEvent, selfIdsOf } from "./message.ts";
+import { editEvent, extensionFor, incoming, incomingEdit, isSticker, mediaSize, messageEvent, selfIdsOf } from "./message.ts";
+import { standStill } from "./still.ts";
 import { BRIDGE_PROTOCOL_VERSION, type BridgeEvent } from "./protocol.ts";
 import { ClientVersions } from "./client-version.ts";
 import type { Speaker } from "./say.ts";
@@ -594,11 +595,6 @@ export class Connection {
     return id;
   }
 
-  /** A file held for the daemon to ask for (`held.ts`). */
-  private hold(ref: string, entry: Held): void {
-    this.held?.hold(ref, entry);
-  }
-
   /**
    * A held file, downloaded now and saved in this number's own folder under a name of its own: where, for the daemon
    * to read and remove. Asked for again (two agents answering one message), it is downloaded again. Needs no socket:
@@ -623,6 +619,7 @@ export class Connection {
       } finally {
         await file.close();
       }
+      if (isSticker(entry.message)) standStill(path);
       return path;
     } catch (err) {
       removePath(path);
@@ -639,13 +636,13 @@ export class Connection {
     if (edited) return this.say.emit(editEvent(message, edited, selfIdsOf(this.socket?.user)));
     const found = incoming(message);
     if (!found) return;
-    this.quotes.keep(message.key, found.text.trim() ? found.text : `[${found.media?.kind}]`);
+    this.quotes.keep(message.key, found.text.trim() ? found.text : `[${found.media?.kind ?? found.thing?.kind}]`);
 
-    // Its file is named and held, not downloaded: the daemon asks for it once it has let the sender in.
+    // Its file is named and held (`held.ts`), not downloaded: the daemon asks for it once it has let the sender in.
     let media: Extract<BridgeEvent, { type: "message" }>["media"];
     if (found.media) {
       const ref = heldRef(message.key.id);
-      this.hold(ref, { message, at: Date.now(), mimeType: found.media.mimeType, ...(found.media.fileName ? { fileName: found.media.fileName } : {}) });
+      this.held?.hold(ref, { message, at: Date.now(), mimeType: found.media.mimeType, ...(found.media.fileName ? { fileName: found.media.fileName } : {}) });
       const size = mediaSize(message);
       media = {
         path: "",

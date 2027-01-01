@@ -427,6 +427,8 @@ interface Attachment {
 - **Deadline:** 30 seconds per file, from asking for it to its last byte, for the platform's lookup as well as the download. A file that takes longer is reported to the agent as not downloaded, and the chat's queue is not held behind it.
 - **Cleanup:** Attachments are swept with the conversation that mentions them, on `[retention] session_days` (default 30), at boot and daily — not by the cron scheduler, which schedules *user* work. A conversation somebody pinned keeps its files with the rest of it (§11.1). One deleted from the dashboard takes them along at once: the store's, the copies in the folder of an agent on a coding CLI, the uploads and the list (`pipeline/conversation-files.ts`, 0.8.75). A file whose stored name is still in another conversation, a schedule, a mission or its brief, or an artifact stays; so does a copy its agent changed. In a chat several of our agents share, what its list names goes with the last conversation there.
 - **Voice notes:** heard by the model when it takes audio, otherwise transcribed through `[media] transcribe_provider` when one is set.
+- **Stickers** (Telegram, and WhatsApp since 0.8.75): a picture, `image/webp`. One that moves is one still picture: the thumbnail Telegram keeps of it, and WhatsApp's first frame, taken out of the file as it is saved (`packages/wa-bridge/src/still.ts`). Its own file is an animation: one provider reads the first frame of such a file, another may refuse the request it is in.
+- **A place, a contact, a poll** (Telegram and WhatsApp, 0.8.75): no attachment but the message's text, in the same words on both (`packages/gateways/src/commons/things.ts`): `[Location: …]`, `[Contact: …]`, `[Poll: …]`, and the same where one is quoted. So is a sticker that WhatsApp's app draws itself (Lottie), which has no picture in its file. Most of it is written by somebody else than the sender, so each part is one line, cut to a length, with no square bracket of its own and no mention left in it: nothing on a card or in a poll addresses an agent. Of a card only the name, the company, the numbers and the e-mail addresses are read, and votes are not passed on. A live place is told once, where it was when it was sent: Telegram sends each move as an edit, and an edit with no words of its own is none. Who is answered, and what counts as outside content (§12.1), is as for any message with that text.
 
 ### 5.3 Outbound Message
 
@@ -478,7 +480,7 @@ Optional capabilities — editing a message, marking it read, publishing the com
   tag from the text, so without this the message would be dropped as empty.
 
 **Telegram:**
-- Use `grammy` with long polling; `mode = "webhook"` is refused at start. A poll asks for messages only (`allowed_updates: ["message"]`): edits, channel posts and member changes were fetched only to be dropped
+- Use `grammy` with long polling; `mode = "webhook"` is refused at start. A poll asks for what the adapter handles (`message`, `edited_message`, `callback_query`): channel posts and member changes were fetched only to be dropped
 - Support bot commands (`/new`, `/reset`, etc.), published to the bot's command menu
 - Typing indicator (`sendChatAction("typing")`) during LLM generation
 - Reply-to threading: in a group, a reply quotes the message that triggered it; a DM does not quote

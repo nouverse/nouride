@@ -15,14 +15,13 @@
  * pointer's.
  */
 
-import { clipTrimmed, oneLine, type MessageEnvelope, type OpenInPane } from "@nouride/shared";
+import { clipTrimmed, inert, oneLine, type MessageEnvelope, type OpenInPane } from "@nouride/shared";
 import { dirname, isAbsolute, join, nearestThere, realPathStrict, relative, statFile } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import { artifactOf, firstPage, pageIn, pageKind, pagesUnder, type PageKind } from "@/modules/web/artifact-pages.ts";
 import { dashboardLink, pagePath } from "@/modules/web/links.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
-import { inert } from "./messages.ts";
 
 type Pointers = Pick<SessionsPort, "activeArtifact" | "setArtifact">;
 

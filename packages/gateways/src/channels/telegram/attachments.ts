@@ -29,7 +29,7 @@ export interface TelegramMediaMessage {
   video?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };
   /** The round video a person records in the app. Always MP4, and always them talking. */
   video_note?: { file_id: string; duration?: number; file_size?: number };
-  sticker?: { file_id: string; file_size?: number; emoji?: string };
+  sticker?: { file_id: string; file_size?: number; emoji?: string; is_animated?: boolean; is_video?: boolean; thumbnail?: { file_id: string; file_size?: number } };
   animation?: { file_id: string; file_name?: string; mime_type?: string; file_size?: number };
   /** Present on a forwarded message. Only its presence is read. */
   forward_origin?: unknown;
@@ -137,14 +137,17 @@ export function telegramAttachments(message: TelegramMediaMessage): Attachment[]
   }
 
   // Stickers are images, and it matters: a sticker-only message is a real message a person sent,
-  // and dropping it makes the bot look like it ignored them.
+  // and dropping it makes the bot look like it ignored them. One that moves is an animation no model can be shown (a
+  // drawing, a clip): Telegram keeps a still picture of each beside it, and that is the one.
   if (message.sticker) {
+    const { emoji, is_animated, is_video, thumbnail } = message.sticker;
+    const picture = (is_animated || is_video) && thumbnail ? thumbnail : message.sticker;
     found.push({
       type: "image",
-      url: message.sticker.file_id,
+      url: picture.file_id,
       mimeType: "image/webp",
-      filename: message.sticker.emoji ? `sticker_${message.sticker.emoji}.webp` : "sticker.webp",
-      ...(message.sticker.file_size !== undefined ? { size: message.sticker.file_size } : {}),
+      filename: emoji ? `sticker_${emoji}.webp` : "sticker.webp",
+      ...(picture.file_size !== undefined ? { size: picture.file_size } : {}),
     });
   }
 

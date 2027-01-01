@@ -16,7 +16,7 @@
  *   person checks first and says whether it goes on (`turns/cut-calls.ts`), whether the daemon was stopped or died.
  */
 
-import { type ApprovalRequest, clip, type MessageEnvelope, oneLine } from "@nouride/shared";
+import { type ApprovalRequest, clip, inert, type MessageEnvelope, oneLine } from "@nouride/shared";
 import { scheduledWords } from "@/modules/cron/prompts.ts";
 import { cutLine, type CutCall, type CutKind } from "@/modules/turns/cut-calls.ts";
 import { personsWords } from "@/modules/turns/persons-words.ts";
@@ -24,7 +24,7 @@ import { SCHEDULED, type TurnRecord, type TurnsPort } from "@/modules/turns/turn
 import { firstId } from "./asleep.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
 import { INBOX_FRESH_MS } from "./inbox.store.ts";
-import { describeApprovalParams, inert } from "./messages.ts";
+import { describeApprovalParams } from "./messages.ts";
 
 const RESUME_PREFIX = "resume:";
 

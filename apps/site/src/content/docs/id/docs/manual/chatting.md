@@ -669,6 +669,25 @@ WhatsApp. Tiap file dicek dulu, jadi satu set sampai utuh atau tidak sama sekali
 dari satu pesan jadi satu album, paling banyak empat kotak dengan jumlah sisanya di kotak terakhir (0.8.50);
 semuanya terbuka sebagai satu set, dan **Download all** menyimpan file satu balasan sebagai satu `.zip` (0.8.39).
 
+### Stiker, lokasi, kontak, dan polling
+
+Di Telegram dan WhatsApp, semua ini sampai ke agent seperti pesan lainnya (0.8.75):
+
+| Yang kamu kirim | Yang diterima agent |
+|---|---|
+| Stiker | Gambarnya. Dari stiker yang bergerak, satu gambar diam |
+| Lokasi | Koordinatnya, ditambah nama dan alamat kalau itu sebuah tempat di peta |
+| Live location | Tempat yang ditunjukkannya waktu kamu mengirimnya. Agent gak diberi tahu waktu kamu berpindah |
+| Kontak | Nama, perusahaan, nomor telepon, dan alamat email. Foto, tanggal lahir, atau alamat rumah di kartunya gak diteruskan |
+| Polling | Pertanyaannya, pilihannya, dan apakah satu orang boleh memilih lebih dari satu. Hasil pemilihannya gak ikut |
+
+Gak satu pun bisa memuat tag. Di grup yang agent-nya cuma menjawab kalau di-tag, balas lokasinya dengan tag dan
+pertanyaanmu, atau kirim lokasinya sebagai balasan ke pesan agent itu. Nama agent di dalam polling atau di kartu
+kontak gak memanggilnya.
+
+Sebagian stiker WhatsApp adalah gambar yang diputar sendiri oleh ponsel, tanpa gambar di dalam file-nya. Agent diberi
+tahu bahwa stiker seperti itu dikirim, dan apa yang ditunjukkannya kalau WhatsApp menyebutkannya.
+
 ## Dari terminal
 
 ```bash

@@ -34,6 +34,8 @@ let versionHeld: Promise<void> | null = null;
 let versionAsks = 0;
 /** Downloads running at once, and the most there were. */
 const downloads = { live: 0, most: 0 };
+/** A sticker of two frames, as WhatsApp serves one. */
+const movingSticker = Buffer.from("UklGRrwAAABXRUJQVlA4WAoAAAASAAAAEwAAEwAAQU5JTQYAAAAAAAAAAABBTk1GRgAAAAAAAAIAAA0AAAwAAGQAAANWUDhMLQAAAC8NAAMQDzAewz0e8x/wUBMASMP2JAJR7N+CCJzuzw4R/Y/kasNPvP6fGF4tGQBBTk1GQgAAAAIAAAIAAAwAAAwAAGQAAABWUDhMKgAAAC8MAAMQDzCgQzE88x/wUBIAaMNHEoH+7ZDsq3WI6H8UNm+/8fK/sb25EA==", "base64");
 /** The groups a socket's number is in, where a step says; elsewhere the ask is never answered, as a slow network's. */
 let groupsOfNumber: Record<string, unknown> | null = null;
 mock.module("@whiskeysockets/baileys", () => ({
@@ -46,8 +48,12 @@ mock.module("@whiskeysockets/baileys", () => ({
   // Another version than the page's, as the library's repository holds on most days.
   fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 2], isLatest: true }),
   // A photo's bytes, as Baileys would have fetched them: a stream of them, a step apart, counted while they run.
-  downloadMediaMessage: async () =>
+  downloadMediaMessage: async (message: { message?: { stickerMessage?: unknown } }) =>
     (async function* () {
+      if (message.message?.stickerMessage) {
+        yield movingSticker;
+        return;
+      }
       downloads.live += 1;
       downloads.most = Math.max(downloads.most, downloads.live);
       await sleep(20);
@@ -77,7 +83,7 @@ const key = "a".repeat(64);
 
 /** A connection with the events it handed up, by type, and what it noted of its reconnects. */
 function number() {
-  const events: { type: string; status?: string; text?: string; reason?: string; media?: { path: string; kind?: string; held?: string; recorded?: true }; ids?: string[]; action?: string; chatId?: string; people?: { id: string }[] }[] = [];
+  const events: { type: string; status?: string; text?: string; reason?: string; media?: { path: string; kind?: string; held?: string; recorded?: true; fileName?: string }; ids?: string[]; action?: string; chatId?: string; people?: { id: string }[] }[] = [];
   const waits: { in_ms: number; attempt: number }[] = [];
   const notes: string[] = [];
   const connection = new Connection({
@@ -203,6 +209,13 @@ const recordings = [sound("m-voice", { audioMessage: { mimetype: "audio/ogg", pt
 newestOn(shopFirst.auth).fire("messages.upsert", { type: "notify", messages: recordings });
 await came(() => shop.events.filter((event) => event.type === "message").length === 3);
 seen.recorded = shop.events.splice(0).filter((event) => event.type === "message").map((event) => `${event.media?.kind}:${event.media?.recorded === true}`);
+
+// ── a sticker that moves, fetched: the picture it begins with, whole, under a picture's name
+newestOn(shopFirst.auth).fire("messages.upsert", { type: "notify", messages: [sound("m-sticker", { stickerMessage: { mimetype: "image/webp", isAnimated: true } })] });
+await heard(shop);
+const stickers = shop.events.splice(0).find((event) => event.type === "message")?.media;
+const sticker = await shop.connection.fetchMedia(stickers?.held ?? "").then((path) => ({ path, bytes: readFileSync(path) }), () => ({ path: "", bytes: Buffer.alloc(0) }));
+seen.aSticker = { kind: stickers?.kind, named: stickers?.fileName, saved: sticker.path.split(".").at(-1), frames: sticker.bytes.toString("latin1").split("ANMF").length - 1, begins: sticker.bytes.subarray(0, 4).toString(), bytes: sticker.bytes.byteLength };
 
 // ── both are told to restart at once: each reconnects, on its own timer
 newestOn(shopFirst.auth).fire("connection.update", closedToRestart);

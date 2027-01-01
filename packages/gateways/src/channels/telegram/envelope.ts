@@ -7,8 +7,10 @@
 
 import type { Message } from "grammy/types";
 import type { MessageEnvelope, MovedChats } from "@nouride/shared";
+import { wordsWith } from "../../commons/things.ts";
 import { telegramAttachments } from "./attachments.ts";
 import { filedAt } from "./moved.ts";
+import { telegramThing } from "./things.ts";
 
 /** This connection: its instance id, the bot it is once connected, and the chats that go by two ids. */
 export interface TelegramSelf {
@@ -78,9 +80,10 @@ export function displayName(from: { first_name?: string; last_name?: string; use
 }
 
 export function telegramEnvelope(message: Message, self: TelegramSelf): MessageEnvelope | null {
-  const { text, mentions, mentionsSelf } = telegramMentions(message, self.me);
+  const { text: words, mentions, mentionsSelf } = telegramMentions(message, self.me);
+  const text = wordsWith(words, telegramThing(message));
   const attachments = telegramAttachments(message);
-  // Text OR media OR a bare tag. A photo with no caption is a real message someone sent, and
+  // Text, or what was sent in place of it, OR media OR a bare tag. A photo with no caption is a real message someone sent, and
   // dropping it made the bot look like it ignored them — the sender got no reply and no error. A
   // bare `@this_bot` is the same: somebody addressed us without needing words.
   if (!text.trim() && attachments.length === 0 && !mentionsSelf) return null;
@@ -122,10 +125,11 @@ export function telegramEnvelope(message: Message, self: TelegramSelf): MessageE
  * message by its id, and the same edit delivered twice is the same id.
  *
  * Words only: an edit's file is not sent again. A person's edit only — a bot's is never one, and
- * our own edits of our progress lines would otherwise come back as edits. One that leaves no words is not one either.
+ * our own edits of our progress lines would otherwise come back as edits. One that leaves no words is not one either:
+ * a live place comes as an edit at each move and once more when it ends, with no words of its own, and is told once.
  */
 export function telegramEdit(message: Message, self: TelegramSelf): MessageEnvelope | null {
-  if (message.from?.is_bot) return null;
+  if (message.from?.is_bot || !(message.text ?? message.caption)?.trim()) return null;
   const said = telegramEnvelope(message, self);
   if (!said || !said.text.trim()) return null;
   const { attachments: _attachments, ...words } = said;
@@ -152,7 +156,7 @@ export function quotedContext(message: Message): { quotedText?: string; quotedSe
   const replied = message.reply_to_message;
   if (!replied) return {};
 
-  const quotedText = (replied.text ?? replied.caption ?? "").trim();
+  const quotedText = wordsWith((replied.text ?? replied.caption ?? "").trim(), telegramThing(replied));
   if (!quotedText) return {};
 
   const quotedSender =

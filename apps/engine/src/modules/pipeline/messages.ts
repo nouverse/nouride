@@ -18,6 +18,7 @@ import {
   commandAsked,
   fileOf,
   type ImageRefPart,
+  inert,
   joinLines,
   type MessageContent,
   type MessageEnvelope,
@@ -319,11 +320,6 @@ function withOrigin(envelope: MessageEnvelope): Attachment[] {
 export function outsideOf(envelope: Pick<MessageEnvelope, "forwarded" | "outsideContent">): { outsideContent?: string[] } {
   const named = [...new Set([...(envelope.forwarded ? ["a forwarded message"] : []), ...(envelope.outsideContent ?? [])])];
   return named.length > 0 ? { outsideContent: named } : {};
-}
-
-/** Without what makes text a mention: `@name`, and the platforms' `<@123>` markup. */
-export function inert(text: string): string {
-  return text.replace(/<[@#!][^<>\s]*>/g, "").replace(/@(?=[\p{L}\p{N}_])/gu, "");
 }
 
 /** At most this much of each part of a page is said: its address, what the dashboard calls it, what it is about. */

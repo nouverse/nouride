@@ -97,6 +97,19 @@ describe("telegramAttachments", () => {
     expect(found[0]?.filename).toContain("🐱");
   });
 
+  test("a sticker that moves is its still picture: its own file is an animation no model can be shown", () => {
+    const thumbnail = { file_id: "still", file_size: 5038, width: 128, height: 128 };
+    for (const moving of [{ is_animated: true }, { is_video: true }]) {
+      expect(telegramAttachments({ sticker: { file_id: "s", file_size: 5272, emoji: "😂", ...moving, thumbnail } })).toEqual([
+        { type: "image", url: "still", mimeType: "image/webp", filename: "sticker_😂.webp", size: 5038 },
+      ]);
+      // With none, the file it is, which the agent is told it cannot be shown.
+      expect(telegramAttachments({ sticker: { file_id: "s", ...moving } })[0]?.url).toBe("s");
+    }
+    // One that stands still is the larger picture of the two.
+    expect(telegramAttachments({ sticker: { file_id: "s", is_animated: false, is_video: false, thumbnail } })[0]?.url).toBe("s");
+  });
+
   test("keeps duration for voice, so the model can say how long it was", () => {
     expect(telegramAttachments({ voice: { file_id: "v", duration: 42 } })[0]?.duration).toBe(42);
   });

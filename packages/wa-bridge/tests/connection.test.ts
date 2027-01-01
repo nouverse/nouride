@@ -61,6 +61,8 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
     ownSendKept: true,
     // A voice note and a round video note are their sender speaking; a song they picked is a file.
     recorded: ["audio:true", "audio:false", "video:true"],
+    // A sticker that moves is saved as the picture it begins with: one file a model can be shown, whoever it is.
+    aSticker: { kind: "image", named: "sticker.webp", saved: "webp", frames: 0, begins: "RIFF", bytes: 66 },
     bothSaved: [true, true],
     // One reconnects on a socket of its own; the other's socket is not ended and still hands its messages up.
     aReconnect: { reconnected: true, shop: ["status:connecting"], home: ["message:for the home, after the shop reconnected"], shopsOldSocketEnded: true, homesSocketEnded: false, homeLinked: true },

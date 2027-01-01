@@ -7,7 +7,8 @@
  */
 
 import { isJidGroup, isJidNewsletter, normalizeMessageContent, proto, type WAMessage } from "@whiskeysockets/baileys";
-import type { BridgeEvent } from "./protocol.ts";
+import type { BridgeEvent, SentThing } from "./protocol.ts";
+import { drawnByPhone, thingIn } from "./things.ts";
 
 type MessageEvent = Extract<BridgeEvent, { type: "message" }>;
 
@@ -17,22 +18,32 @@ type MessageEvent = Extract<BridgeEvent, { type: "message" }>;
  * A file sent with a caption is `documentWithCaptionMessage.message.documentMessage`, a disappearing chat wraps every
  * message in `ephemeralMessage`, a view-once one in `viewOnceMessage`. Read at the top level, a captioned file had no
  * text and no media, and `incoming` dropped it without a word: a person had to send the file and then the message.
+ * Two wrappers Baileys leaves on: a sticker that the phone draws, and one version of a poll.
  */
-function contentOf(message: WAMessage): proto.IMessage | undefined {
-  return normalizeMessageContent(message.message);
+function unwrapped(message: proto.IMessage | null | undefined): proto.IMessage | undefined {
+  const content = normalizeMessageContent(message);
+  const under = content?.lottieStickerMessage?.message ?? content?.pollCreationMessageV4?.message;
+  return under ? normalizeMessageContent(under) : content;
+}
+
+const contentOf = (message: WAMessage): proto.IMessage | undefined => unwrapped(message.message);
+
+/** The words somebody wrote in a message, or with what it carries. */
+function wordsIn(content: proto.IMessage | undefined): string {
+  return (
+    content?.conversation ??
+    content?.extendedTextMessage?.text ??
+    content?.imageMessage?.caption ??
+    content?.videoMessage?.caption ??
+    content?.documentMessage?.caption ??
+    content?.locationMessage?.comment ??
+    content?.liveLocationMessage?.caption ??
+    ""
+  );
 }
 
 export function textOf(message: WAMessage): string {
-  const content = contentOf(message);
-  if (!content) return "";
-  return (
-    content.conversation ??
-    content.extendedTextMessage?.text ??
-    content.imageMessage?.caption ??
-    content.videoMessage?.caption ??
-    content.documentMessage?.caption ??
-    ""
-  );
+  return wordsIn(contentOf(message));
 }
 
 /**
@@ -63,18 +74,10 @@ export function contextInfoOf(message: WAMessage): {
 export function textOfContent(content: unknown): string {
   if (!content || typeof content !== "object") return "";
   // A quoted message can be a captioned file too.
-  const c = normalizeMessageContent(content as proto.IMessage) as Record<string, { text?: string; caption?: string; fileName?: string }> & {
-    conversation?: string;
-  };
-  return (
-    c.conversation ??
-    c.extendedTextMessage?.text ??
-    c.imageMessage?.caption ??
-    c.videoMessage?.caption ??
-    c.documentMessage?.caption ??
-    // A document with no caption still says something: its name is the only text there is.
-    (c.documentMessage?.fileName ? `[document: ${c.documentMessage.fileName}]` : "")
-  );
+  const quoted = unwrapped(content as proto.IMessage);
+  const fileName = quoted?.documentMessage?.fileName;
+  // A document with no caption still says something: its name is the only text there is.
+  return wordsIn(quoted) || (fileName ? `[document: ${fileName}]` : "");
 }
 
 /** A document's name as it was sent: the last part of it, so a name is never a path. */
@@ -108,6 +111,10 @@ export function mediaKind(message: WAMessage): Media | null {
     // `ptt`, push to talk, is what WhatsApp marks a voice note with. An audio file is the same message without it.
     return { kind: "audio", mimeType: content.audioMessage.mimetype ?? "audio/ogg", ...(content.audioMessage.ptt ? { recorded: true as const } : {}) };
   }
+  // A sticker is a picture somebody sent, one that moves too: it is fetched as the picture it begins with (`still.ts`).
+  if (content.stickerMessage && !drawnByPhone(content.stickerMessage)) {
+    return { kind: "image", mimeType: content.stickerMessage.mimetype ?? "image/webp", fileName: "sticker.webp" };
+  }
   if (content.documentMessage) {
     // Its name, too: the agent was told `01-file.bin` for a spreadsheet it had been asked to check.
     const fileName = documentName(content.documentMessage.fileName);
@@ -120,10 +127,13 @@ export function mediaKind(message: WAMessage): Media | null {
   return null;
 }
 
+/** Whether what a message carries is a sticker: a picture that may move. */
+export const isSticker = (message: WAMessage): boolean => Boolean(contentOf(message)?.stickerMessage);
+
 /** What a message's file says it weighs, in bytes, where it says. */
 export function mediaSize(message: WAMessage): number | undefined {
   const content = contentOf(message);
-  const media = content?.imageMessage ?? content?.videoMessage ?? content?.ptvMessage ?? content?.audioMessage ?? content?.documentMessage;
+  const media = content?.imageMessage ?? content?.videoMessage ?? content?.ptvMessage ?? content?.audioMessage ?? content?.stickerMessage ?? content?.documentMessage;
   const length = Number(media?.fileLength ?? NaN);
   return Number.isFinite(length) && length >= 0 ? length : undefined;
 }
@@ -147,18 +157,20 @@ export function extensionFor(mimeType: string, fileName?: string): string {
   return EXTENSIONS[mimeType] ?? named ?? "bin";
 }
 
-/** A message `incoming` let through: the chat it came from, its text, and the media it carries, if any. */
+/** A message `incoming` let through: the chat it came from, its text, and the media it carries or the thing it is, if any. */
 export interface Incoming {
   chatId: string;
   text: string;
   media: Media | null;
+  thing?: SentThing;
 }
 
 /**
  * The message, if it is one the engine is told about.
  *
  * Not one of our own: they come back on the same event, and answering them is how loops start. Not a status
- * broadcast, nor a post of a channel the account follows, which is nobody writing to it. And not one with nothing to say — no text and no media.
+ * broadcast, nor a post of a channel the account follows, which is nobody writing to it. And not one with nothing to
+ * say: no text, no media, and nothing else a person sends (`things.ts`).
  */
 export function incoming(message: WAMessage): Incoming | null {
   if (message.key.fromMe) return null;
@@ -166,8 +178,9 @@ export function incoming(message: WAMessage): Incoming | null {
   if (!chatId || chatId === "status@broadcast" || isJidNewsletter(chatId)) return null;
   const text = textOf(message);
   const media = mediaKind(message);
-  if (!text.trim() && !media) return null;
-  return { chatId, text, media };
+  const thing = thingIn(contentOf(message));
+  if (!text.trim() && !media && !thing) return null;
+  return { chatId, text, media, ...(thing ? { thing } : {}) };
 }
 
 /** An edit `incomingEdit` let through: where, what the message says now, the message it changes, and its content. */
@@ -248,6 +261,7 @@ export function messageEvent(
   const context = contextInfoOf(message);
   const mentions = (context?.mentionedJid ?? []).filter(Boolean) as string[];
   const quotedText = textOfContent(context?.quotedMessage ?? null);
+  const quotedThing = thingIn(unwrapped(context?.quotedMessage as proto.IMessage | null | undefined));
 
   return {
     type: "message",
@@ -262,9 +276,11 @@ export function messageEvent(
     ...(context?.stanzaId ? { replyTo: context.stanzaId } : {}),
     ...(mentions.length > 0 ? { mentions } : {}),
     ...(quotedText ? { quotedText } : {}),
+    ...(quotedThing ? { quotedThing } : {}),
     ...(context?.participant ? { quotedSender: context.participant } : {}),
     ...(selfIds.length > 0 ? { selfIds } : {}),
     ...(media ? { media } : {}),
+    ...(found.thing ? { thing: found.thing } : {}),
     // Words the sender passed on from another chat, not wrote: WhatsApp marks them on the same `contextInfo`.
     ...(context?.isForwarded ? { forwarded: true as const } : {}),
   };

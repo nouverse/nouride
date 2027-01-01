@@ -18,12 +18,12 @@
  *   once, instead of being refused in silence.
  */
 
-import { type ChatMessage, clipTrimmed, type ImageRefPart, type MessageEnvelope, oneLine } from "@nouride/shared";
+import { type ChatMessage, clipTrimmed, type ImageRefPart, inert, type MessageEnvelope, oneLine } from "@nouride/shared";
 import { formatDuration } from "@/modules/hooks/format.ts";
 import { AN_AGENTS_WORD } from "@/modules/missions/types.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { isEdit, steerEditHeader } from "./edit-rules.ts";
-import { folderNote, inert, pageNote, secretsNote, type HandleTools } from "./messages.ts";
+import { folderNote, pageNote, secretsNote, type HandleTools } from "./messages.ts";
 import { withQuotedContext } from "./quoted.ts";
 import type { ActiveTurn } from "./turn-context.ts";
 

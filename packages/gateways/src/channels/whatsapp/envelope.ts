@@ -4,6 +4,7 @@
  */
 
 import { createLogger, type Attachment, type BridgeEvent, type GatewayEvent, type MessageEnvelope } from "@nouride/shared";
+import { wordsWith } from "../../commons/things.ts";
 
 const log = createLogger("gateway.whatsapp");
 
@@ -17,9 +18,9 @@ export interface WhatsAppSelf {
 export const HELD_MEDIA = "wa-held:";
 
 export function whatsappEnvelope(event: Extract<BridgeEvent, { type: "message" }>, self: WhatsAppSelf): MessageEnvelope | null {
-  const text = event.text ?? "";
+  const text = wordsWith(event.text ?? "", event.thing);
   const hasMedia = Boolean(event.media);
-  // Text OR media. A photo with no caption is a real message someone sent.
+  // Text, or what was sent in place of it, OR media. A photo with no caption is a real message someone sent.
   if (!text.trim() && !hasMedia) return null;
 
   /**
@@ -45,7 +46,7 @@ export function whatsappEnvelope(event: Extract<BridgeEvent, { type: "message" }
    * and it silently broke every slash command sent as a reply — see `MessageEnvelope.quotedText`.
    * The pipeline composes it into what the model sees, after routing and command parsing.
    */
-  const quoted = event.quotedText?.trim();
+  const quoted = wordsWith(event.quotedText?.trim() ?? "", event.quotedThing);
 
   return {
     id: event.id,

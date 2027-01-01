@@ -642,6 +642,25 @@ WhatsApp. Every file is checked first, so a set arrives whole or not at all. In 
 and videos of one message are one album, four tiles at most with the count of the rest on the last (0.8.50);
 they open as one set, and **Download all** saves a reply's files as one `.zip` (0.8.39).
 
+### Stickers, places, contacts and polls
+
+On Telegram and WhatsApp an agent is told of these as of any other message (0.8.75):
+
+| You send | The agent gets |
+|---|---|
+| A sticker | Its picture. Of a sticker that moves, one still picture |
+| A place | Its coordinates, and the name and address when it is a place on the map |
+| A live location | The place it showed when you sent it. The agent is not told as you move |
+| A contact | The name, the company, the phone numbers and the e-mail addresses. A photo, a birthday or a home address on the card is not passed on |
+| A poll | The question, the options, and whether one person may pick several. Not the votes |
+
+None of them can carry a tag. In a group where the agent answers only when it is tagged, reply to the place with the
+tag and your question, or send it as a reply to something the agent said. An agent's name in a poll or on a card does
+not call it.
+
+Some of WhatsApp's stickers are drawings the phone plays by itself, with no picture in the file. The agent is told that
+one was sent, and what it shows when WhatsApp says so.
+
 ## From the terminal
 
 ```bash
