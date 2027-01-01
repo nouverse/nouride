@@ -1,7 +1,7 @@
 /**
  * What a conversation's artifacts are, for its header: the ones its turns made or changed (`artifactsIn`, read from the
- * transcript the conversation already holds) and the one it points at now (`active-artifact`). One count, one list, one
- * Let go: nothing is kept for them.
+ * transcript the conversation already holds, which names what its older turns made too: `Transcript.made`) and the one
+ * it points at now (`active-artifact`). One count, one list, one Let go: nothing is kept for them.
  *
  * The transcript is read as the conversation left it and never fetched from here: it is read again when a turn ends,
  * and so is the active page, which is when a page written is counted.
@@ -36,7 +36,8 @@ export function useConversationArtifacts(sessionId: string | undefined, agentId:
 
   const path = pointed.data?.path ?? null;
   const pointedKey = path === null ? null : keyOf({ agentId, path });
-  const items: ListedArtifact[] = artifactsIn(transcript.data?.turns ?? []).map((one) => ({ key: one.key, at: one.at, made: { how: one.how, when: one.when }, active: one.key === pointedKey, gone: one.gone }));
+  const wrote = [...(transcript.data?.made ?? []), ...(transcript.data?.turns ?? [])];
+  const items: ListedArtifact[] = artifactsIn(wrote).map((one) => ({ key: one.key, at: one.at, made: { how: one.how, when: one.when }, active: one.key === pointedKey, gone: one.gone }));
   // Pointed at, and written by no turn the transcript holds (an older one, a page opened from elsewhere): still listed,
   // so it can be let go of.
   if (path !== null && pointedKey !== null && !items.some((one) => one.active)) items.push({ key: pointedKey, at: { agentId, path }, made: null, active: true, gone: false });

@@ -21,69 +21,18 @@
  * says when that grew.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { ChatTurn } from "@nouride/wire";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { AT_REST, boxIn, card, floatButton, LAST_AGENT_KEY, sendIn } from "./floating-chat-harness.ts";
+import { boxOf, contentOf, laidOut, reads, scrolled, useWatchedGrowth, watching, WatchedGrowth } from "./scroll-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
 
-/** A `ResizeObserver` that keeps what it watches, and says it grew when the test says so. */
-class WatchedGrowth {
-  static all: WatchedGrowth[] = [];
-  readonly watching = new Set<Element>();
-  constructor(private readonly grew: () => void) {
-    WatchedGrowth.all.push(this);
-  }
-  observe(element: Element): void {
-    this.watching.add(element);
-  }
-  unobserve(element: Element): void {
-    this.watching.delete(element);
-  }
-  disconnect(): void {
-    this.watching.clear();
-  }
-  /** Whatever watches `element` is told it grew. */
-  static grow(element: Element): void {
-    for (const one of WatchedGrowth.all) if (one.watching.has(element)) one.grew();
-  }
-}
+useWatchedGrowth();
+afterEach(() => dom.localStorage.removeItem(LAST_AGENT_KEY));
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let real: unknown;
-beforeEach(() => {
-  real = globals.ResizeObserver;
-  globals.ResizeObserver = WatchedGrowth;
-  WatchedGrowth.all = [];
-});
-afterEach(() => {
-  globals.ResizeObserver = real;
-  dom.localStorage.removeItem(LAST_AGENT_KEY);
-});
-
-/** The box a conversation under `root` scrolls in, and its content: what holds the exchanges, and grows. */
-function boxOf(root: ParentNode | null): HTMLElement | null {
-  let at = (root?.querySelector("[data-agent]") ?? null) as HTMLElement | null;
-  while (at && !at.classList.contains("overflow-y-auto")) at = at.parentElement;
-  return at;
-}
-const contentOf = (box: HTMLElement | null) => [...(box?.children ?? [])].find((child) => child.querySelector("[data-agent]") !== null) as HTMLElement | undefined;
-const watching = (element: Element | null | undefined) => element != null && WatchedGrowth.all.some((one) => one.watching.has(element));
-/** The box as a browser would have laid it out: this tall inside, this much of it seen, scrolled this far. */
-function laidOut(box: HTMLElement, at: { height: number; seen: number; top: number }): void {
-  Object.defineProperty(box, "scrollHeight", { value: at.height, configurable: true });
-  Object.defineProperty(box, "clientHeight", { value: at.seen, configurable: true });
-  box.scrollTop = at.top;
-}
-/** The scroll a browser says after the view has moved, by a hand or by the page. */
-const scrolled = (box: HTMLElement) => box.dispatchEvent(new dom.Event("scroll") as unknown as Event);
-/** The reader moves the view to `top`, and the browser says so. */
-function reads(box: HTMLElement, at: { height: number; seen: number; top: number }): void {
-  laidOut(box, at);
-  scrolled(box);
-}
 const toNewest = (root: ParentNode | null) => (root?.querySelector('button[aria-label^="Go to the newest message"]') ?? null) as HTMLButtonElement | null;
 /** The content grows to `height`, with the view where it was: whether it then stands at the end. */
 function followed(box: HTMLElement, content: HTMLElement, height: number): boolean {

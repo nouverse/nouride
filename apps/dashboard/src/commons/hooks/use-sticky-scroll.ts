@@ -60,6 +60,11 @@ export interface StickyScroll {
   away: boolean;
   /** To the end now, and following again: `smooth` for a press the reader watches, at once for what they sent. */
   toEnd: (how?: "smooth") => void;
+  /**
+   * The view was moved to keep what the reader sees where it was, with something drawn above it (`KeepsPlace.tsx`).
+   * Told here, since further down than it was reads as a reader on their way back to the end.
+   */
+  kept: () => void;
 }
 
 export function useStickyScroll<T extends HTMLElement>(options: {
@@ -173,5 +178,9 @@ export function useStickyScroll<T extends HTMLElement>(options: {
     [container, land],
   );
 
-  return { left: place !== "end", away: place === "away", toEnd };
+  const kept = useCallback(() => {
+    if (container.current) last.current = viewOf(container.current);
+  }, [container]);
+
+  return { left: place !== "end", away: place === "away", toEnd, kept };
 }

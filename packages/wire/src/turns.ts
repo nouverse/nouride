@@ -50,7 +50,8 @@ export interface HandedOffTurn {
 export interface TurnRecordDetail {
   turn: { id: string; agentId: string; status: TurnStatus; prompt: string; quoted?: QuotedMessage[]; reply: string; cause?: TurnCause };
   calls: TurnModelCall[];
-  steps: Pick<TurnStep, "seq" | "kind" | "text">[];
+  /** All of them, whatever a transcript sent of them (`ChatTurn.folded`). */
+  steps: TurnStep[];
   contexts?: TurnContextLine[];
   delegated?: HandedOffTurn[];
 }

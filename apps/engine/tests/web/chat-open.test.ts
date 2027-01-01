@@ -74,8 +74,8 @@ describe("each part is what its own route answers the one who asks", () => {
     me: "/auth/me", setup: "/setup/state", status: "/status", chats: "/chat-list", approvals: "/approvals", access: "/access", gateways: "/gateways", drafts: "/skills/drafts",
     steps: "/automations/waiting", missions: "/missions", proposals: "/memory/proposals", knowledge: "/knowledge", automations: "/automations", commands: "/commands",
     ...(id === "room_1"
-      ? { transcript: "/rooms/room_1/turns", live: "/rooms/room_1/live", room: "/rooms/room_1", pins: "/rooms/room_1/pins" }
-      : { transcript: `/sessions/${id}/turns`, live: `/sessions/${id}/live?brief=1`, notes: `/sessions/${id}/notes`, choices: `/chat/choices?session=${id}`, artifact: `/sessions/${id}/artifact` }),
+      ? { transcript: "/rooms/room_1/turns?limit=30&steps=fold", live: "/rooms/room_1/live", room: "/rooms/room_1", pins: "/rooms/room_1/pins" }
+      : { transcript: `/sessions/${id}/turns?limit=30&steps=fold`, live: `/sessions/${id}/live?brief=1`, notes: `/sessions/${id}/notes`, choices: `/chat/choices?session=${id}`, artifact: `/sessions/${id}/artifact` }),
   });
 
   test.each([
@@ -153,7 +153,7 @@ describe("what did not change is named and not sent", () => {
     expect(Object.keys(payload.parts).sort()).toEqual(["chats", "live", "transcript"]);
     expect((payload.parts.transcript!.data as Transcript).turns.map((one) => one.reply)).toEqual(["Rumah-Tamu, for guests.", "It is on the router."]);
     expect(payload.parts.transcript!.mark).not.toBe(first.payload.parts.transcript!.mark);
-    const own = await install.request(`/sessions/${session}/turns`, readers.admin);
+    const own = await install.request(`/sessions/${session}/turns?limit=30&steps=fold`, readers.admin);
     expect(own.headers.get("x-nouride-mark")).toBe(payload.parts.transcript!.mark!);
   });
 

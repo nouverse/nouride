@@ -10,7 +10,8 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import type { TurnStatus, TurnStep } from "@nouride/wire";
 import { PathWords } from "@/commons/components/ui/FilePath";
-import { TurnRecord } from "@/commons/components/turns/TurnRecord";
+import { TurnRecord, useTurnRecord } from "@/commons/components/turns/TurnRecord";
+import { showsError } from "@/commons/lib/held-read";
 import {
   countedSteps,
   formatDuration,
@@ -157,6 +158,9 @@ function Reasoning({ text }: { text: string }) {
   );
 }
 
+/** An opened list, its steps in it or still on their way. */
+const OPENED = "mt-2 p-2 sm:p-3 rounded-2xl bg-base-200/50 border border-base-content/[0.08] text-xs font-mono space-y-2 max-w-xl";
+
 /** What a turn is made of, plus the model's working. Shared by both forms. */
 function Breakdown({
   steps,
@@ -171,7 +175,7 @@ function Breakdown({
   const visible = stepRows(steps);
 
   return (
-    <div className="mt-2 p-2 sm:p-3 rounded-2xl bg-base-200/50 border border-base-content/[0.08] text-xs font-mono space-y-2 max-w-xl">
+    <div className={OPENED}>
       {/* Why, then what: the reasoning reads as the plan the calls below carried out. */}
       {reasoning ? <Reasoning text={reasoning} /> : null}
 
@@ -191,6 +195,30 @@ function Breakdown({
   );
 }
 
+/** The list of a turn that was sent without its steps: read with its record as it is opened, and kept while the page is. */
+function FoldedSteps({ turnId, thinking }: { turnId: string; thinking: string | undefined }) {
+  const record = useTurnRecord(turnId);
+  if (record.data) return <Breakdown steps={record.data.steps} {...(thinking ? { thinking } : {})} />;
+  const failed = showsError(record);
+  return (
+    <div className={`${OPENED} flex flex-wrap items-center gap-x-2 font-sans text-base-content/65`} role="status" data-steps={failed ? "failed" : "reading"}>
+      {failed ? (
+        <>
+          These steps could not be read.
+          <button type="button" className="btn btn-ghost btn-xs rounded-lg by-finger:min-h-11" onClick={() => void record.refetch()}>
+            Try again
+          </button>
+        </>
+      ) : (
+        <>
+          <Loader2 size={13} className="animate-spin text-primary" aria-hidden="true" />
+          Reading its steps
+        </>
+      )}
+    </div>
+  );
+}
+
 /**
  * The finished pill.
  *
@@ -201,6 +229,7 @@ export function StepPill({
   turnId,
   status,
   steps,
+  folded,
   durationMs,
   toolCalls,
   iterations,
@@ -214,6 +243,8 @@ export function StepPill({
   turnId?: string;
   status: TurnStatus;
   steps: TurnStep[];
+  /** How many it took, where they are read as the list is opened (`ChatTurn.folded`). */
+  folded?: number | undefined;
   durationMs?: number;
   toolCalls: number;
   iterations?: number;
@@ -224,7 +255,8 @@ export function StepPill({
   error?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const counted = countedSteps(steps).length || toolCalls;
+  const counted = folded || countedSteps(steps).length || toolCalls;
+  const isFolded = folded !== undefined && turnId !== undefined;
   /**
    * What it took, said only when it took something: "0 steps" on every plain answer read as a glitch. With no steps it
    * is the mark and the time, "✓ 4s"; with neither (a turn from before durations were kept), "details", so the pill
@@ -270,7 +302,7 @@ export function StepPill({
 
       {open && (
         <>
-          <Breakdown steps={steps} {...(thinking ? { thinking } : {})} />
+          {isFolded ? <FoldedSteps turnId={turnId} thinking={thinking} /> : <Breakdown steps={steps} {...(thinking ? { thinking } : {})} />}
           {(model || error || iterations !== undefined) && (
             // Meta lines are prose: they wrap between words and break a word only when one is wider than the line —
             // `break-all` cut "20 out" into "20 o / ut" on a phone (0.8.12). It is kept for a step's command and a path.
@@ -299,7 +331,7 @@ export function StepPill({
           {/* Read only once opened: a transcript of a hundred turns asks the daemon for none of it. */}
           {turnId && (
             <div className="mt-1.5 max-w-xl text-[10px] font-mono text-base-content/65 [overflow-wrap:anywhere]">
-              <TurnRecord turnId={turnId} />
+              <TurnRecord turnId={turnId} isQuiet={isFolded} />
             </div>
           )}
         </>

@@ -86,6 +86,18 @@ function recordPuts(answers: ActiveArtifact[]) {
   return { puts, restore: () => void (globalThis.fetch = spy) };
 }
 
+test("an artifact that only older turns wrote is counted and listed, and those turns are not read for it", async () => {
+  const [menu, , deck] = THREE;
+  const made = [{ steps: menu!.steps, startedAt: menu!.startedAt, endedAt: menu!.endedAt }];
+  answer({ ...served(THREE, pointed(null)), "/sessions/ses_1/turns?limit=30&steps=fold": ok({ ...transcript, turns: [deck], more: deck!.startedAt, made }) });
+  await renderPage("/chat/ses_1", async () => {
+    await openList();
+    expect([one("[data-chat-artifacts-count]")!.textContent, rows().map((row) => row.getAttribute("data-chat-artifact"))]).toEqual(["2", [DECK_PAGE, MENU_PAGE]]);
+    // As it was made, and not as a turn nobody has read changed it since.
+    expect(rows()[1]!.querySelectorAll("span.block")[1]!.textContent).toBe("Made 1 h ago");
+  });
+});
+
 test("no button where the conversation made no artifact", async () => {
   answer(served([turn("turn_a", NOW - 1_000, [])], pointed(null)));
   const seen = { button: true as boolean };

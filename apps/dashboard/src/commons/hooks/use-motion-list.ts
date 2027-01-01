@@ -36,7 +36,7 @@ interface Memory<T> {
 const fresh = <T>(scope: unknown): Memory<T> => ({ scope, seen: null, arrived: new Set(), drawn: [], leaving: new Map() });
 
 /** The items with their motion, and what was drawn and is gone now put back where it was, leaving. */
-function draw<T>(memory: Memory<T>, present: Map<string, T>, shown: (item: T) => boolean, opensEmpty: boolean): Moving<T>[] {
+function draw<T>(memory: Memory<T>, present: Map<string, T>, { shown, still, opensEmpty }: Required<Pick<How<T>, "shown" | "still" | "opensEmpty">>): Moving<T>[] {
   const seen = memory.seen ?? (opensEmpty ? new Set<string>() : null);
   // What is gone waits to be put back before the next one that stays, or at the end.
   const before = new Map<string, Moving<T>[]>();
@@ -52,10 +52,18 @@ function draw<T>(memory: Memory<T>, present: Map<string, T>, shown: (item: T) =>
   for (const [key, item] of present) {
     entries.push(...(before.get(key) ?? []));
     if (!shown(item)) continue;
-    const arrived = seen !== null && (memory.arrived.has(key) || !seen.has(key));
+    const arrived = seen !== null && (memory.arrived.has(key) || (!seen.has(key) && !still(item)));
     entries.push({ key, item, motion: arrived ? ENTER : "" });
   }
   return [...entries, ...waiting];
+}
+
+interface How<T> {
+  shown?: (item: T) => boolean;
+  /** What is no news where it comes in later, as the older messages of a conversation: drawn in place, with no motion. */
+  still?: (item: T) => boolean;
+  scope?: unknown;
+  opensEmpty?: boolean;
 }
 
 /**
@@ -66,22 +74,22 @@ function draw<T>(memory: Memory<T>, present: Map<string, T>, shown: (item: T) =>
 export function useMotionList<T>(
   items: readonly T[] | undefined,
   keyOf: (item: T) => string,
-  { shown = () => true, scope = null, opensEmpty = false }: { shown?: (item: T) => boolean; scope?: unknown; opensEmpty?: boolean } = {},
+  { shown = () => true, still = () => false, scope = null, opensEmpty = false }: How<T> = {},
 ): Moving<T>[] {
   const memory = useRef<Memory<T>>(fresh(scope));
   const [, redraw] = useState(0);
   const current = memory.current.scope === scope ? memory.current : fresh<T>(scope);
   const present = items === undefined ? null : new Map(items.map((item) => [keyOf(item), item] as const));
-  const entries = present === null ? current.drawn : draw(current, present, shown, opensEmpty);
+  const entries = present === null ? current.drawn : draw(current, present, { shown, still, opensEmpty });
 
   useEffect(() => {
     memory.current = current;
     if (present === null) return;
     if (current.seen === null) current.seen = new Set(opensEmpty ? [] : present.keys());
-    for (const key of present.keys()) {
+    for (const [key, item] of present) {
       if (current.seen.has(key)) continue;
       current.seen.add(key);
-      current.arrived.add(key);
+      if (!still(item)) current.arrived.add(key);
     }
     current.drawn = entries;
     for (const key of current.leaving.keys()) if (present.has(key)) current.leaving.delete(key);

@@ -12,7 +12,9 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Pin, PinOff } from "lucide-react";
 import type { ChatListGroup, ChatTurn, LiveTurn } from "@nouride/wire";
 import { GroupAvatar } from "@/commons/components/chat/Avatars";
+import { KeepsPlace } from "@/commons/components/chat/KeepsPlace";
 import { BETWEEN_MESSAGES } from "@/commons/components/chat/MessageRow";
+import { OlderLine } from "@/commons/components/chat/OlderLine";
 import { Messages } from "@/commons/components/chat/Messages";
 import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
 import { ReadOnlyNote } from "@/commons/components/chat/ReadOnlyNote";
@@ -21,6 +23,7 @@ import { ListLoading } from "@/commons/components/ui/Spinner";
 import { EmptyState } from "@/commons/components/ui/ui";
 import { useCopyShown, useFromDevice } from "@/commons/hooks/use-from-device";
 import { FromDevice } from "@/commons/components/chat/FromDevice";
+import { useGoingUp, useOlderTurns } from "@/commons/hooks/use-older-turns";
 import { useStickyScroll } from "@/commons/hooks/use-sticky-scroll";
 import { api } from "@/commons/lib/api";
 import { platformName, roomWord } from "@/commons/lib/platform";
@@ -98,13 +101,16 @@ function GroupHere({ group, data, lastSeen, readAs }: ViewProps) {
       refetchInterval: group.working ? 1_500 : false,
     })),
   });
+  const { whole, older } = useOlderTurns(key, group.sessions.map(({ sessionId }, at) => ({ place: { sessionId }, newest: transcripts[at]?.data })));
   // A tag in what was said there, read as the agent it tags: `<@1001…>` on Discord is `@Nexa` here (`readTags`).
   const untag = readTags(group.tags, data.nameOf);
-  const turns: ChatTurn[] = transcripts.flatMap((query) => query.data?.turns ?? []).map((turn) => ({ ...turn, prompt: untag(turn.prompt), reply: untag(turn.reply) }));
+  const turns: ChatTurn[] = whole.flatMap((side) => side?.turns ?? []).map((turn) => ({ ...turn, prompt: untag(turn.prompt), reply: untag(turn.reply) }));
   // What people said there, kept by each of our bots' connections: one line once, whichever kept it (`groupStream`).
-  const said = transcripts.flatMap((query) => query.data?.messages ?? []).map((message) => ({ ...message, text: untag(message.text) }));
+  const said = whole.flatMap((side) => side?.messages ?? []).map((message) => ({ ...message, text: untag(message.text) }));
   const running = lives.flatMap((query) => (group.working && query.data?.turn?.status === "running" ? [{ ...query.data.turn, reply: untag(query.data.turn.reply ?? "") } as LiveTurn] : []));
-  const stream = groupStream(turns, running, said);
+  // Each agent's side begins at a time of its own: what is from before the last of them would stand there unanswered.
+  const began = older.left ? older.from! : 0;
+  const stream = groupStream(turns, running, said).filter((entry) => entry.at >= began);
   const loading = transcripts.some((query) => query.isPending);
   // Read since it was opened: until then it is as this page last had it (`use-stream-marks.ts`).
   const loaded = transcripts.every((query) => query.isFetchedAfterMount && query.isSuccess);
@@ -112,6 +118,7 @@ function GroupHere({ group, data, lastSeen, readAs }: ViewProps) {
   const scroll = useStickyScroll({ container: scrollRef, content: streamRef, resetKey: key });
   const entries = stream.map((entry) => (entry.kind === "turn" ? turnMarked(entry.turn, entry.at, entry.live) : lineMarked(entry.at)));
   const { days, unread } = useStreamMarks(entries, lastSeen, { away: scroll.left, scope: key, loaded, readAs });
+  useGoingUp(older, { box: scrollRef, away: scroll.left, lastSeen });
   const newFrom = (index: number) => (unread?.index === index ? unread.count : undefined);
 
   const copy = useCopyShown(group.sessions.map((session) => ["transcript", session.sessionId]));
@@ -157,6 +164,9 @@ function GroupHere({ group, data, lastSeen, readAs }: ViewProps) {
           ) : stream.length === 0 ? (
             <EmptyState pose="sleeping" title="Nothing said here yet" description={`What people say in this ${roomWord(group.platform)} on ${app}, and what the agents answer, shows here.`} />
           ) : (
+            <>
+            <OlderLine older={older} />
+            <KeepsPlace box={scrollRef} first={`${older.left} ${stream[0]?.key}`} onKept={scroll.kept}>
             <Messages last={lastSaid(stream, saidIn)}>
             {/* People on the left under their names: in a group on a chat app, none of it is the reader's own. */}
             {/* And a line where each day begins, in the reader's own time zone (`day-lines.ts`). */}
@@ -172,8 +182,10 @@ function GroupHere({ group, data, lastSeen, readAs }: ViewProps) {
                 )}
               </Fragment>
             ))}
-            {stream.every((entry) => entry.kind === "message") ? <p className="text-center text-xs text-base-content/65">No agent has said anything here yet.</p> : null}
+            {stream.every((entry) => entry.kind === "message") && !older.left ? <p className="text-center text-xs text-base-content/65">No agent has said anything here yet.</p> : null}
             </Messages>
+            </KeepsPlace>
+            </>
           )}
         </div>
       </div>

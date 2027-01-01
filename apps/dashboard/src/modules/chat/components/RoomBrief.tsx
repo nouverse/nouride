@@ -42,8 +42,8 @@ interface RoomBriefProps {
   isFolded: boolean;
   /** Absent, as starting a topic is, for an account that only looks. */
   onUnpin: ((messageId: string) => void) | undefined;
-  /** Shows the message in the chat. False: it is not on the page. */
-  onGoTo: (messageId: string) => boolean;
+  /** Shows the message in the chat, an older one once it is read. False: it is not there. */
+  onGoTo: (messageId: string) => Promise<boolean>;
   onNewTopic: (() => void) | undefined;
   onAllTopics: () => void;
 }
@@ -100,6 +100,7 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="px-2 py-3
 function Pins({ pins, nameOf, onUnpin, onGoTo }: { pins: RoomPin[]; nameOf: (agentId: string) => string } & Pick<RoomBriefProps, "onUnpin" | "onGoTo">) {
   /** Read here, whole: its message is not on the page to go to. */
   const [read, setRead] = useState<string | null>(null);
+  const press = async (id: string) => setRead(read === id || (await onGoTo(id)) ? null : id);
   if (pins.length === 0) return <Empty>{onUnpin ? "Nothing pinned yet. Press … under a message, or hold it on a phone, then press Pin." : "Nothing pinned yet."}</Empty>;
   return (
     <ul className="pt-1">
@@ -108,7 +109,7 @@ function Pins({ pins, nameOf, onUnpin, onGoTo }: { pins: RoomPin[]; nameOf: (age
         const whole = read === pin.id;
         return (
           <li key={pin.id} className="flex items-start">
-            <button type="button" className={cn(ROW, "min-w-0 flex-1")} onClick={() => setRead(whole || onGoTo(pin.id) ? null : pin.id)}>
+            <button type="button" className={cn(ROW, "min-w-0 flex-1")} onClick={() => void press(pin.id)}>
               <Pin size={15} className="shrink-0 text-secondary" aria-hidden="true" />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-xs font-semibold text-base-content/80">

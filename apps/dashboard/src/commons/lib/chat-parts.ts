@@ -49,20 +49,20 @@ export const WHO: readonly AskedPart[] = [
 
 export const transcriptKey = ({ sessionId, roomChatId }: ChatPlace): QueryKey => (roomChatId ? ["transcript", "room", roomChatId] : ["transcript", sessionId]);
 
-/** What a conversation is drawn from, its transcript first. */
+/** What a conversation is drawn from, its transcript first: the newest of its turns, their steps folded (`older-turns.ts`). */
 export function partsOf(place: ChatPlace): readonly [Part, ...Part[]] {
   const key = transcriptKey(place);
   if (place.roomChatId) {
     const id = encodeURIComponent(place.roomChatId);
     return [
-      { name: "transcript", key, path: `${control}/rooms/${id}/turns` },
+      { name: "transcript", key, path: `${control}/rooms/${id}/turns?limit=30&steps=fold` },
       { name: "room", key: ["rooms", place.roomChatId], path: `${control}/rooms/${id}` },
       { name: "pins", key: ["rooms", place.roomChatId, "pins"], path: `${control}/rooms/${id}/pins` },
     ];
   }
   const id = encodeURIComponent(place.sessionId ?? "");
   return [
-    { name: "transcript", key, path: `${control}/sessions/${id}/turns` },
+    { name: "transcript", key, path: `${control}/sessions/${id}/turns?limit=30&steps=fold` },
     { name: "notes", key: ["notes", place.sessionId], path: `${control}/sessions/${id}/notes` },
     { name: "choices", key: ["chat-choices", place.sessionId], path: `${control}/chat/choices?session=${id}` },
     { name: "artifact", key: ["active-artifact", place.sessionId], path: `${control}/sessions/${id}/artifact` },

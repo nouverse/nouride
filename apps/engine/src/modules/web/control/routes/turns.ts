@@ -8,6 +8,7 @@
 import type { TurnRecordDetail } from "@nouride/wire";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { conversationFor } from "../conversation.ts";
+import { withDurations } from "@/modules/turns/transcript.ts";
 import { readerOf, type Reader } from "../whose.ts";
 
 /** Turns a list asks for, at most. Newest first, so the bound only ever cuts the old end. */
@@ -37,6 +38,6 @@ export function registerTurnRoutes(control: ControlApp, deps: ControlDeps): void
     if (!found || !readable(deps, readerOf(c.get("principal"), deps.ctx.config.people), found.turn.id)) {
       return c.json({ error: `no turn ${id}`, note: "`nouride turns` lists the newest; a shortened id has to name one turn", plain: "That record is not there any more." }, 404);
     }
-    return c.json(found satisfies TurnRecordDetail);
+    return c.json({ ...found, steps: withDurations(found.steps, found.turn.startedAt) } satisfies TurnRecordDetail);
   });
 }

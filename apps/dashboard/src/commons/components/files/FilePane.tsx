@@ -13,10 +13,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Download, ExternalLink, FileQuestion } from "lucide-react";
+import { OlderLine } from "@/commons/components/chat/OlderLine";
 import { PANE_PILL, PANE_ROUND, PaneFrame, usePane } from "@/commons/components/pane/Pane";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { useChatAgents } from "@/commons/hooks/use-chat-agents";
+import { useOlderTurns } from "@/commons/hooks/use-older-turns";
 import { api } from "@/commons/lib/api";
 import { FILE_KIND, fileIn, sentAgain, shownAs, type FoundFile } from "@/commons/lib/chat-file";
 import { isMarkdown } from "@/commons/lib/files/paths";
@@ -91,7 +93,10 @@ export function FilePane({ id }: { id: string }) {
   const agents = useChatAgents();
   // The conversation's own turns, as it holds them: read again when a turn ends, which is when a file sent is there.
   const transcript = useQuery({ queryKey: ["transcript", pane.from], queryFn: () => api.transcript(pane.from), staleTime: 30_000 });
-  const turns = transcript.data?.turns;
+  // One of a turn older than the newest is in what is read for it.
+  const beforeNewest = transcript.data !== undefined && !fileIn(transcript.data.turns, id);
+  const { whole: [whole], older } = useOlderTurns(pane.from, [{ place: { sessionId: pane.from }, newest: transcript.data }], beforeNewest);
+  const turns = whole?.turns;
   const ended = turns ? fileIn(turns, id) : null;
   // The transcript holds finished turns only: what the person attached to the turn still running is in `/live`, and
   // its file was not there to open until that turn ended.
@@ -122,7 +127,14 @@ export function FilePane({ id }: { id: string }) {
       </PaneFrame>
     );
   }
-  if (transcript.isPending || (!found && running.isPending)) {
+  if (!found && older.failed) {
+    return (
+      <PaneFrame title="Not opened">
+        <OlderLine older={older} />
+      </PaneFrame>
+    );
+  }
+  if (transcript.isPending || (!found && (running.isPending || older.left))) {
     return (
       <PaneFrame title="Opening…">
         <span className="loading loading-spinner loading-sm m-auto" />

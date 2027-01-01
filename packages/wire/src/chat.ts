@@ -237,6 +237,11 @@ export interface ChatTurn {
   durationMs?: number;
   steps: TurnStep[];
   /**
+   * How many steps it took, where they were asked for folded (`?steps=fold`): `steps` then holds only what is drawn while
+   * their list is closed, and `GET /turns/:id` has all of them for whoever opens it. Absent where `steps` is all of them.
+   */
+  folded?: number;
+  /**
    * What the agents this turn asked (`ask_agent`) answered, oldest first: inside the asking turn for an answer it waited
    * for, and on the turn it woke for one that came back from the background. Absent when it asked nobody, and from a
    * daemon older than the field. Not one where the room read the answer as that agent's own message already.
@@ -663,4 +668,11 @@ export interface Transcript {
    * answered appears here once, with each reply attached by `messageId`.
    */
   messages?: RoomMessage[];
+  /**
+   * When this begins, where only the newest part was asked for (`?limit=`) and something older was left out of it: turns,
+   * what was said, what happened. Absent when this is all there is.
+   */
+  more?: number;
+  /** The turns left out of it that wrote a page, each with those steps alone: the conversation's artifacts are counted from them too. */
+  made?: Pick<ChatTurn, "steps" | "startedAt" | "endedAt">[];
 }

@@ -6,6 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
+import type { ChatPlace } from "./chat-parts";
 import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatSent, LiveEditOffer, LiveTurn, OpenPage, OpenRoom, Room, RoomPin, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
 
 export const chatApi = {
@@ -105,13 +106,19 @@ export const chatApi = {
   },
 
   /**
-   * A room's transcript, addressed by the chat rather than a session.
+   * The newest of a room's transcript (`transcript`), addressed by the chat rather than a session.
    *
    * A room has no session id until somebody has spoken in it — sessions are created per agent, on
    * the first turn — so a freshly created room cannot be opened the way a one-to-one chat is.
    */
   roomTurns: (chatId: string) =>
-    request<Transcript>(`${control}/rooms/${encodeURIComponent(chatId)}/turns`),
+    request<Transcript>(`${control}/rooms/${encodeURIComponent(chatId)}/turns?limit=30&steps=fold`),
+
+  /** All the daemon sends of a conversation, a room's by its chat: read once somebody goes to what is older than its newest. */
+  olderTurns: ({ sessionId, roomChatId }: ChatPlace) =>
+    roomChatId
+      ? request<Transcript>(`${control}/rooms/${encodeURIComponent(roomChatId)}/turns?steps=fold`)
+      : request<Transcript>(`${control}/sessions/${encodeURIComponent(sessionId ?? "")}/turns?steps=fold`),
 
   /**
    * One page of the history.
@@ -231,8 +238,9 @@ export const chatApi = {
    */
   commands: () => request<{ commands: SlashCommand[] }>(`${control}/commands`),
 
+  /** A conversation's newest turns, their steps folded: what its page opens on (`chat-parts.ts` has the same address). */
   transcript: (sessionId: string) =>
-    request<Transcript>(`${control}/sessions/${encodeURIComponent(sessionId)}/turns`),
+    request<Transcript>(`${control}/sessions/${encodeURIComponent(sessionId)}/turns?limit=30&steps=fold`),
 
   /**
    * What this conversation is doing now.

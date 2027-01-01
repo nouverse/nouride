@@ -3,6 +3,7 @@
  * and over the box while that one is written (`Answering`).
  */
 
+import { useState } from "react";
 import { Reply, X } from "lucide-react";
 import type { QuotedMessage } from "@nouride/wire";
 import { useToast } from "@/commons/components/ui/toast";
@@ -48,11 +49,15 @@ export function Quoted({ quoted, here = false }: { quoted: QuotedMessage[] | und
 function QuotedHere({ quoted }: { quoted: QuotedMessage[] }) {
   const writerOf = useWriterOf();
   const toast = useToast();
-  const go = (id: string | undefined) => {
-    if (!id || !goToMessage(id)) toast.info("That message is not on this page any more.");
+  /** The one on its way: an older message is read first, and the line pressed shows that it was. */
+  const [going, setGoing] = useState<string | null>(null);
+  const go = async (id: string | undefined) => {
+    setGoing(id ?? null);
+    if (!id || !(await goToMessage(id))) toast.info("That message is not on this page any more.");
+    setGoing(null);
   };
   return quoted.map((one, index) => (
-    <button key={index} type="button" className={cn(LINE, PRESSED)} onClick={() => go(one.id)} data-quoted={one.id}>
+    <button key={index} type="button" className={cn(LINE, PRESSED, going === one.id && going && "animate-pulse")} aria-busy={going === one.id && going ? true : undefined} onClick={() => void go(one.id)} data-quoted={one.id}>
       <Heard />
       <b className={WHO}>{writerOf(one) ?? "You"}</b>
       {preview(one.text)}

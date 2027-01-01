@@ -25,8 +25,10 @@ import type { AskAnswer, QuotedMessage, TurnCause, TurnStatus } from "@nouride/w
 import { parseQuoted, quotedColumn } from "@/commons/quoted-messages.ts";
 import { askAnswers } from "./ask-answers.store.ts";
 import { parseAttachments, parseCause, parseQuestion } from "./columns.ts";
+import { stepsTaken } from "./counted-steps.store.ts";
 import { asksBetween, earlierAsks, type ChatAsk, type EarlierAsk } from "./earlier-asks.store.ts";
 import { lastAnswer, type Conversed } from "./last-answer.store.ts";
+import { turnsThatMade } from "./pages-made.store.ts";
 import { personsWords } from "./persons-words.ts";
 import { deleteTurnsOf, sweepTurns } from "./removal.store.ts";
 
@@ -552,18 +554,14 @@ export abstract class TurnStore {
     return rows.map((row) => ({ ...toRecord(row), steps: steps.get(row.id) ?? [] }));
   }
 
-  /**
-   * The steps a chat's turns took, counted as each turn's own line counts them — a call, or a wait on a person — and a
-   * turn recorded without its steps by its tool calls (0.8.0). A mission's page says it beside its turns; tool calls
-   * alone said 8 above turns listed as 8 and 3.
-   */
+  /** The steps a chat's turns took, counted as each turn's own line counts them (`counted-steps.store.ts`). */
   stepsIn(gatewayId: string, chatId: string): number {
-    const rows = this.db
-      .prepare<{ id: string; tool_calls: number }>("SELECT id, tool_calls FROM turn_records WHERE gateway_id = ? AND chat_id = ?")
-      .all(gatewayId, chatId);
-    const steps = this.stepsFor(rows.map((row) => row.id));
-    const counted = (id: string) => (steps.get(id) ?? []).filter((step) => step.kind === "tool" || step.kind === "waiting").length;
-    return rows.reduce((sum, row) => sum + (counted(row.id) || row.tool_calls), 0);
+    return stepsTaken(this.db, { gatewayId, chatId }, (ids) => this.stepsFor(ids));
+  }
+
+  /** The turns from before `before` that wrote a page (`pages-made.store.ts`). */
+  madeBefore(sessionId: string, before: number): TurnView[] {
+    return this.withSteps(turnsThatMade(this.db, sessionId, before));
   }
 
   /**

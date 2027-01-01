@@ -25,10 +25,13 @@ const STOPPED: Record<NonNullable<TurnModelCall["stopReason"]>, { said: string; 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour12: false });
 const count = (n: number) => n.toLocaleString();
 
-/** The record of one turn, fetched when it is shown. */
-export function TurnRecord({ turnId }: { turnId: string }) {
-  const found = useQuery({ queryKey: ["turn-record", turnId], queryFn: () => api.turnRecord(turnId), retry: false, staleTime: 15_000 });
-  if (found.isPending) return <Loader2 size={12} className="animate-spin text-primary/60" aria-label="Loading the turn's record" />;
+/** One turn's record, which whatever is opened of the turn is drawn from: read once for all of it. */
+export const useTurnRecord = (turnId: string) => useQuery({ queryKey: ["turn-record", turnId], queryFn: () => api.turnRecord(turnId), retry: false, staleTime: 15_000 });
+
+/** The record of one turn, fetched when it is shown. `isQuiet`: beside its steps, which say that it is being read. */
+export function TurnRecord({ turnId, isQuiet = false }: { turnId: string; isQuiet?: boolean }) {
+  const found = useTurnRecord(turnId);
+  if (found.isPending && !isQuiet) return <Loader2 size={12} className="animate-spin text-primary/60" aria-label="Loading the turn's record" />;
   // A daemon without the route, or a turn swept since: the pill already says what it can.
   if (!found.data) return null;
   return <TurnRecordView record={found.data} />;

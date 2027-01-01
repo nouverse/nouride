@@ -18,6 +18,7 @@ import { ArrowLeft } from "lucide-react";
 import type { MissionDetail } from "@nouride/wire";
 import { Mascot } from "@/commons/components/brand/Mascot";
 import { missionAsk } from "@/commons/components/agents/page-asks";
+import { OlderLine } from "@/commons/components/chat/OlderLine";
 import { partProps } from "@/commons/components/ui/SegmentedTabs";
 import { DetailLoading } from "@/commons/components/ui/Skeleton";
 import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
@@ -96,7 +97,7 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
   // What this page is about, for an agent asked from the chat that floats over it.
   usePageSubject(missionName(mission));
   // Nothing is sent from here, so the conversation is never a new one to move to.
-  const conversation = useConversation({ sessionId: detail.sessionId, agentId: mission.agentId, onSession: noSession });
+  const conversation = useConversation({ sessionId: detail.sessionId, agentId: mission.agentId, onSession: noSession, whole: true });
   const act = useMissionAct(mission.id);
   const remove = useMissionDelete(mission.id, pane?.onGone);
   const agent = useCalled()(mission.agentId).name;
@@ -213,7 +214,8 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
                     <Checklist plan={plan} halted={haltedAt(mission)} />
                   </Card>
                   <Card title="Turns" description="Newest first. Open a turn's steps to see what it did." className="min-w-0">
-                    <MissionTimeline turns={conversation.turns} live={live} />
+                    {/* Each is called by its number, which is counted from the first. */}
+                    {conversation.older.left ? <OlderLine older={conversation.older} what="turns" /> : <MissionTimeline turns={conversation.turns} live={live} />}
                   </Card>
                 </>
               )}

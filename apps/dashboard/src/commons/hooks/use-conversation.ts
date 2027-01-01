@@ -25,8 +25,10 @@ import { useStops } from "@/commons/hooks/use-stops";
 import { usePageVisible } from "@/commons/hooks/use-page-visible";
 import { usePendingMessages, wordsAndFiles, type PendingMessage, type PendingMessages } from "@/commons/hooks/use-pending-messages";
 import { notesKey } from "@/commons/hooks/use-notes";
+import { useOlderTurns, type OlderTurns } from "@/commons/hooks/use-older-turns";
 import { paneOpenIn, type PaneReport } from "@/commons/components/pane/open";
 import { api, ApiError } from "@/commons/lib/api";
+import { transcriptKey } from "@/commons/lib/chat-parts";
 import { joinBeginning, openedSince, sameChat, visited, visitOf, type InTurn, type OnItsWay, type Visit } from "@/commons/lib/chat-beginning";
 import type { ReadyAttachment } from "@/commons/lib/chat-box";
 import type { Answered } from "@/commons/lib/said";
@@ -142,6 +144,8 @@ export interface Conversation {
    * bubble comes from here, which is the only reason an untagged message is visible at all.
    */
   messages: RoomMessage[];
+  /** What there is from before all of these, and how it is read: a page opens on the newest turns. */
+  older: OlderTurns;
   /**
    * The turns happening now — plural, because a room can have several.
    *
@@ -273,6 +277,15 @@ function useVisit(chat: string | undefined, begun: boolean): { visit: Visit; onS
   return { visit, onScreen: (from) => shown.current !== null && sameChat(shown.current, from) };
 }
 
+/**
+ * Whose events a conversation is kept current by. A room's stream names its gateway, as a one-to-one conversation's
+ * does: a chat id alone is that chat on every connection.
+ */
+const streamOf = (roomChatId: string | undefined, transcript: Transcript | undefined) => ({
+  chatId: roomChatId ?? transcript?.session?.chatId,
+  gatewayId: roomChatId ? transcript?.room?.gatewayId : transcript?.session?.gatewayId,
+});
+
 export function useConversation(input: {
   sessionId?: string;
   /**
@@ -290,6 +303,8 @@ export function useConversation(input: {
   onSession: (sessionId: string, agentId: string, from: Began) => void;
   /** A model and an effort picked for a new conversation, read as its first message is sent (`ChatChoice`). */
   firstChoice?: () => { model?: string; effort?: string };
+  /** All of it is drawn from the start, where a page counts its turns: a mission's. */
+  whole?: boolean;
 }): Conversation {
   const { sessionId, roomChatId, agentId, onSession, chat = roomChatId ?? sessionId } = input;
   const { visit, onScreen } = useVisit(chat, (roomChatId ?? sessionId) !== undefined);
@@ -309,7 +324,7 @@ export function useConversation(input: {
   const [startedHere, setStartedHere] = useState(false);
   const [startError, setStartError] = useState<Error | null>(null);
 
-  const transcript = useQuery({
+  const read = useQuery({
     /**
      * Keyed on which kind of conversation this is, not on the id alone.
      *
@@ -317,7 +332,7 @@ export function useConversation(input: {
      * agent's turns, the session reads one agent's — so sharing a key would serve one from the
      * other's cache. Structurally distinct, the same fix the sessions list needed.
      */
-    queryKey: roomChatId ? ["transcript", "room", roomChatId] : ["transcript", sessionId],
+    queryKey: transcriptKey({ sessionId, roomChatId }),
     queryFn: () => (roomChatId ? api.roomTurns(roomChatId) : api.transcript(sessionId!)),
     enabled: Boolean(roomChatId ?? sessionId),
     // Read each time it is opened and when a turn ends, never on a timer — the live loop below is the thing that
@@ -326,31 +341,26 @@ export function useConversation(input: {
     refetchOnWindowFocus: true,
     staleTime: 0,
   });
+  const { older, whole: [transcript] } = useOlderTurns(roomChatId ?? sessionId ?? "", [{ place: { sessionId, roomChatId }, newest: read.data }], input.whole);
   /** A room's turns as drawn: one that ended stays live while its answer is written out (`useRoomRevealing`). */
-  const room = useRoomRevealing((roomChatId && transcript.data?.turns) || NO_TURNS, liveTurns, transcript.dataUpdatedAt);
+  const room = useRoomRevealing((roomChatId && transcript?.turns) || NO_TURNS, liveTurns, read.dataUpdatedAt);
   const { read: readRoom, reset: resetRoom } = room;
 
   // One decision, in one place — see `lib/turn-display.ts` for what splitting it in two cost.
-  const shown = splitForDisplay(transcript.data?.turns ?? NO_TURNS, followed, revealing, transcript.dataUpdatedAt);
+  const shown = splitForDisplay(transcript?.turns ?? NO_TURNS, followed, revealing, read.dataUpdatedAt);
 
   /**
    * In a room the daemon records a person's message before routing decides anything, so the read that follows the send
    * has it, whether or not anybody answers. A command's answer is a finished turn, read from the history.
    */
   const { pending, now: pendingNow, add: addPending, taken, drop: dropPending, waitedOut } = usePendingMessages(
-    roomChatId ? { messages: transcript.data?.messages ?? [] } : { turns: shown.history, live: shown.live, ...(running.waiting ? { waiting: running.waiting } : {}), ...(running.foldedInto ? { foldedInto: running.foldedInto } : {}) },
+    roomChatId ? { messages: transcript?.messages ?? [] } : { turns: shown.history, live: shown.live, ...(running.waiting ? { waiting: running.waiting } : {}), ...(running.foldedInto ? { foldedInto: running.foldedInto } : {}) },
   );
   /** Set by the polling effect, called by `send`. Replaced by a no-op while nothing is polling. */
   const wake = useRef<() => void>(() => {});
 
-  /**
-   * The conversation's events (`use-event-stream.ts`): each polls now instead of on the timer, which waits longer
-   * while they arrive. A room's stream names its gateway, as a one-to-one conversation's does: a chat id alone is that
-   * chat on every connection.
-   */
-  const streamChat = roomChatId ?? transcript.data?.session?.chatId;
-  const streamGateway = roomChatId ? transcript.data?.room?.gatewayId : transcript.data?.session?.gatewayId;
-  const { streaming } = useEventStream({ chatId: streamChat, gatewayId: streamGateway, wake: () => wake.current() });
+  /** Its events (`use-event-stream.ts`): each polls now instead of on the timer, which waits longer while they arrive. */
+  const { streaming } = useEventStream({ ...streamOf(roomChatId, transcript), wake: () => wake.current() });
   /** Read inside the loops, which close over the first render's state. */
   const streamed = useRef(false);
   streamed.current = streaming;
@@ -671,14 +681,15 @@ export function useConversation(input: {
    * first — without it the stop button on the first turn of a new room had nothing to send.
    */
   const working = (roomChatId ? liveTurns : live ? [live] : []).filter((turn) => turn.status === "running").map((turn) => turn.id);
-  const stops = useStops({ chatId: roomChatId ?? transcript.data?.session?.chatId ?? live?.chatId, working, jobs: running.jobs, looked: () => wake.current() });
+  const stops = useStops({ chatId: roomChatId ?? transcript?.session?.chatId ?? live?.chatId, working, jobs: running.jobs, looked: () => wake.current() });
 
   return {
-    session: transcript.data?.session ?? null,
+    session: transcript?.session ?? null,
     turns: roomChatId ? room.history : shown.history,
-    earlier: transcript.data?.earlier ?? [],
-    events: [...(transcript.data?.events ?? [])].sort((a, b) => a.at - b.at),
-    messages: transcript.data?.messages ?? [],
+    earlier: transcript?.earlier ?? [],
+    events: [...(transcript?.events ?? [])].sort((a, b) => a.at - b.at),
+    messages: transcript?.messages ?? [],
+    older,
     liveTurns: roomChatId ? room.live : shown.live,
     reveals: roomChatId ? room.say : reveals,
     jobs: running.jobs,
@@ -697,8 +708,8 @@ export function useConversation(input: {
       working.length > 0 ||
       sent?.isPending === true ||
       pending.length > 0,
-    loading: transcript.isLoading,
-    current: sent?.isPending === true || (transcript.isFetchedAfterMount && transcript.isSuccess),
+    loading: read.isLoading,
+    current: sent?.isPending === true || (read.isFetchedAfterMount && read.isSuccess),
     streaming,
     error: startError ?? sent?.error ?? stops.failed,
     send,

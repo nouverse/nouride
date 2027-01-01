@@ -93,6 +93,8 @@ export interface TurnPayload {
   /** Files sent with the question, or back by the agent. */
   attachments?: AttachmentPayload[];
   steps: StepPayload[];
+  /** How many it took, where only some of them are sent (`withStepsFolded`). */
+  folded?: number;
   /** What the agents it asked answered (`ChatTurn.answers`), added by the routes that read them (`TurnsPort.answersFor`). */
   answers?: AskAnswer[];
   /** The question with choices it asked (`ChatTurn.question`). */
@@ -316,22 +318,4 @@ export function resolveCursor(input: {
  */
 export function historyOf(views: TurnView[]): TurnView[] {
   return views.filter((view) => view.status !== "running");
-}
-
-/** How many of a room's turns its transcript holds, the newest. */
-const ROOM_TURNS = 200;
-
-/**
- * A room's finished turns, and what was said since the oldest of them. Where older turns were left out, so are the
- * messages from before: sent on their own, they read as if nobody had answered them.
- */
-export function roomHistory<Said extends { id: string; at: number }>(read: (limit: number) => TurnView[], said: Said[]): { turns: TurnView[]; messages: Said[] } {
-  const rows = read(ROOM_TURNS + 1);
-  const turns = historyOf(rows.slice(-ROOM_TURNS));
-  const [first] = turns;
-  if (rows.length <= ROOM_TURNS || !first) return { turns, messages: said };
-  // From the message the oldest turn answers, and any that a turn sent here answers however long it waited.
-  const answered = new Set(turns.map((turn) => turn.messageId));
-  const since = said.find((message) => message.id === first.messageId)?.at ?? first.startedAt;
-  return { turns, messages: said.filter((message) => message.at >= since || answered.has(message.id)) };
 }

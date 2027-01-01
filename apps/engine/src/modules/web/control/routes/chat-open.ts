@@ -36,16 +36,16 @@ const AROUND: Record<string, string> = {
   health: "/health",
 };
 
-/** A conversation with one agent, and a room. */
+/** A conversation with one agent, and a room: the newest of each, as the page draws it at first. */
 const ofSession = (id: string): Record<string, string> => ({
-  transcript: `/sessions/${id}/turns`,
+  transcript: `/sessions/${id}/turns?limit=30&steps=fold`,
   live: `/sessions/${id}/live?brief=1`,
   notes: `/sessions/${id}/notes`,
   choices: `/chat/choices?session=${id}`,
   artifact: `/sessions/${id}/artifact`,
 });
 const ofRoom = (id: string): Record<string, string> => ({
-  transcript: `/rooms/${id}/turns`,
+  transcript: `/rooms/${id}/turns?limit=30&steps=fold`,
   live: `/rooms/${id}/live`,
   room: `/rooms/${id}`,
   pins: `/rooms/${id}/pins`,

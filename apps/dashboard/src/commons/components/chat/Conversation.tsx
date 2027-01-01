@@ -28,6 +28,7 @@ import { useConversation, type Began, type Conversation as ConversationHeld } fr
 import { useCopyShown, useFromDevice } from "@/commons/hooks/use-from-device";
 import { useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
+import { useGoingUp } from "@/commons/hooks/use-older-turns";
 import { usePageFollows } from "@/commons/hooks/use-page-follows";
 import { useRoom } from "@/commons/hooks/use-room";
 import { useStickyScroll } from "@/commons/hooks/use-sticky-scroll";
@@ -52,7 +53,9 @@ import { ChatLoading } from "./ChatLoading";
 import { ConversationComposer, type ConversationComposerHandle } from "./ConversationComposer";
 import { EmptyState } from "./EmptyState";
 import { JobStrip } from "./Jobs";
+import { KeepsPlace } from "./KeepsPlace";
 import { BETWEEN_MESSAGES } from "./MessageRow";
+import { OlderLine } from "./OlderLine";
 import { PlanStrip } from "./PlanStrip";
 import { ToNewest } from "./ToNewest";
 import { Stream } from "./Stream";
@@ -301,11 +304,13 @@ function ConversationHere({ sessionId, roomChatId, agent, agents: chat, onSessio
     another conversation starts over (`scope`) — but a conversation a new chat just started opens on its first answer,
     which is what arrives. A turn is one entry by its id, live or finished, so one that finishes does not move again.
   */
+  const { older } = conversation;
   const stream = useMotionList(
     conversation.loading ? undefined : interleave(conversation.turns, conversation.liveTurns, conversation.events, conversation.messages),
     (entry) => (entry.kind === "message" ? `message ${entry.message.id}` : entry.kind === "event" ? `event ${entry.event.id}` : `turn ${entry.turn.id}`),
-    { scope: roomChatId ?? sessionId ?? "", opensEmpty: conversation.startedHere },
+    { scope: roomChatId ?? sessionId ?? "", opensEmpty: conversation.startedHere, still: (entry) => entry.at < (older.from ?? 0) },
   );
+  useGoingUp(older, { box: scrollRef, away: scroll.left, lastSeen });
 
   // Where each day begins, in the reader's own time zone, where what came since they last saw it begins, and what came
   // below the reader since they were last at the end: what an agent said, by when it came.
@@ -366,16 +371,19 @@ function ConversationHere({ sessionId, roomChatId, agent, agents: chat, onSessio
               />
             ) : (
               <div ref={streamRef} className={cn("max-w-3xl mx-auto w-full py-6", BETWEEN_MESSAGES)}>
-                <Stream
-                  earlier={conversation.earlier}
-                  pending={conversation.pending}
-                  entries={stream}
-                  days={days}
-                  unread={unread}
-                  at={streamAt}
-                  onChoose={writable ? choose : undefined}
-                  onReply={writable && !gone ? (said) => composerRef.current?.reply(said) : undefined}
-                />
+                <OlderLine older={older} />
+                <KeepsPlace box={scrollRef} first={`${older.left} ${conversation.earlier.length} ${stream[0]?.key}`} onKept={scroll.kept}>
+                  <Stream
+                    earlier={conversation.earlier}
+                    pending={conversation.pending}
+                    entries={stream}
+                    days={days}
+                    unread={unread}
+                    at={streamAt}
+                    onChoose={writable ? choose : undefined}
+                    onReply={writable && !gone ? (said) => composerRef.current?.reply(said) : undefined}
+                  />
+                </KeepsPlace>
                 {/* Still running after the turn that started it ended, and what the agent runs from other chats, counted. */}
                 <JobStrip jobs={conversation.jobs} elsewhere={conversation.elsewhere} onStop={conversation.stopWaiting} />
 

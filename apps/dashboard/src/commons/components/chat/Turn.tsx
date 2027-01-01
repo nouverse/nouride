@@ -237,6 +237,7 @@ export function TurnView({
             turnId={turn.id}
             status={turn.status}
             steps={turn.steps}
+            folded={turn.folded}
             {...(turn.durationMs === undefined ? {} : { durationMs: turn.durationMs })}
             toolCalls={turn.toolCalls}
             {...(turn.iterations === undefined ? {} : { iterations: turn.iterations })}

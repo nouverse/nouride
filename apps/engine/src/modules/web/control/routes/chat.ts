@@ -22,12 +22,13 @@ import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import { statFile } from "@nouride/runtime";
 import {
   historyOf,
-  roomHistory,
   messagesToTranscript,
   resolveCursor,
   toTurnPayload,
   withDurations,
+  type TurnPayload,
 } from "@/modules/turns/transcript.ts";
+import { makingUp, newestOf, pagesOf, partAsked, ROOM_TURNS, withStepsFolded, type Part } from "@/modules/turns/newest.ts";
 import { chatFileResponse } from "../file-response.ts";
 import { conversationNamed, conversationToChange, isNamed, shownName } from "../conversation.ts";
 import { registerChatSendRoute } from "./chat-send.ts";
@@ -142,6 +143,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       transcript(deps, { turns: deps.turns, sessions: deps.sessions }, {
         session: deps.sessions.find(id) ?? null,
         fallbackId: id,
+        part: partAsked(c.req.query()),
       }) satisfies Transcript,
     );
   });
@@ -173,16 +175,13 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
      */
     const members = deps.rooms.membersOf(deps.local.id, chatId);
     const session =
-      members
-        .map((agentId) =>
-          deps.sessions!.find(sessionIdFor({ agentId, chatId, gatewayId: deps.local!.id })),
-        )
-        .find((found) => found) ?? null;
+      members.map((agentId) => deps.sessions!.find(sessionIdFor({ agentId, chatId, gatewayId: deps.local!.id }))).find((found) => found) ?? null;
     return c.json(
       transcript(deps, { turns: deps.turns, sessions: deps.sessions }, {
         session,
         fallbackId: chatId,
         room: { chatId },
+        part: partAsked(c.req.query()),
       }) satisfies Transcript,
     );
   });
@@ -383,9 +382,12 @@ function transcript(
     fallbackId: string;
     /** Set by the room route, so a room with no session yet is still read as a room. */
     room?: { chatId: string };
+    /** The newest part of it alone, where the client asked for that (`newest.ts`). */
+    part: Part;
   },
 ): Transcript {
   const sessionId = input.session?.id ?? input.fallbackId;
+  const { part } = input;
   /**
    * A conversation whose first turn is still running has no row yet (it is written when that turn ends): its session is
    * the one that turn is for. Answered as none, the page fell back to the orchestrator — opened from the Office while Nix
@@ -435,10 +437,14 @@ function transcript(
      * log the same way, with each person under the name the dashboard knows them by (`senders.ts`).
      */
     const local = deps.local;
-    const { turns, messages } =
+    const { turns, messages, from } =
       isRoom && roomChat && local
-        ? roomHistory((limit) => stores.turns.forChat(local.id, roomChat, limit), deps.roomMessages?.forChat(local.id, roomChat) ?? [])
-        : { turns: historyOf(stores.turns.forSession(sessionId)), messages: groupLog(deps, session) };
+        ? newestOf((limit) => stores.turns.forChat(local.id, roomChat, limit), deps.roomMessages?.forChat(local.id, roomChat) ?? [], part.limit ?? ROOM_TURNS)
+        : part.limit !== undefined
+          ? newestOf((limit) => stores.turns.forSession(sessionId, limit), groupLog(deps, session), part.limit)
+          : { turns: historyOf(stores.turns.forSession(sessionId)), messages: groupLog(deps, session) };
+    // Where older turns were left out, all that is from before them is left out with them.
+    const began = part.limit === undefined ? undefined : from;
 
     /**
      * The earlier part, older than the oldest turn the log keeps — and **never for a room**.
@@ -452,12 +458,14 @@ function transcript(
      */
     const answers = stores.turns.answersFor(turns);
     const first = turns[0];
-    const earlier = isRoom
+    const kept = isRoom || began !== undefined
       ? []
       : messagesToTranscript(
           stores.sessions.messagesById(sessionId) ?? [],
           first ? { before: first.startedAt, prompt: first.prompt } : undefined,
         );
+    const earlier = makingUp(kept, turns.length, part);
+    const more = began ?? (earlier.length < kept.length ? (earlier[0]?.timestamp ?? first?.startedAt) : undefined);
 
     /**
      * The room's events, beside the turns rather than merged into them.
@@ -482,8 +490,11 @@ function transcript(
     const eventGateway = roomChat ? deps.local?.id : session?.gatewayId;
     const events =
       deps.chatEvents && eventChat && eventGateway
-        ? deps.chatEvents.forChat(eventGateway, eventChat)
+        ? deps.chatEvents.forChat(eventGateway, eventChat).filter((event) => event.at >= (more ?? 0))
         : [];
+    const drawn = <T extends TurnPayload>(payloads: T[]) => withGonePages(deps, part.folded ? payloads.map(withStepsFolded) : payloads);
+    // Read by one agent's session alone: a room's artifacts are counted nowhere.
+    const made = more === undefined || isRoom ? [] : stores.turns.madeBefore(sessionId, first?.startedAt ?? more);
 
     return {
       events,
@@ -520,6 +531,8 @@ function transcript(
         : null,
       earlier,
       messages: withFiles(deps, messages),
-      turns: withGonePages(deps, turns.map((turn) => ({ ...toTurnPayload(turn), ...askedBy(deps, turn), ...answersOn(answers, turn.id) }))),
+      turns: drawn(turns.map((turn) => ({ ...toTurnPayload(turn), ...askedBy(deps, turn), ...answersOn(answers, turn.id) }))),
+      ...(more === undefined ? {} : { more }),
+      ...(made.length > 0 ? { made: pagesOf(withGonePages(deps, made.map(toTurnPayload))) } : {}),
     };
   }
