@@ -8,15 +8,16 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { renamesInto } from "@nouride/runtime";
 import { SecretStore } from "@nouride/secrets";
 import { lastImportFailure } from "@/boot/staged-import.ts";
 import { filesUnder } from "@/commons/snapshot-files.ts";
 import { loadGlobalConfig } from "@/modules/config/global/index.ts";
 import { exportPlan } from "@/modules/transfer/archive.ts";
-import { Moves, outerFirst } from "@/modules/transfer/moves.ts";
+import { Moves, outerFirst, type Part } from "@/modules/transfer/moves.ts";
 import { runCli } from "../cli-harness.ts";
 import { close, everything, exportOf, installOver, layoutOf, OTHER_DISK, PASSPHRASE, put, type TwoDisks } from "./fixtures/two-disks.ts";
 
@@ -124,7 +125,15 @@ describe.skipIf(!OTHER_DISK)("an import where folders lie on another disk", () =
 });
 
 describe("the way an import takes for each part", () => {
-  const ways = (at: { kept: string; staging: string }, parts: { name: string; path: string }[]) => new Moves(at, parts);
+  const ways = (at: { kept: string; staging: string }, parts: Part[], renames = renamesInto) => new Moves(at, parts, renames);
+  /** Each part replaced, as an import does it. */
+  const goIn = async (moves: Moves, parts: Part[]) => {
+    await moves.copy(() => {});
+    for (const { name } of outerFirst(parts)) {
+      moves.aside(name);
+      moves.bring(name);
+    }
+  };
 
   test.skipIf(!OTHER_DISK)("a folder inside another part, on another disk, comes whole though the outer one is moved first", async () => {
     const [here, there] = [folder(tmpdir()), folder(OTHER_DISK!)];
@@ -146,6 +155,106 @@ describe("the way an import takes for each part", () => {
     expect(read(there, "workspace/before-import-2027-01-02T00-00-00/workspace/shared/memory/today.md")).toBe("remembered here\n");
     expect(moves.putBack()).toBe(true);
     expect(Object.keys(everything(there)).sort()).toEqual(["workspace", "workspace/shared", "workspace/shared/memory", "workspace/shared/memory/today.md", "workspace/shared/plan.md"]);
+  });
+
+  test.skipIf(!OTHER_DISK || AS_ROOT)("one deep inside a part that can only be emptied from the inside comes whole too, and what was there goes with that part", async () => {
+    const [here, there] = [folder(tmpdir()), folder(OTHER_DISK!)];
+    const at = { kept: join(here, "before-import-2027-01-02T00-00-00"), staging: join(here, "staging") };
+    const shared = join(there, "x/closed/shared");
+    put(join(shared, "plan.md"), "the plan here\n");
+    put(join(shared, "team/memory/today.md"), "remembered here\n");
+    // A folder of the part's name that is none, and a part that comes twice: in the other install too it lay in that one.
+    put(join(shared, "memory/of-a-trip.md"), "a trip\n");
+    put(join(at.staging, "workspace/shared/team/list.md"), "the list that comes\n");
+    put(join(at.staging, "workspace/shared/team/memory/today.md"), "remembered there, as its workspace held it\n");
+    put(join(at.staging, "memory/today.md"), "remembered there\n");
+    // And one beside it whose name begins as its does, which lies in nothing.
+    const agents = join(there, "x/closed/shared-agents");
+    put(join(agents, "nova/SOUL.md"), "who is here\n");
+    put(join(at.staging, "agents/iris/SOUL.md"), "who comes\n");
+    chmodSync(dirname(shared), 0o500);
+    const parts = [{ name: "memory", path: join(shared, "team/memory") }, { name: "workspace/shared", path: shared }, { name: "agents", path: agents }];
+    const before = everything(dirname(shared));
+    const moves = ways(at, parts);
+    await goIn(moves, parts);
+    moves.clear();
+    const kept = ["memory/of-a-trip.md", "plan.md", "team/memory/today.md"].map((path) => `.before-import-2027-01-02T00-00-00/${path}`);
+    expect(Object.keys(everything(shared)).filter((path) => path.endsWith(".md") && !path.startsWith("before-import-")).sort()).toEqual([...kept, "team/list.md", "team/memory/today.md"]);
+    expect([read(shared, "team/memory/today.md"), read(shared, kept[2]!)]).toEqual(["remembered there\n", "remembered here\n"]);
+    expect(readdirSync(agents).sort()).toEqual([".before-import-2027-01-02T00-00-00", "iris"]);
+    expect(moves.putBack()).toBe(true);
+    expect(everything(dirname(shared))).toEqual(before);
+  });
+
+  test.skipIf(!OTHER_DISK)("one inside a part that is a link to another disk comes whole, and where the link leads is left alone", async () => {
+    const [here, there] = [folder(tmpdir()), folder(OTHER_DISK!)];
+    const at = { kept: join(here, "before-import-2027-01-02T00-00-00"), staging: join(here, "staging") };
+    put(join(there, "shared/memory/today.md"), "remembered here\n");
+    symlinkSync(join(there, "shared"), join(here, "shared"));
+    put(join(at.staging, "workspace/shared/plan.md"), "the plan that comes\n");
+    put(join(at.staging, "memory/today.md"), "remembered there\n");
+    const parts = [{ name: "memory", path: join(here, "shared/memory") }, { name: "workspace/shared", path: join(here, "shared") }];
+    const before = everything(there);
+    const moves = ways(at, parts);
+    await goIn(moves, parts);
+    expect([read(here, "shared/plan.md"), read(here, "shared/memory/today.md")]).toEqual(["the plan that comes\n", "remembered there\n"]);
+    expect(everything(there)).toEqual(before);
+    expect(moves.putBack()).toBe(true);
+    expect(read(here, "shared/memory/today.md")).toBe("remembered here\n");
+  });
+
+  test("one that is a disk of its own inside another is said before anything is moved: at the machine's next start it would lie over what came", () => {
+    const here = folder(tmpdir());
+    const [shared, memory] = [join(here, "shared"), join(here, "shared/memory")];
+    put(join(memory, "today.md"), "remembered here\n");
+    const at = { kept: join(here, "before-import-2027-01-02T00-00-00"), staging: join(here, "staging") };
+    const parts = [{ name: "memory", path: memory }, { name: "workspace/shared", path: shared }];
+    const mounted = (from: string, to: string) => (from === memory && to === shared ? false : renamesInto(from, to));
+    expect(() => ways(at, parts, mounted)).toThrow(`${memory} cannot be replaced: it is a disk of its own inside ${shared}, which is replaced too`);
+    // By itself it is replaced from the inside, as any part is that is one.
+    expect(() => ways(at, parts.slice(0, 1), mounted)).not.toThrow();
+  });
+
+  test.skipIf(AS_ROOT)("what is a disk's own stays in it, and what else this account may not move there is said before anything is", async () => {
+    const here = folder(tmpdir());
+    const memory = join(here, "x/closed/memory");
+    put(join(memory, "today.md"), "now\n");
+    // As the root of a disk has one, which is another account's.
+    mkdirSync(join(memory, "lost+found"), { mode: 0o500 });
+    symlinkSync("/usr", join(memory, "programs"));
+    const at = { kept: join(here, "before-import-2027-01-02T00-00-00"), staging: join(here, "staging") };
+    put(join(at.staging, "memory/today.md"), "what comes\n");
+    mkdirSync(join(at.staging, "memory/lost+found"));
+    chmodSync(dirname(memory), 0o500);
+    const parts = [{ name: "memory", path: memory }];
+    const its = statSync(join(memory, "lost+found")).ino;
+    const moves = ways(at, parts);
+    await goIn(moves, parts);
+    moves.clear();
+    expect(readdirSync(memory).sort()).toEqual([".before-import-2027-01-02T00-00-00", "lost+found", "today.md"]);
+    expect(statSync(join(memory, "lost+found")).ino).toBe(its);
+    expect(read(memory, "today.md")).toBe("what comes\n");
+    expect(moves.putBack()).toBe(true);
+    expect(readdirSync(memory).sort()).toEqual(["lost+found", "programs", "today.md"]);
+
+    mkdirSync(join(memory, "theirs"), { mode: 0o500 });
+    expect(() => ways(at, parts)).toThrow(`${join(memory, "theirs")} cannot be moved: this account may not write in it`);
+  });
+
+  test.skipIf(AS_ROOT)("what was copied into a folder and is gone again stops the import: an empty folder is not what came", async () => {
+    const here = folder(tmpdir());
+    const memory = join(here, "x/closed/memory");
+    put(join(memory, "today.md"), "now\n");
+    const at = { kept: join(here, "before-import-2027-01-02T00-00-00"), staging: join(here, "staging") };
+    put(join(at.staging, "memory/today.md"), "what comes\n");
+    chmodSync(dirname(memory), 0o500);
+    const moves = ways(at, [{ name: "memory", path: memory }]);
+    await moves.copy(() => {});
+    rmSync(moves.copiedTo()[0]!, { recursive: true });
+    moves.aside("memory");
+    expect(() => moves.bring("memory")).toThrow("is not there any more");
+    expect(moves.putBack()).toBe(true);
+    expect(read(memory, "today.md")).toBe("now\n");
   });
 
   test("a memory kept in the shared workspace is the import's after one, not moved aside with that folder", async () => {

@@ -9,9 +9,10 @@
  * Three ways, by where a part lies (`wayOf`). On the install's disk: into the folder that keeps what was here. On
  * another: into a folder of that name on its own disk, one for all that lies there. And where the part itself cannot be
  * renamed, being a disk of its own or under a folder closed to this account: what is in it, into a folder inside it.
+ * One that lies in another part goes as that one does, which is moved before it and takes it along.
  */
 
-import { basename, copyChecked, dirExists, dirname, ensureDir, join, lackingRoom, linkAt, listDir, namesIn, removeEmptyDir, removePath, renamePath, renamesInto, roomTaken, standsAt } from "@nouride/runtime";
+import { basename, copyChecked, dirExists, dirname, ensureDir, isWritableDir, join, lackingRoom, linkAt, listDir, namesIn, removeEmptyDir, removePath, renamePath, renamesInto, roomTaken, standsAt } from "@nouride/runtime";
 import { createLogger, formatBytes } from "@nouride/shared";
 import { keptByImport } from "@/commons/kept-by-import.ts";
 
@@ -55,6 +56,12 @@ export const outerFirst = <T extends Part>(parts: readonly T[]): T[] => [...part
 /** The name of a folder in which copies wait, beside the one of this name that keeps what was here. */
 const arriving = (kept: string): string => `${kept}.arriving`;
 
+/**
+ * What stays in a part that is emptied from the inside. A folder an import keeps something in: an earlier one's is where
+ * its report says, and this one's are what the entries are moved into. And what a disk has at its root by itself.
+ */
+const stays = (entry: string): boolean => keptByImport(entry) || entry === "lost+found";
+
 /** The nearest folder above `path` that is there. */
 function folderAbove(path: string): string {
   const above = dirname(path);
@@ -73,13 +80,14 @@ export class Moves {
 
   /**
    * `kept`: a new folder for what is here, on the install's own disk. `staging`: where the import was unpacked. Nothing
-   * is copied or moved yet; throws where a part cannot be replaced by this account at all.
+   * is copied or moved yet; throws where a part cannot be replaced by this account at all. `renames`: whether one folder
+   * is renamed into another, for a test that has no disk to mount.
    */
-  constructor(private readonly at: { kept: string; staging: string }, parts: readonly Part[]) {
+  constructor(private readonly at: { kept: string; staging: string }, parts: readonly Part[], renames = renamesInto) {
     const tried = new Map<string, boolean | null>();
     const into = (from: string, to: string): boolean | null => {
       const key = `${from}\0${to}`;
-      if (!tried.has(key)) tried.set(key, renamesInto(from, to));
+      if (!tried.has(key)) tried.set(key, renames(from, to));
       return tried.get(key) ?? null;
     };
     const bases: string[] = [];
@@ -94,8 +102,21 @@ export class Moves {
     const { kept, staging } = this.at;
     const above = folderAbove(part.path);
     // A link is moved as the link it is, wherever it leads.
-    if (linkAt(part.path) === null && dirExists(part.path) && into(part.path, above) !== true) {
+    const itself = linkAt(part.path) === null && dirExists(part.path) ? into(part.path, above) : true;
+    const outer = [...this.ways.values()].find((way) => part.path.startsWith(`${way.path}/`));
+    if (outer) {
+      // Moved along with that one, it would be back at the machine's next start, over what came.
+      if (itself === false) throw new Error(`${part.path} cannot be replaced: it is a disk of its own inside ${outer.path}, which is replaced too`);
+      // By now its place is in what came for that one: on the disk that lies on, wherever a link led before it.
+      if (!outer.inside) return { ...part, kept: outer.kept, ready: outer.ready, inside: false };
+      const within = join(outer.path, basename(kept));
+      return { ...part, kept: within, ready: arriving(within), inside: false };
+    }
+    if (itself !== true) {
       if (into(part.path, part.path) !== true) throw new Error(`${part.path} cannot be replaced: this account may not write in it`);
+      // A folder that goes to another is written in itself, and one that refuses it stopped the import halfway.
+      const closed = (namesIn(part.path) ?? []).filter((entry) => !stays(entry)).map((entry) => join(part.path, entry)).find((path) => linkAt(path) === null && dirExists(path) && !isWritableDir(path));
+      if (closed) throw new Error(`${closed} cannot be moved: this account may not write in it`);
       const own = join(part.path, `.${basename(kept)}`);
       return { ...part, kept: own, ready: arriving(own), inside: true };
     }
@@ -157,9 +178,7 @@ export class Moves {
       else this.moved.push({ path: way.path, kept: null });
       return;
     }
-    // A folder an import keeps something in stays where it is: an earlier one's is where its report says, and this one's
-    // are what the entries are moved into.
-    for (const entry of namesIn(way.path) ?? []) if (!keptByImport(entry)) keep(join(way.path, entry), join(way.kept, entry));
+    for (const entry of namesIn(way.path) ?? []) if (!stays(entry)) keep(join(way.path, entry), join(way.kept, entry));
   }
 
   /** The import's put in a part's place, which `aside` left empty. False where it brings none. */
@@ -167,12 +186,15 @@ export class Moves {
     const way = this.ways.get(name)!;
     if (!way.arrives) return false;
     const from = join(way.ready, way.name);
+    if (!standsAt(from)) throw new Error(`what comes to ${way.path} is not there any more: it waited in ${from}`);
     ensureDir(dirname(way.path));
     if (!way.inside) renamePath(from, way.path);
     else
       for (const entry of namesIn(from) ?? []) {
-        renamePath(join(from, entry), join(way.path, entry));
-        this.moved.push({ path: join(way.path, entry), kept: null });
+        const to = join(way.path, entry);
+        if (stays(entry) && standsAt(to)) continue;
+        renamePath(join(from, entry), to);
+        this.moved.push({ path: to, kept: null });
       }
     return true;
   }

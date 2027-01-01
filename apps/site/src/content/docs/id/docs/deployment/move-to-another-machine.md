@@ -89,8 +89,9 @@ Di install server, taruh file-nya di tempat yang bisa dibaca akun Nouride sendir
 dibaca olehnya (`chown nouride /var/tmp/nouride-export.tar.gz`): perintahnya jalan sebagai akun itu.
 
 Yang ditolak impor, sebelum ada yang diganti: file yang bukan hasil ekspor atau terpotong, database yang rusak,
-file dari Nouride yang lebih baru, passphrase yang gak membuka secret, kata yang gak diketik, dan disk yang gak punya
-ruang untuk yang akan masuk ke sana.
+file dari Nouride yang lebih baru, passphrase yang gak membuka secret, kata yang gak diketik, disk yang gak punya
+ruang untuk yang akan masuk ke sana, dan folder yang gak bisa diganti: yang gak bisa ditulis akun Nouride sendiri,
+atau disk yang dipasang di dalam folder lain yang juga diganti.
 
 Isi mesin baru sebelumnya dipindah ke folder di samping datanya, `before-import-<tanggal>`, dan tetap di sana.
 Kalau impor gagal di langkah mana pun, semuanya dipindah balik dan mesinnya seperti semula. Hapus folder itu

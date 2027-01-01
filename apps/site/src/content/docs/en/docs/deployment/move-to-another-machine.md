@@ -89,8 +89,9 @@ On a server install, put the file where Nouride's own account can read it, such 
 it (`chown nouride /var/tmp/nouride-export.tar.gz`): the command runs as that account.
 
 What the import refuses, before anything is replaced: a file that is not an export or was cut short, a damaged
-database, a file from a newer Nouride, a passphrase that does not open the secrets, the word not typed, and a disk
-without the room for what comes to it.
+database, a file from a newer Nouride, a passphrase that does not open the secrets, the word not typed, a disk
+without the room for what comes to it, and a folder it cannot replace: one that Nouride's own account may not write
+in, or a disk mounted inside another folder that is replaced too.
 
 What the new machine held before is moved into a folder beside its data, `before-import-<date>`, and stays there.
 If the import fails at any step, everything is moved back and the machine is as it was. Remove the folder yourself
