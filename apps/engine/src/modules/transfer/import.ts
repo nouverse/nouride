@@ -31,7 +31,7 @@ import { MissionStore } from "@/modules/missions/missions.store.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { EXPORT_FORMAT, placesOf, type ExportManifest } from "./archive.ts";
 import { recordImport } from "./held.ts";
-import { Moves, noRoomFor, outerFirst, type Part } from "./moves.ts";
+import { Moves, noRoomFor, outerFirst, type LacksRoom, type Part } from "./moves.ts";
 import { automationsOn, endEverySignIn } from "./transfer.store.ts";
 
 const log = createLogger("transfer");
@@ -44,10 +44,12 @@ export type ImportRefusal = {
   why: "not-an-export" | "cut-short" | "no-room" | "no-room-there" | "damaged" | "newer" | "older" | "passphrase";
   /** For the log. */
   error: string;
-  /** In everyday words, as the terminal says it; the page's are written at its route, from `why`, but for `no-room-there`. */
+  /** In everyday words, as the terminal says it; the page's are written at its route, from `why`. */
   plain: string;
   /** The release that made the file, where it could be read. */
   from?: string;
+  /** With `no-room-there`: where, and how much. */
+  room?: LacksRoom;
 };
 
 export interface OpenedImport {
@@ -187,14 +189,12 @@ function partsOf(config: GlobalConfig, configPath: string, folders: boolean): Pa
 }
 
 /**
- * What a person is told where a part of `opened` belongs on another disk, and that disk has too little room for it.
- * Null where there is room. Asked before the word that confirms an import is: nothing of this install is touched.
+ * The other disk with too little room for a part of `opened` that belongs there. Null where there is room. Asked before the word that confirms an import is: nothing of this install is touched.
  */
-export function wantsRoom(input: { opened: OpenedImport; config: GlobalConfig; configPath: string; kept: string; freeAt?: ((folder: string) => number | null) | undefined }): string | null {
+export function wantsRoom(input: { opened: OpenedImport; config: GlobalConfig; configPath: string; kept: string; freeAt?: ((folder: string) => number | null) | undefined }): LacksRoom | null {
   const { manifest, staging } = input.opened;
   try {
-    const lacks = new Moves({ kept: input.kept, staging }, partsOf(input.config, input.configPath, manifest.folders)).lacking(input.freeAt);
-    return lacks && noRoomFor(lacks);
+    return new Moves({ kept: input.kept, staging }, partsOf(input.config, input.configPath, manifest.folders)).lacking(input.freeAt);
   } catch (err) {
     // A part this account may not replace is said as the import is applied, which then changes nothing.
     log.warn("the room an import needs could not be looked at", { error: String(err) });

@@ -20,6 +20,7 @@ import { keptName } from "@/commons/kept-by-import.ts";
 import { VERSION } from "@/commons/version.ts";
 import { defaultConfigPath } from "@/modules/config/global/index.ts";
 import { applyImport, openImport, wantsRoom, type ImportStage } from "@/modules/transfer/import.ts";
+import { noRoomFor } from "@/modules/transfer/moves.ts";
 import { CONFIRM_WORD } from "@/modules/transfer/service.ts";
 import { startHint } from "@/service/hints.ts";
 
@@ -69,7 +70,7 @@ export async function importInstall(args: string[]): Promise<void> {
     const room = wantsRoom({ opened, config, configPath, kept });
     if (room) {
       removePath(staging);
-      fail(room, "Nothing was changed.");
+      fail(noRoomFor(room), "Nothing was changed.");
     }
 
     say(`${BOLD}This file${RESET}, made by Nouride ${manifest.version} on ${new Date(manifest.madeAt).toISOString().slice(0, 10)}, holds`);

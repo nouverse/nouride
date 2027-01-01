@@ -17,6 +17,7 @@ import { keptName } from "@/commons/kept-by-import.ts";
 import { exportPlan, placesOf, writeExport, type HoldsCredential, type SnapshotSource } from "./archive.ts";
 import { heldBack, importedOf, markLive, putAway } from "./held.ts";
 import { openImport, wantsRoom, type ImportRefusal, type OpenedImport } from "./import.ts";
+import { noRoomFor } from "./moves.ts";
 
 const log = createLogger("transfer");
 
@@ -208,7 +209,7 @@ export class Transfer {
     const room = wantsRoom({ opened, config, configPath: this.deps.configPath, kept: join(installFolder(this.data), keptName(this.now())), freeAt: this.deps.freeAt });
     if (room) {
       removePath(opened.staging);
-      return { ok: false, why: "no-room-there", error: room, plain: room };
+      return { ok: false, why: "no-room-there", error: noRoomFor(room), plain: noRoomFor(room), room };
     }
     this.opened = opened;
     const here = await exportPlan({ config, configPath: this.deps.configPath, dbPath: join(this.data, "nouride.db"), folders: manifest.folders, credential: this.deps.credential });

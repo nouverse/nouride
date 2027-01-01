@@ -23,6 +23,13 @@ export interface Part {
   path: string;
 }
 
+/** A disk with too little room for what comes to it: a folder on it, what is wanted there, and what is free. */
+export interface LacksRoom {
+  at: string;
+  wanted: string;
+  free: string;
+}
+
 interface Way extends Part {
   /** The folder it is kept in, and the one the import's waits in, each by `name`. */
   kept: string;
@@ -106,9 +113,10 @@ export class Moves {
     return [...this.ways.values()].filter((way) => way.arrives && way.ready !== this.at.staging);
   }
 
-  /** The other disk with too little room for what comes to it, by a folder on it, or null: what is wanted there, and what is free. */
-  lacking(freeAt?: (folder: string) => number | null): ReturnType<typeof lackingRoom> {
-    return lackingRoom(this.copies().map((way) => ({ at: folderAbove(way.ready), bytes: roomTaken(join(this.at.staging, way.name)) })), freeAt);
+  /** The other disk with too little room for what comes to it, or null. */
+  lacking(freeAt?: (folder: string) => number | null): LacksRoom | null {
+    const lacks = lackingRoom(this.copies().map((way) => ({ at: folderAbove(way.ready), bytes: roomTaken(join(this.at.staging, way.name)) })), freeAt);
+    return lacks && { at: lacks.at, wanted: formatBytes(lacks.wanted), free: formatBytes(lacks.free) };
   }
 
   /** The folders on other disks that copies wait in. None where everything lies on the install's own. */
@@ -201,6 +209,5 @@ export class Moves {
   }
 }
 
-/** What a person is told where a disk has too little room for what comes to it. */
-export const noRoomFor = (lacks: { at: string; wanted: number; free: number }): string =>
-  `There is not enough room on the disk that holds ${lacks.at}: this file needs ${formatBytes(lacks.wanted)} there, and ${formatBytes(lacks.free)} is free. Free some, then try again.`;
+/** What is said where a disk has too little room for what comes to it. The page words it at its route. */
+export const noRoomFor = ({ at, wanted, free }: LacksRoom): string => `There is not enough room on the disk that holds ${at}: this file needs ${wanted} there, and ${free} is free. Free some, then try again.`;

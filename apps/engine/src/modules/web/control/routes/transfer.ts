@@ -111,11 +111,11 @@ export function registerTransferRoutes(control: ControlApp, deps: ControlDeps, g
                 ? "The database in this file is damaged. Make the file again on the old machine."
                 : checked.why === "no-room"
                   ? "There is not enough room on this machine's disk to open the file. Free some, then try again: the file itself may be fine."
-                  : checked.why === "no-room-there"
-                  ? checked.plain
-                  : checked.why === "cut-short"
-                    ? "This file could not be read to its end. It may have been cut short on its way here."
-                    : "This file is not one Nouride made.";
+                  : checked.room
+                    ? `There is not enough room on the disk that holds ${checked.room.at}: this file needs ${checked.room.wanted} there, and ${checked.room.free} is free. Free some, then try again.`
+                    : checked.why === "cut-short"
+                      ? "This file could not be read to its end. It may have been cut short on its way here."
+                      : "This file is not one Nouride made.";
       // A file that only wants its password is told apart by its status: the page then asks for one, and says no error.
       return c.json({ error: checked.error, plain, why: checked.why }, checked.why === "passphrase" ? 422 : 400);
     }
