@@ -362,13 +362,26 @@ export class Admission {
    * answered it (2026-10-21). The copy that knows says so here; the front desk waits a moment and looks.
    *
    * Keyed by the message as every copy has it: its id, or — where ids are per connection — its sender and time.
+   *
+   * Let go by its age as the next one comes, and by number in a burst: no copy asks after a minute. By number alone, a
+   * busy day left the table full for as long as the daemon ran.
    */
   noteRouted(envelope: MessageEnvelope, agentId: string): void {
     const key = sameMessageKey(envelope);
     const now = Date.now();
-    const seen = this.routedTo.get(key);
-    this.routedTo.set(key, { agents: new Set([...(seen?.agents ?? []), agentId]), at: now });
-    while (this.routedTo.size > CLAIM_MAX_ENTRIES) this.routedTo.delete(this.routedTo.keys().next().value!);
+    const agents = new Set(this.routedTo.get(key)?.agents).add(agentId);
+    // Taken out first: a key given again keeps its old place in a Map, and the oldest have to be at the front.
+    this.routedTo.delete(key);
+    this.routedTo.set(key, { agents, at: now });
+    for (const [oldest, { at }] of this.routedTo) {
+      if (now - at < CLAIM_TTL_MS && this.routedTo.size <= CLAIM_MAX_ENTRIES) break;
+      this.routedTo.delete(oldest);
+    }
+  }
+
+  /** How many routes are remembered, for the same reason as `claimEntries`. */
+  routedEntries(): number {
+    return this.routedTo.size;
   }
 
   /** Whether another copy routed this message to an agent other than `desk`, by name or by reply. */

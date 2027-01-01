@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import type { LoadedAgent, MessageEnvelope } from "@nouride/shared";
 import { Admission } from "@/modules/pipeline/admission.ts";
-import { CLAIM_MAX_ENTRIES } from "@/modules/pipeline/deps.ts";
+import { CLAIM_MAX_ENTRIES, CLAIM_TTL_MS } from "@/modules/pipeline/deps.ts";
 import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 
 const message = (id: string): MessageEnvelope => ({ id, gateway: "telegram", gatewayId: "telegram:a", chatId: "room", chatType: "group" }) as MessageEnvelope;
@@ -22,6 +22,58 @@ describe("the claim table", () => {
     // The copies a claim is for arrive within milliseconds: the newest are what must still collapse.
     expect(admission.claim(message(`m${CLAIM_MAX_ENTRIES + 499}`), "nouva")).toBe(false);
     expect(admission.claim(message(`m${CLAIM_MAX_ENTRIES + 400}`), "nouva")).toBe(false);
+  });
+});
+
+/**
+ * Whom a message was for, as one copy of it knew: asked by the other copies within seconds. It was let go by number
+ * alone, so a busy day left two thousand of them that nobody would ask for again.
+ */
+describe("a remembered route", () => {
+  afterEach(() => setSystemTime());
+  const noon = Date.parse("2027-01-01T12:00:00Z");
+
+  test("is let go by its age, as the next one comes", () => {
+    const admission = new Admission({} as PipelineDeps);
+    setSystemTime(new Date(noon));
+    for (let i = 0; i < 500; i += 1) admission.noteRouted(message(`m${i}`), "nix");
+    expect(admission.routedEntries()).toBe(500);
+
+    setSystemTime(new Date(noon + CLAIM_TTL_MS - 1));
+    admission.noteRouted(message("before"), "nix");
+    expect(admission.routedEntries()).toBe(501);
+    expect(admission.routedElsewhere(message("m0"), "nouva")).toBe(true);
+
+    setSystemTime(new Date(noon + CLAIM_TTL_MS));
+    admission.noteRouted(message("after"), "nix");
+    expect(admission.routedEntries()).toBe(2);
+    expect(admission.routedElsewhere(message("before"), "nouva")).toBe(true);
+  });
+
+  test("lives on from the last copy that spoke of it, and holds back none that are older", () => {
+    const admission = new Admission({} as PipelineDeps);
+    setSystemTime(new Date(noon));
+    admission.noteRouted(message("twice"), "nix");
+    setSystemTime(new Date(noon + 10_000));
+    admission.noteRouted(message("once"), "nix");
+    setSystemTime(new Date(noon + 50_000));
+    admission.noteRouted(message("twice"), "nero");
+
+    setSystemTime(new Date(noon + 10_000 + CLAIM_TTL_MS));
+    admission.noteRouted(message("later"), "nix");
+    expect(admission.routedEntries()).toBe(2);
+    // Both agents its copies spoke of, each of them somebody else to the other.
+    expect(["nix", "nero"].map((desk) => admission.routedElsewhere(message("twice"), desk))).toEqual([true, true]);
+    expect(admission.routedElsewhere(message("once"), "nouva")).toBe(false);
+  });
+
+  test("a burst within its age still ends at the cap, the newest kept", () => {
+    const admission = new Admission({} as PipelineDeps);
+    setSystemTime(new Date(noon));
+    for (let i = 0; i < CLAIM_MAX_ENTRIES + 500; i += 1) admission.noteRouted(message(`m${i}`), "nix");
+    expect(admission.routedEntries()).toBe(CLAIM_MAX_ENTRIES);
+    expect(admission.routedElsewhere(message(`m${CLAIM_MAX_ENTRIES + 499}`), "nouva")).toBe(true);
+    expect(admission.routedElsewhere(message("m0"), "nouva")).toBe(false);
   });
 });
 
