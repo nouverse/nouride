@@ -12,6 +12,7 @@ import type { PipelineDeps } from "./deps.ts";
 import type { TurnContext, ActiveTurn } from "./turn-context.ts";
 import type { Voice } from "./voice.ts";
 import { statusOf, type AgentStatus } from "./agent-status.ts";
+import { ConversationFiles } from "./conversation-files.ts";
 import { endConversation, type Ended, type EndingConversation, type EndMode } from "./conversation-end.ts";
 import { quotedOf } from "./quoted.ts";
 import { readsFrom, steerReach, wordsTo } from "./steering.ts";
@@ -25,12 +26,24 @@ export class TurnControl {
         PipelineDeps,
         | "config" | "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals" | "sessions" | "turns"
         | "chatEvents" | "spill" | "projects" | "notes" | "memory" | "gateways" | "workDone" | "inbox"
+        | "rooms" | "attachments" | "attachmentIndex" | "uploads" | "namedFiles"
       >;
       turnContext: TurnContext;
       voice: Pick<Voice, "outbound">;
       modelOverrides: ModelOverrides;
     },
   ) {}
+
+  /** The files sent in the chats, where this daemon keeps any. */
+  private get files(): ConversationFiles | undefined {
+    const { attachments, attachmentIndex, uploads, namedFiles, ...deps } = this.o.deps;
+    if (!attachments || !attachmentIndex || !uploads || !namedFiles) return undefined;
+    const isGroup = (gatewayId: string, chatId: string) => (this.o.turnContext.chatTypes.of(gatewayId, chatId) ?? "dm") !== "dm";
+    return new ConversationFiles({ ...deps, attachments, attachmentIndex, uploads, namedFiles }, isGroup, this.platformOf);
+  }
+
+  /** The connection's own word for its platform; a gateway id is `<platform>:<name>` for one no longer connected. */
+  private readonly platformOf = (gatewayId: string): string => this.o.deps.gateways.get(gatewayId)?.platform ?? gatewayId.split(":")[0] ?? gatewayId;
 
   /**
    * Cancel whatever this agent is doing in this chat.
@@ -133,12 +146,17 @@ export class TurnControl {
         rebase: (key, holds) => this.o.turnContext.rebase(key, holds),
         forgetCliSession: (agentId, gatewayId, chatId) => deps.externalAgents?.forgetSession?.(agentId, gatewayId, chatId),
         ...(deps.workDone ? { workDone: deps.workDone } : {}),
-        // The connection's own word for its platform; a gateway id is `<platform>:<name>` for one no longer connected.
-        platformOf: (gatewayId) => deps.gateways.get(gatewayId)?.platform ?? gatewayId.split(":")[0] ?? gatewayId,
+        platformOf: this.platformOf,
+        takeFiles: (key, sessionId) => this.files?.ofConversation(key, sessionId) ?? (async () => {}),
       },
       conversation,
       mode,
     );
+  }
+
+  /** Every file sent in a room that was deleted, gone with it; how many its list had. */
+  async deleteFilesOfRoom(gatewayId: string, chatId: string): Promise<number> {
+    return (await this.files?.ofRoom(gatewayId, chatId)) ?? 0;
   }
 
   /** Every turn running right now, with its address. Read by the shutdown notice. */

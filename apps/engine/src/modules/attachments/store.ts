@@ -27,7 +27,7 @@
  * replying to, and the two cannot drift apart.
  */
 
-import { agentReadableMode, basename, copyFileAtomic, createHash, ensureDir, join, listDir, openFileWriter, randomHex, readHeadBytes, removePath, renamePath, setFileMode, statFile, writeFileAtomic } from "@nouride/runtime";
+import { agentReadableMode, basename, copyFileAtomic, createHash, dirname, ensureDir, join, listDir, openFileWriter, randomHex, readHeadBytes, removeEmptyDir, removePath, renamePath, setFileMode, statFile, writeFileAtomic } from "@nouride/runtime";
 import { contained, createLogger, sniffImageMime, type Attachment, type AttachmentStream, formatBytes } from "@nouride/shared";
 import { untilAborted } from "@/commons/abort.ts";
 import { fitName } from "@/commons/file-name.ts";
@@ -101,6 +101,12 @@ export interface FailedAttachment extends Attachment {
 
 export type AttachmentOutcome = StoredAttachment | FailedAttachment;
 
+/** A file as it lies here: whose, and where. */
+export interface KeptFile {
+  agentId: string;
+  path: string;
+}
+
 export function isStored(outcome: AttachmentOutcome): outcome is StoredAttachment {
   return "localPath" in outcome;
 }
@@ -134,6 +140,9 @@ export function storedName(name: string): string {
 }
 
 export class AttachmentStore {
+  /** What is on its way into each conversation's folder, each with what stops it. */
+  private readonly arriving = new Map<string, Set<AbortController>>();
+
   constructor(private readonly options: StoreOptions) {}
 
   /**
@@ -151,6 +160,25 @@ export class AttachmentStore {
     /** The caller's own stop, where what it fetches for has a clock of its own: the download ends with it, as at the deadline. */
     stop?: AbortSignal,
   ): Promise<AttachmentOutcome> {
+    const root = this.rootFor(scope);
+    const gone = new AbortController();
+    const here = this.arriving.get(root) ?? new Set();
+    this.arriving.set(root, here.add(gone));
+    try {
+      return await this.keep(scope, attachment, fetch, index, stop ? AbortSignal.any([gone.signal, stop]) : gone.signal);
+    } finally {
+      here.delete(gone);
+      if (here.size === 0) this.arriving.delete(root);
+    }
+  }
+
+  private async keep(
+    scope: AttachmentScope,
+    attachment: Attachment,
+    fetch: (attachment: Attachment, signal: AbortSignal) => Promise<Uint8Array | AttachmentStream | null>,
+    index: number,
+    stop: AbortSignal,
+  ): Promise<AttachmentOutcome> {
     const max = this.options.maxBytes;
     // Checked before fetching when the platform told us the size: downloading 400MB to then refuse
     // it wastes the bandwidth and the wait.
@@ -162,7 +190,7 @@ export class AttachmentStore {
      * hold a chat's queue behind a download that never ends.
      */
     const deadlineMs = (this.options.deadlineMs ?? DOWNLOAD_DEADLINE_MS) + Math.ceil(((attachment.size ?? 0) / BYTES_A_SECOND) * 1000);
-    const signal = stop ? AbortSignal.any([AbortSignal.timeout(deadlineMs), stop]) : AbortSignal.timeout(deadlineMs);
+    const signal = AbortSignal.any([AbortSignal.timeout(deadlineMs), stop]);
     const late = `took longer than ${deadlineMs % 1000 === 0 ? `${deadlineMs / 1000}s` : `${deadlineMs}ms`} to download`;
 
     let fetched: Uint8Array | AttachmentStream | null;
@@ -205,6 +233,10 @@ export class AttachmentStore {
     let size: number;
     if (fetched instanceof Uint8Array) {
       await writeFileAtomic(localPath, fetched);
+      if (stop.aborted) {
+        removePath(localPath);
+        return { ...attachment, unavailable: late };
+      }
       // Same reasoning as the database: this is content someone sent privately, and the default umask
       // makes it world-readable on a shared host. Its agent's commands read it where that agent is its own user.
       setFileMode(localPath, agentReadableMode());
@@ -319,6 +351,31 @@ export class AttachmentStore {
    */
   rootedAt(rootDir: string): AttachmentStore {
     return new AttachmentStore({ ...this.options, rootDir });
+  }
+
+  /** The agents that have files here. */
+  agents(): string[] {
+    return listDir(this.options.rootDir).flatMap((entry) => (entry.isDirectory ? [entry.name] : []));
+  }
+
+  /**
+   * Every file these conversations have as they end, of any day. What is still on its way to one of them is stopped
+   * first, so none of it lands after this.
+   */
+  takeStock(scopes: readonly AttachmentScope[]): KeptFile[] {
+    return scopes.flatMap((scope) => {
+      const root = this.rootFor(scope);
+      for (const download of this.arriving.get(root) ?? []) download.abort();
+      const days = listDir(root).filter((entry) => entry.isDirectory).map((entry) => join(root, entry.name));
+      return days.flatMap((day) => listDir(day).flatMap((entry) => (entry.isFile ? [{ agentId: scope.agentId, path: join(day, entry.name) }] : [])));
+    });
+  }
+
+  /** These files off the disk, and each folder that leaves empty: not one a file is on its way into. */
+  remove(files: readonly KeptFile[]): void {
+    for (const { path } of files) removePath(path);
+    const days = [...new Set(files.map(({ path }) => dirname(path)))].filter((day) => !this.arriving.has(dirname(day)));
+    for (const folder of new Set([...days, ...days.map(dirname)])) removeEmptyDir(folder);
   }
 
   /** Whether `path` is in this agent's own folder. */
@@ -538,6 +595,8 @@ async function receive(download: AttachmentStream, path: string, o: { max: numbe
     o.signal.removeEventListener("abort", stop);
     await file.close();
   }
+  // Stopped after its last byte, while the file closed: it is not kept either.
+  if (o.signal.aborted) refused ??= o.late;
   if (refused) {
     // Nothing more of it is wanted: the connection is let go now, not when the server has sent the rest.
     stop();

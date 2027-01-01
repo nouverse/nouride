@@ -15,6 +15,8 @@ import { ChatAttachmentIndex } from "@/modules/attachments/chat-attachments.stor
 import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { LocalGateway } from "@/modules/gateways/local.ts";
+import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
+import { NamedFilesStore } from "@/modules/pipeline/named-files.store.ts";
 import { RoomPinStore } from "@/modules/rooms/room-pins.store.ts";
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
 import { registerChatListRoutes } from "@/modules/web/control/routes/chat-list.ts";
@@ -24,7 +26,7 @@ import { registerRoomTopicRoutes } from "@/modules/web/control/routes/room-topic
 import { registerRoomRoutes } from "@/modules/web/control/routes/rooms.ts";
 import { UploadStore } from "@/modules/web/control/uploads.ts";
 import { conversationOf } from "../helpers.ts";
-import { pipelineBench, type Bench, type BenchOptions } from "../pipeline-bench.ts";
+import { pipelineBench, type Bench, type BenchOptions, type Made } from "../pipeline-bench.ts";
 
 export const LOCAL = "web:dashboard";
 const ACCOUNTS = [
@@ -43,6 +45,8 @@ interface ChatOptions {
   gateways?: Gateway[];
   /** `[queue]`, as an operator writes it. */
   queue?: Record<string, unknown>;
+  /** Any dependency of the pipeline beside the ones here. */
+  deps?: (made: Made) => Partial<PipelineDeps>;
 }
 
 /** Makes one per call and puts each away after its test. Called once, at the top of the file. */
@@ -54,7 +58,7 @@ export function dashboardChats() {
   return (options?: ChatOptions) => dashboardChat(benches, options);
 }
 
-async function dashboardChat(benches: Bench[], { answers = [{ text: "Tuesday or Friday." }, { text: "Friday it is." }, { text: "Noted." }], gateways = [], queue }: ChatOptions = {}) {
+async function dashboardChat(benches: Bench[], { answers = [{ text: "Tuesday or Friday." }, { text: "Friday it is." }, { text: "Noted." }], gateways = [], queue, deps: more }: ChatOptions = {}) {
   const local = new LocalGateway();
   let stores!: { rooms: RoomStore; roomMessages: RoomMessageStore; chatEvents: ChatEventStore; attachmentIndex: ChatAttachmentIndex };
   let uploads!: UploadStore;
@@ -63,11 +67,12 @@ async function dashboardChat(benches: Bench[], { answers = [{ text: "Tuesday or 
     gateways: [local, ...gateways],
     turns: answers,
     config: { agents: { mentions_enabled: true, groups_require_mention: true }, daemon: { orchestrator: "nouva" }, ...(queue ? { queue } : {}) },
-    deps: ({ db, dataDir }) => {
+    deps: (made) => {
+      const { db, dataDir } = made;
       const attachmentIndex = new ChatAttachmentIndex(db);
       stores = { rooms: new RoomStore(db), roomMessages: new RoomMessageStore(db), chatEvents: new ChatEventStore(db), attachmentIndex };
       uploads = new UploadStore(join(dataDir, "uploads"), attachmentIndex);
-      return { ...stores, heldSecrets: new TransientSecrets(), attachments: new AttachmentStore({ rootDir: join(dataDir, "attachments"), maxBytes: 1_000_000 }) };
+      return { ...stores, heldSecrets: new TransientSecrets(), attachments: new AttachmentStore({ rootDir: join(dataDir, "attachments"), maxBytes: 1_000_000 }), uploads, namedFiles: new NamedFilesStore(db), ...more?.(made) };
     },
   });
   benches.push(bench);

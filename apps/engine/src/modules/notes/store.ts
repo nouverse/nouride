@@ -230,6 +230,13 @@ export class NotesStore {
     return tasks.length;
   }
 
+  /** Every conversation's notes as they are written down, for whoever looks for what they name. */
+  *written(): Generator<string> {
+    for (const agent of listDir(this.dir).filter((entry) => entry.isDirectory)) {
+      for (const file of listDir(join(this.dir, agent.name)).filter((entry) => entry.isFile)) yield readTextFileSync(join(this.dir, agent.name, file.name));
+    }
+  }
+
   /** The plan kept with a task, when there is one. */
   plan(key: NotesKey): KeptPlan | undefined {
     return this.record(key).plan;
@@ -342,5 +349,5 @@ export class NotesStore {
 
 export type NotesPort = Pick<
   NotesStore,
-  "tasks" | "write" | "remove" | "replace" | "clear" | "plan" | "keepPlan" | "dropPlan" | "latest" | "task" | "writtenAt" | "setAside" | "acknowledge" | "pathOf" | "folderOf"
+  "tasks" | "write" | "remove" | "replace" | "clear" | "plan" | "keepPlan" | "dropPlan" | "latest" | "task" | "writtenAt" | "setAside" | "acknowledge" | "pathOf" | "folderOf" | "written"
 >;

@@ -511,6 +511,7 @@ export class Pipeline {
   findWaited(...args: Parameters<TurnControl["findWaited"]>) { return this.control.findWaited(...args); }
   stopWaited(...args: Parameters<TurnControl["stopWaited"]>) { return this.control.stopWaited(...args); }
   endConversation(...args: Parameters<TurnControl["endConversation"]>) { return this.control.endConversation(...args); }
+  deleteFilesOfRoom(...args: Parameters<TurnControl["deleteFilesOfRoom"]>) { return this.control.deleteFilesOfRoom(...args); }
   runningTurns() { return this.control.runningTurns(); }
   agentStatus(...args: Parameters<TurnControl["agentStatus"]>) { return this.control.agentStatus(...args); }
   runningHere(...args: Parameters<TurnControl["runningHere"]>) { return this.control.runningHere(...args); }

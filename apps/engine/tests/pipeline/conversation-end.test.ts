@@ -60,6 +60,10 @@ function recording(options: { cutFails?: boolean } = {}) {
     platformOf: (gatewayId) => gatewayId.split(":")[0]!,
     forgetCliSession: (agentId, gatewayId, chatId) => void calls.push(`let ${agentId}'s CLI session in ${gatewayId} ${chatId} go`),
     workDone: { forgetChat: (agentId, gatewayId, chatId) => (calls.push(`forget what ${agentId} asked another agent for from ${gatewayId} ${chatId}, and what it answered there`), 1) },
+    takeFiles: (key, sessionId) => {
+      calls.push(`take stock of the files sent to ${key.agentId} in ${key.gatewayId} ${key.chatId}, of ${sessionId}`);
+      return async () => void calls.push("delete those files");
+    },
   };
   return { calls, deps };
 }
@@ -101,6 +105,7 @@ const DOES: Record<EndMode, string[]> = {
     "let nouva's CLI session in telegram:main -1001 go",
   ],
   delete: [
+    `take stock of the files sent to nouva in telegram:main -1001, of ${SESSION}`,
     "stop nouva's turns in -1001",
     `delete the turns of ${SESSION}`,
     `delete the session ${SESSION}`,
@@ -114,6 +119,7 @@ const DOES: Record<EndMode, string[]> = {
     "expire nouva's approvals in telegram:main -1001",
     "let nouva's CLI session in telegram:main -1001 go",
     "forget what nouva asked another agent for from telegram:main -1001, and what it answered there",
+    "delete those files",
   ],
 };
 

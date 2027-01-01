@@ -332,16 +332,10 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
     }
     events += deps.chatEvents?.deleteForChat(local!, chatId) ?? 0;
     const messages = deps.roomMessages?.deleteForChat(local!, chatId) ?? 0;
-    /**
-     * The file list too, or a deleted room leaves refs behind that resolve to files on disk.
-     *
-     * A room, so keyed on the *platform* rather than the connection, which is what the index keys a room
-     * on — one room is one conversation however many of this daemon's bots are connected to it.
-     */
-    const files =
-      deps.attachmentIndex?.deleteForChat({ gateway: local!.split(":")[0] ?? local!, gatewayId: local!, chatId, chatType: "group" }) ?? 0;
     deps.roomPins?.deleteForChat(local!, chatId);
     deps.rooms.delete(local!, chatId);
+    // After the room, whose list holds every file sent in it while it is there, one nobody was asked to read too.
+    const files = await deps.pipeline.deleteFilesOfRoom(local!, chatId);
 
     deps.audit.record({
       action: "room_deleted",

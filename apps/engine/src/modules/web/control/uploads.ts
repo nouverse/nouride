@@ -154,6 +154,15 @@ export class UploadStore {
     for (const { url } of files) if (url) this.sent.set(url, now);
   }
 
+  /** Delete these at once, those of them that are here: the conversation they were sent in is deleted. */
+  remove(files: readonly Named[]): void {
+    for (const { url } of files) {
+      if (!url || !this.holds(url)) continue;
+      removePath(url);
+      this.sent.delete(url);
+    }
+  }
+
   /** Delete what waited longer than `days` for its message, and the spare copies of what was sent. Called from the daily sweep. */
   sweep(days: number = WAITING_DAYS, now: number = Date.now()): number {
     if (days <= 0) return 0;

@@ -1046,6 +1046,9 @@ you change it, also when the conversation starts again with `/new`; leave it emp
 private chat on a chat app can be renamed here too, and nothing changes in the app. **Delete conversation** is in the
 same two menus; you are asked first, and nothing undoes it.
 
+The files sent in a conversation are deleted with it, at once (0.8.75). One stays while something else still names it:
+another conversation, a mission, an automation or an artifact. What an agent made in its own folder is never touched.
+
 **Pin** in the menu on a row in History keeps that conversation at the top, under **Pinned**, however old it is (0.8.73).
 **Unpin** puts it back under its day. You can pin up to 10 conversations with each agent. Pins are your own: nobody else
 sees them in their History.
@@ -1070,7 +1073,8 @@ about the room is in it, and each change is saved as you make it:
 - **Who answers a message with no tag.** An admin picks it: **Default**, **A tag is needed**, or one agent of the room.
   `/mention` typed in the room does the same. The setting that makes chat-app groups wait for a tag does not apply here.
 - **Agents in this room.** Add one from the list, or take one out with its ✕. What it said stays in the room.
-- **Delete room.** You are asked first, as you are before an agent is taken out.
+- **Delete room.** You are asked first, as you are before an agent is taken out. The files sent in it go with it, as
+  a conversation's do.
 
 A topic has the same under **Topic settings**, with **Mark as done** as well. After **Delete topic** you are back in the
 room it was made in. An account that only looks can read all of it and change nothing.

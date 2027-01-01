@@ -44,6 +44,7 @@ import { RoomMentionStore } from "@/modules/pipeline/room-mention.store.ts";
 import { RoomPeople } from "@/modules/pipeline/group-people.ts";
 import { ownChatOf } from "@/modules/pipeline/known-rooms.ts";
 import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
+import { NamedFilesStore } from "@/modules/pipeline/named-files.store.ts";
 import { WorkDoneStore } from "@/modules/pipeline/work-done.store.ts";
 import { CandidateStore, ReflectionEngine, ReviewStore, ToolMemory } from "@/modules/reflection/index.ts";
 import { DraftCards } from "@/modules/reflection/draft-cards.ts";
@@ -307,7 +308,7 @@ function roomSettings(stores: Pick<MachineStores, "db" | "state">): Pick<Pipelin
 type MachineStores = Pick<
   Stores,
   | "db" | "state" | "secrets" | "accounts" | "cron" | "watch" | "jobWakes" | "providers" | "sessions" | "turns" | "durable" | "chatEvents" | "rooms"
-  | "roomMessages" | "grants" | "toolGrants" | "signIns" | "attachments" | "attachmentIndex" | "access" | "openDoor" | "jobs" | "spill" | "notes"
+  | "roomMessages" | "grants" | "toolGrants" | "signIns" | "attachments" | "attachmentIndex" | "uploads" | "access" | "openDoor" | "jobs" | "spill" | "notes"
   | "usage" | "autoApprove" | "childEnv" | "heldSecrets" | "ownSecrets" | "audit" | "credentialsDir" | "agentUsers"
 >;
 
@@ -415,6 +416,8 @@ export async function buildTurnMachine(
     spendAlerts: parts.spendAlerts,
     attachments: stores.attachments,
     attachmentIndex: stores.attachmentIndex,
+    uploads: stores.uploads,
+    namedFiles: new NamedFilesStore(stores.db),
     access: stores.access,
     learnAccount: learnAccounts({ config, configPath: input.configPath, audit }),
     openDoor: stores.openDoor,

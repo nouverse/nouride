@@ -14,9 +14,9 @@
  * agent where each agent is its own user, so the copy is its own file, and swept on the store's own window.
  */
 
-import { agentCommandsHaveOwnUsers, agentReadableMode, basename, copyFileAtomic, dirname, ensureDir, join, listDir, readFileBytes, removeAsAgent, setFileMode, statFile, writeFileAsAgent } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, agentReadableMode, basename, copyFileAtomic, dirname, ensureDir, join, linkTarget, listDir, readFileBytes, removeAsAgent, setFileMode, sha256InPieces, statFile, writeFileAsAgent } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
-import { isStored, type AttachmentOutcome } from "./store.ts";
+import { isStored, type AttachmentOutcome, type KeptFile } from "./store.ts";
 
 const log = createLogger("attachments");
 
@@ -61,6 +61,30 @@ export async function placedIn(own: string, agentId: string, outcomes: readonly 
       return openAt ? { ...outcome, openAt } : outcome;
     }),
   );
+}
+
+/** Whether the file at `copy` is a file of its own and still byte for byte what `path` holds. */
+async function unchanged(copy: string, path: string): Promise<boolean> {
+  const [there, sent] = [statFile(copy), statFile(path)];
+  if (!there || !sent || there.isDirectory || there.size !== sent.size || linkTarget(copy) !== null) return false;
+  const [one, other] = await Promise.all([sha256InPieces(copy, there.size), sha256InPieces(path, sent.size)]);
+  return one !== null && one === other;
+}
+
+/**
+ * The copies of these files of the store that lie in their agents' own folders, removed as those agents: each only while
+ * it is still what was sent. One its agent wrote in since, a link it put there, and whatever else it keeps in that
+ * folder is its own work.
+ */
+export async function removeCopies(files: readonly KeptFile[], ownFolder: (agentId: string) => string): Promise<void> {
+  const copies = new Map<string, string[]>();
+  for (const { agentId, path } of files) {
+    const copy = join(ownFolder(agentId), RECEIVED_FOLDER, basename(dirname(path)), basename(path));
+    if (await unchanged(copy, path)) copies.set(agentId, [...(copies.get(agentId) ?? []), copy]);
+  }
+  for (const [agentId, paths] of copies) {
+    await removeAsAgent(agentId, ...paths).catch((err: unknown) => log.warn("the copies of a deleted conversation's files stay in the agent's folder", { agent_id: agentId, files: paths.length, error: String(err) }));
+  }
 }
 
 /**

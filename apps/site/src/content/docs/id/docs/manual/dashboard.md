@@ -1099,6 +1099,9 @@ dan nama otomatisnya kembali. Chat pribadi di aplikasi chat juga bisa diganti na
 ada yang berubah. **Delete conversation** ada di dua menu yang sama; kamu ditanya dulu, dan gak ada yang bisa
 membatalkannya.
 
+File yang dikirim di sebuah percakapan ikut dihapus saat itu juga (0.8.75). Sebuah file tetap ada selama masih ada yang
+menyebutnya: percakapan lain, misi, automation, atau artifact. Yang dibuat agent di foldernya sendiri gak pernah disentuh.
+
 **Pin** di menu sebuah baris di History menyimpan percakapan itu di paling atas, di bawah **Pinned**, setua apa pun
 (0.8.73). **Unpin** mengembalikannya ke harinya. Kamu bisa pin sampai 10 percakapan dengan tiap agent. Pin itu milikmu
 sendiri: gak ada orang lain yang melihatnya di History mereka.
@@ -1127,7 +1130,8 @@ ada di situ, dan tiap perubahan langsung tersimpan:
   di sini.
 - **Agents in this room.** Tambah agent dari daftarnya, atau keluarkan dengan ✕ di sebelah namanya. Yang sudah ia
   katakan tetap ada di room.
-- **Delete room.** Kamu ditanya dulu, sama seperti sebelum mengeluarkan agent.
+- **Delete room.** Kamu ditanya dulu, sama seperti sebelum mengeluarkan agent. File yang dikirim di situ ikut dihapus,
+  sama seperti di percakapan biasa.
 
 Topic punya semuanya juga, di **Topic settings**, ditambah **Mark as done**. Setelah **Delete topic** kamu kembali ke
 room tempat topic itu dibuat. Akun yang hanya boleh melihat bisa membaca semuanya dan gak bisa mengubah apa pun.

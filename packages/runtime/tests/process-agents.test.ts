@@ -5,11 +5,11 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commandLine, runCommand } from "../src/process.ts";
-import { readTextAsAgent, writeFileAsAgent } from "../src/process-agent-files.ts";
+import { readTextAsAgent, removeAsAgent, writeFileAsAgent } from "../src/process-agent-files.ts";
 import { agentCommandsHaveOwnUsers, agentUserBack, agentUserGone, asItsAgent, commandGroupOf, putAsAgent, runAgentCommandsThrough, trackCommand, untrackCommand } from "../src/process-agents.ts";
 
 const CLIENT = "/usr/local/lib/nouride-run/nouride-run";
@@ -112,6 +112,23 @@ test("a file its agent keeps to itself is read as the agent, so far and no longe
   expect([await readTextAsAgent("nox", join(dir, "own.txt"), 100), await readTextAsAgent("nouva", join(dir, "gone.txt"), 100), await readTextAsAgent("nouva", dir, 100)]).toEqual([null, null, null]);
   expect(spawnSync("mkfifo", [join(dir, "pipe")]).status).toBe(0);
   await expect(readTextAsAgent("nouva", join(dir, "pipe"), 100, 200)).rejects.toThrow("pipe was not read in time");
+});
+
+test("files are deleted as their agent, as many on a command as its line takes, a folder whole and a link as the link", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nouride-gone-"));
+  const said = join(mkdtempSync(join(tmpdir(), "nouride-said-")), "said");
+  // A stand-in for the client: says who it runs as, and how many paths came on the command.
+  runAgentCommandsThrough({ prefix: (agent) => ["/bin/sh", "-c", `echo "$0 $(printf '%s\\n' "$@" | grep -c '^${dir}/')" >> '${said}'; exec "$@"`, agent], put: unused, putUnder: unused, getUnder: unused });
+  const paths = Array.from({ length: 450 }, (_, n) => join(dir, `-${n} o'clock.png`));
+  for (const path of paths) writeFileSync(path, "");
+  mkdirSync(join(dir, "day", "deep"), { recursive: true });
+  writeFileSync(join(dir, "kept.png"), "");
+  symlinkSync(join(dir, "kept.png"), join(dir, "link.png"));
+  await removeAsAgent("nouva", ...paths, join(dir, "day"), join(dir, "link.png"));
+  expect(readdirSync(dir)).toEqual(["kept.png"]);
+  expect(readFileSync(said, "utf-8")).toBe("nouva 200\nnouva 200\nnouva 52\n");
+  await removeAsAgent("nouva");
+  expect(readFileSync(said, "utf-8").split("\n")).toHaveLength(4);
 });
 
 test("with no helper a file is written by the daemon, keeping the mode it had", async () => {

@@ -376,7 +376,7 @@ scratchpad_days = 3
 ```
 
 A conversation somebody [pinned in an agent's History](/en/docs/manual/dashboard/#chat) is kept past `session_days`,
-all of it, until nobody has it pinned (0.8.73).
+all of it, until nobody has it pinned (0.8.73). One deleted by hand takes its files with it at once (0.8.75).
 
 How long a file is kept is **not** in `[attachments]`. It is `session_days`, the same window as the
 transcript that mentions it, a file is part of what was said. It used to have its own key, seven

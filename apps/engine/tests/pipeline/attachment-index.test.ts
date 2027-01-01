@@ -180,7 +180,7 @@ describe("a one-to-one chat is its connection's, not the platform's", () => {
     index.register(photo({ ...A, ref: messageAttachmentRefs(A, "5", 1)[0] }));
     index.register(photo({ ...B, ref: messageAttachmentRefs(B, "5", 1)[0] }));
 
-    expect(index.deleteForChat(A)).toBe(1);
+    expect(index.deleteForChat(A).map((file) => file.ref)).toEqual(messageAttachmentRefs(A, "5", 1));
     expect(index.recent(B, 10)).toHaveLength(1);
   });
 
@@ -340,14 +340,16 @@ describe("retention", () => {
   });
 
   test("a deleted conversation leaves no file list behind", async () => {
-    // Called by `DELETE /rooms/:chatId`, beside the room's events and messages. Without it a deleted
-    // room leaves refs that still resolve to files on disk.
+    // Without it a deleted conversation leaves refs that still resolve to files on disk. What came with a message that
+    // still waits for its answer is the next conversation's.
     const index = await openIndex();
     index.register(photo({ key: "a#0", chatId: "room-a" }));
+    const waiting = index.register(photo({ key: "a#1", chatId: "room-a", name: "waits.jpg" }))!;
     index.register(photo({ key: "b#0", chatId: "room-b" }));
 
-    expect(index.deleteForChat({ ...ROOM, chatId: "room-a" })).toBe(1);
-    expect(index.recent({ ...ROOM, chatId: "room-a" }, 10)).toHaveLength(0);
+    expect(index.deleteForChat({ ...ROOM, chatId: "room-a" }, [waiting])).toHaveLength(1);
+    expect(index.recent({ ...ROOM, chatId: "room-a" }, 10).map((file) => file.name)).toEqual(["waits.jpg"]);
+    expect(index.deleteForChat({ ...ROOM, chatId: "room-a" }).map((file) => file.name)).toEqual(["waits.jpg"]);
     expect(index.recent({ ...ROOM, chatId: "room-b" }, 10)).toHaveLength(1);
   });
 });

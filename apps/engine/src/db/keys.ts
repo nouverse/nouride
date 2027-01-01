@@ -283,9 +283,11 @@ export const ON_CONVERSATION_DELETE: Readonly<Record<string, "deleted" | "expire
   missions: "kept",
   // And a draft's messages there are still rewritten once it is started or dropped.
   mission_cards: "kept",
-  // A room's transcript, files, pins and members belong to the room, which is deleted as a whole (`DELETE /rooms/:chatId`).
+  // The files sent in it, off the disk too (`pipeline/conversation-files.ts`). A list several conversations share, a
+  // group's or a room's, goes with the last of them or the room.
+  chat_attachments: "deleted",
+  // A room's transcript, pins and members belong to the room, which is deleted as a whole (`DELETE /rooms/:chatId`).
   chat_messages: "kept",
-  chat_attachments: "kept",
   chat_members: "kept",
   chat_rooms: "kept",
   room_pins: "kept",

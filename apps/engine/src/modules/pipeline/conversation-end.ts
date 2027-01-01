@@ -38,6 +38,11 @@ export type EndMode = "new" | "reset" | "rollover" | "delete";
 
 /** What ending a conversation can do. */
 export type EndEffect =
+  /**
+   * The files sent in it, counted as they are before anything of it ends: what comes from here on is the next
+   * conversation's, with a message that waited behind the turn stopped now.
+   */
+  | "takeFiles"
   /** File what was said into memory's episodes (`modules/memory`) — before the clear, so the reply can say so. */
   | "cutMemory"
   /** Stop this agent's turn in the chat: one finishing into a conversation that is gone is money spent on nothing. */
@@ -95,7 +100,9 @@ export type EndEffect =
    * What this agent asked another for from this conversation, and an answer of its own here kept on work it did for
    * another (`work-done.ts`): both are said in other chats afterwards, and a deleted conversation is said nowhere.
    */
-  | "forgetWorkDone";
+  | "forgetWorkDone"
+  /** Those files off the disk and the chat's list, but for what something else still names (`conversation-files.ts`). */
+  | "deleteFiles";
 
 /**
  * Each way of ending, in the order it runs. Auto-approval is in none of them, on purpose: "stop asking me" is a standing
@@ -105,7 +112,7 @@ const ENDS: Readonly<Record<EndMode, readonly EndEffect[]>> = {
   new: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "dropActivePage", "forgetCliSession"],
   reset: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "clearNotes", "dropModelOverride", "dropActivePage", "expireAgentApprovals", "forgetCliSession"],
   rollover: ["clearContext", "resetHops", "forgetSpill", "forgetProjects", "dropModelOverride", "forgetCliSession"],
-  delete: ["stopTurns", "deleteRecord", "forgetTalk", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "clearNotes", "dropModelOverride", "expireApprovals", "forgetCliSession", "forgetWorkDone"],
+  delete: ["takeFiles", "stopTurns", "deleteRecord", "forgetTalk", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "clearNotes", "dropModelOverride", "expireApprovals", "forgetCliSession", "forgetWorkDone", "deleteFiles"],
 };
 
 /** What ending one reaches — the stores, and the pipeline's own in-memory state. */
@@ -135,6 +142,8 @@ export interface ConversationEndDeps {
   /** Let an external agent's CLI session for this chat go. Absent: no agent is answered by a CLI. */
   forgetCliSession?(agentId: string, gatewayId: string, chatId: string): void;
   workDone?: Pick<WorkDonePort, "forgetChat">;
+  /** The files sent in this conversation as they are now; what it answers removes them (`conversation-files.ts`). */
+  takeFiles?(key: SessionKey, sessionId: string): () => Promise<void>;
 }
 
 /** Which conversation, and — when the caller holds its row — the id it was stored under. */
@@ -162,9 +171,16 @@ export async function endConversation(deps: ConversationEndDeps, conversation: E
   const key: SessionKey = { agentId, gatewayId, chatId };
   const sessionId = conversation.sessionId ?? sessionIdFor(key);
   const ended: Ended = { stopped: 0, turns: 0, notices: 0, expired: 0, tasks: 0 };
+  let deleteFiles: (() => Promise<void>) | undefined;
 
   for (const effect of ENDS[mode]) {
     switch (effect) {
+      case "takeFiles":
+        deleteFiles = deps.takeFiles?.(key, sessionId);
+        break;
+      case "deleteFiles":
+        await deleteFiles?.();
+        break;
       case "cutMemory": {
         if (!deps.memory) break;
         try {

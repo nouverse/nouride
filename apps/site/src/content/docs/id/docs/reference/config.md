@@ -386,7 +386,8 @@ scratchpad_days = 3
 ```
 
 Percakapan yang [di-pin seseorang di History sebuah agent](/id/docs/manual/dashboard/#chat) tetap disimpan melewati
-`session_days`, semuanya, sampai gak ada lagi yang mem-pin-nya (0.8.73).
+`session_days`, semuanya, sampai gak ada lagi yang mem-pin-nya (0.8.73). Yang dihapus sendiri membawa serta filenya saat
+itu juga (0.8.75).
 
 Berapa lama sebuah file disimpan **gak** ada di `[attachments]`. Itu `session_days`, jendela yang sama
 dengan transkrip yang menyebutnya, sebuah file adalah bagian dari apa yang dikatakan. Dulu ia punya

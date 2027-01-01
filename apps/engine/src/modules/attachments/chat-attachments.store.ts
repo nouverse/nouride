@@ -316,12 +316,15 @@ export class ChatAttachmentIndex {
     }
   }
 
-  /** Everything in one conversation, for the dashboard's delete. */
-  deleteForChat(scope: FileScope): number {
-    const result = this.db
-      .prepare(`DELETE FROM chat_attachments WHERE gateway = ? AND chat_id = ? AND (? IS NULL OR gateway_id = ?)`)
-      .run(...inConversation(scope));
-    return Number(result.changes ?? 0);
+  /** Everything in one conversation, for the dashboard's delete, but the refs in `except`: the files that were on it. */
+  deleteForChat(scope: FileScope, except: readonly string[] = []): ChatAttachment[] {
+    return this.db
+      .prepare<Row>(
+        `DELETE FROM chat_attachments WHERE gateway = ? AND chat_id = ? AND (? IS NULL OR gateway_id = ?)
+         AND ref NOT IN (SELECT value FROM json_each(?)) RETURNING *`,
+      )
+      .all(...inConversation(scope), JSON.stringify(except))
+      .map(toAttachment);
   }
 }
 

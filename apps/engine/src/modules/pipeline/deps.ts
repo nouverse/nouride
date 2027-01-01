@@ -49,6 +49,8 @@ import type { RoomsPort } from "@/modules/rooms/rooms.store.ts";
 import type { RoomNamePort } from "@/modules/rooms/room-names.store.ts";
 import type { RoomMessagesPort } from "@/modules/chat-events/room-messages.store.ts";
 import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments.store.ts";
+import type { UploadStore } from "@/modules/web/control/uploads.ts";
+import type { NamedFilesPort } from "./named-files.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import type { Notifier } from "@/commons/notify.ts";
 import type { PairAsks } from "@/modules/access/pair-asks.ts";
@@ -214,6 +216,10 @@ export interface PipelineDeps {
    * ever fetch.
    */
   attachmentIndex?: ChatAttachmentsPort;
+  /** What the dashboard uploaded, on its way to an agent: a deleted conversation's goes with it (`conversation-files.ts`). */
+  uploads?: Pick<UploadStore, "holds" | "remove">;
+  /** What may name a file, asked before one goes with its conversation. Absent, the files go with their age alone. */
+  namedFiles?: NamedFilesPort;
   /**
    * Who may talk to the daemon. Required: an absent store fell back to the allowlist's meaning from before
    * `[security.access]` — "empty is everyone" — in a branch only tests ever reached.

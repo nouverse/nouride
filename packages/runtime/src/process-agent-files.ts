@@ -49,15 +49,21 @@ export async function readTextAsAgent(agent: string, path: string, most: number,
 /** A folder of many thousands of files is gone well inside this; one that is not is stuck. */
 const REMOVE_TIMEOUT_MS = 120_000;
 
+/** So many paths go on one `rm`: two hundred of the longest a system takes still fit on its command line. */
+const REMOVED_AT_ONCE = 200;
+
 /**
- * `path` and everything in it, deleted as `agent`: by `rm` run as that agent's user, which removes what that user
- * may and leaves the rest, a link deleted as the link and never followed. Where agents' commands run as the daemon's
- * user, the daemon deletes it itself. Whether it is gone is the caller's to look at: part of it may be another's.
+ * Each of `paths` and everything in it, deleted as `agent`: by `rm` run as that agent's user, which removes what that
+ * user may and leaves the rest, a link deleted as the link and never followed. Where agents' commands run as the
+ * daemon's user, the daemon deletes it itself. Whether it is gone is the caller's to look at: part of it may be
+ * another's.
  */
-export async function removeAsAgent(agent: string, path: string): Promise<void> {
+export async function removeAsAgent(agent: string, ...paths: string[]): Promise<void> {
   if (!agentCommandsHaveOwnUsers()) {
-    removePath(path);
+    for (const path of paths) removePath(path);
     return;
   }
-  await runCommand(["rm", "-rf", "--", path], { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs: REMOVE_TIMEOUT_MS, maxOutputBytes: 4096, agent });
+  for (let at = 0; at < paths.length; at += REMOVED_AT_ONCE) {
+    await runCommand(["rm", "-rf", "--", ...paths.slice(at, at + REMOVED_AT_ONCE)], { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs: REMOVE_TIMEOUT_MS, maxOutputBytes: 4096, agent });
+  }
 }
