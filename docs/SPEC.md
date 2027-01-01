@@ -492,8 +492,8 @@ Optional capabilities — editing a message, marking it read, publishing the com
   chat (`MovedChats`, kept in `chat_moves`): it stays filed under the id it had, what is sent goes to the new one, and a
   message of the chat it is not filed under is kept as `<chat>~<number>`. The next start moves what is kept to the new
   id (`boot/chat-moves.ts`): every row `db/keys.ts` says names the chat in one transaction, then its files and notes,
-  the memory vault, `config.toml` and the packs. Where an agent has a conversation under the new id already, the two
-  become one
+  the memory vault, `config.toml` and the packs. What cannot be moved then stays where it is, holds back nothing else, and
+  is tried again at each start. Where an agent has a conversation under the new id already, the two become one
 - ⚠️ **One `getUpdates` per token, and Telegram holds the session ~30s after the client leaves.** So a
   reconnect has to tear the previous poll down *and* wait out that window; `attemptConnect` does the
   first and `CONFLICT_SETTLE_MS` (35s) the second. Doing neither turned one failed `sendPhoto` into an

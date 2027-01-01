@@ -14,8 +14,9 @@
  * 3. The memory vault, which the index is rebuilt from.
  * 4. What the config names it in: where alerts go, and the chats an agent is bound to, before the packs load.
  *
- * Each step finds nothing once it is done, so a start that stopped halfway, or a file that could not be written, is
- * taken up by the next start. It never stops this one.
+ * Each step finds nothing once it is done, so a start that stopped halfway, or a file that could not be read or written,
+ * is taken up by the next start. None stops this one. And once the rows have moved, what fails holds back nothing else:
+ * the chat goes by its new id then, and a binding left under the old one binds nobody.
  */
 
 import { dirExists, dirname, ensureDir, join, listDir, parseToml, removeEmptyDir, renamePath, statFile, type SqliteDb } from "@nouride/runtime";
@@ -55,17 +56,12 @@ export async function carryMovedChats(input: MoveInput): Promise<number> {
         input.moves.filedUnderNew(move);
         return moveChatRows(input.db, move);
       });
-      await moveFiles(input, move);
-      const vault = await planVaultRename(vaultAt(input.config.memory.dir), chatRenamed(move));
-      await applyVaultRename(vault);
-      const unwritten = await renameInConfig(input, move);
-      if (unwritten.length > 0) {
-        log.warn("a chat has another id, and a config that names it could not be written: it is tried again at the next start", { ...at, files: unwritten });
-        continue;
-      }
+      const left: string[] = [];
+      for (const step of stepsOf(input, move)) await step().catch((err: unknown) => left.push(String(err)));
+      if (left.length > 0) throw new Error(left.join("; "));
       input.moves.finished(move);
       finished += 1;
-      log.info("what is kept of a chat was moved to the id it has now", { ...at, rows, memory_files: vault.files.length });
+      log.info("what is kept of a chat was moved to the id it has now", { ...at, rows });
     } catch (err) {
       log.error("what is kept of a chat could not all be moved to the id it has now: it is tried again at the next start", { ...at, error: String(err) });
     }
@@ -78,25 +74,33 @@ function chatRenamed({ platform, from, to }: PlatformMove): ChatRename {
   return (chat) => (chat.startsWith(`${platform}:`) && chat.split(":").slice(2).join(":") === from ? `${chat.slice(0, -from.length)}${to}` : chat);
 }
 
+/** Everything beside the database, a step for each thing that is moved by itself. */
+function stepsOf(input: MoveInput, move: PlatformMove): (() => Promise<void>)[] {
+  return [
+    ...whoTalked(input, move.platform, move.to).flatMap((who) => filesOf(input, move, who)),
+    async () => applyVaultRename(await planVaultRename(vaultAt(input.config.memory.dir), chatRenamed(move))),
+    () => renameInConfig(input, move),
+  ];
+}
+
 /**
- * What each agent has on disk for its conversation in the chat: the files sent there and its tools' long output, each
- * in a folder named after the conversation, and its notes. The rows that name a file there are renamed before its
- * folder is, so a folder still under the old id is the sign of a move that stopped.
+ * What an agent has on disk for its conversation in the chat: the files sent there and its tools' long output, each in
+ * a folder named after the conversation, and its notes. The rows that name a file there are renamed before its folder
+ * is, so a folder still under the old id is the sign of a move that stopped.
  */
-async function moveFiles(input: MoveInput, { platform, from, to }: PlatformMove): Promise<void> {
-  const { config, db, kept } = input;
-  const paths = new MovedPaths(db);
-  const notes = new NotesStore(join(config.daemon.dataDir, "notes"));
-  for (const { agentId, gatewayId } of whoTalked(input, platform, to)) {
-    const [was, now] = [from, to].map((chatId) => ({ agentId, gatewayId, chatId })) as [Conversation, Conversation];
-    for (const folderOf of [(key: Conversation) => attachmentsOf(kept.attachments, key), (key: Conversation) => spillFolder(kept.toolOutput, { agentId, sessionId: sessionIdFor(key) })]) {
-      const [old, own] = [folderOf(was), folderOf(now)];
-      if (!dirExists(old)) continue;
-      paths.rename(old, own);
-      moveInto(old, own);
-    }
-    await notes.moveChat(was, now);
-  }
+function filesOf({ config, db, kept }: MoveInput, { from, to }: PlatformMove, { agentId, gatewayId }: Omit<Conversation, "chatId">): (() => Promise<void>)[] {
+  const [was, now] = [from, to].map((chatId) => ({ agentId, gatewayId, chatId })) as [Conversation, Conversation];
+  const folder = (folderOf: (key: Conversation) => string) => async () => {
+    const [old, own] = [folderOf(was), folderOf(now)];
+    if (!dirExists(old)) return;
+    new MovedPaths(db).rename(old, own);
+    moveInto(old, own);
+  };
+  return [
+    folder((key) => attachmentsOf(kept.attachments, key)),
+    folder((key) => spillFolder(kept.toolOutput, { agentId, sessionId: sessionIdFor(key) })),
+    () => new NotesStore(join(config.daemon.dataDir, "notes")).moveChat(was, now),
+  ];
 }
 
 interface Conversation {
@@ -133,17 +137,17 @@ function moveInto(from: string, to: string): void {
   removeEmptyDir(from);
 }
 
-/** The chat by its new id in `config.toml` and in every pack. Answers the files that could not be written. */
-async function renameInConfig({ config, configPath }: MoveInput, move: PlatformMove): Promise<string[]> {
+/** The chat by its new id in `config.toml` and in every pack: each that can be written, and throws with the others. */
+async function renameInConfig({ config, configPath }: MoveInput, move: PlatformMove): Promise<void> {
   const written = async (path: string, edit: () => Promise<{ ok: boolean }>) => ((await edit().catch(() => ({ ok: false }))).ok ? [] : [path]);
   const packs = packsOf(config)
     .map((agentId) => join(config.daemon.agentsDir, agentId, "config.toml"))
     .filter((path) => statFile(path)?.isDirectory === false);
-  const failed = [
+  const unwritten = [
     await written(configPath, () => editDaemonConfig(configPath, config, (source) => alertsMoved(source, move))),
     ...(await Promise.all(packs.map((path) => written(path, () => editPackFile({ path, edit: (source) => bindingsMoved(source, move), reload: async () => {} }))))),
-  ];
-  return failed.flat();
+  ].flat();
+  if (unwritten.length > 0) throw new Error(`could not be written: ${unwritten.join(", ")}`);
 }
 
 /** The daemon's config with the chat its alerts go to under its new id; the same text where that is another chat. */

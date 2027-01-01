@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
 import { PACK_FIELDS } from "@nouride/persona";
@@ -150,6 +150,34 @@ describe("a group that became a supergroup, at the next start", () => {
     expect(kept(stores, nova, SUPERGROUP).notes).toEqual(["first's task", "since's task"]);
     expect(stores.chatMoves.unfinished()).toEqual([]);
   });
+
+  /** Each thing that is moved by itself, with what keeps it where it is once that is closed, and whether it has moved. */
+  const [nova, iris] = TALKERS as [(typeof TALKERS)[number], (typeof TALKERS)[number]];
+  const PARTS: Record<string, { closes?: (root: string) => string; moved: (root: string, stores: Awaited<ReturnType<typeof startOn>>) => boolean }> = {
+    "one agent's files": { closes: (root) => join(root, "attachments/nova"), moved: (_, stores) => kept(stores, nova, SUPERGROUP).files === 1 },
+    "one agent's notes": { closes: (root) => new NotesStore(join(root, "data/notes")).pathOf({ ...nova, chatId: GROUP }).notes, moved: (_, stores) => kept(stores, nova, SUPERGROUP).notes.length === 1 },
+    "another agent's files and notes": { moved: (_, stores) => kept(stores, iris, SUPERGROUP).files === 1 && kept(stores, iris, SUPERGROUP).notes.length === 1 },
+    "the memory": { closes: (root) => join(root, "memory/groups"), moved: (root) => filesUnder(join(root, "memory"))["groups/garden.md"]!.includes(SUPERGROUP) },
+    "a pack": { closes: (root) => join(root, "agents/nova"), moved: (root) => readFileSync(join(root, "agents/nova/config.toml"), "utf8").includes(SUPERGROUP) },
+    "where the alerts go": { moved: (_, stores) => stores.config.alerts.chatId === SUPERGROUP },
+  };
+  for (const [what, { closes }] of Object.entries(PARTS).filter(([, part]) => part.closes)) {
+    test.skipIf(process.getuid?.() === 0)(`${what} cannot be moved: the rest goes, and it goes along at a start that can move it`, async () => {
+      const root = await install();
+      const moved = (stores: Awaited<ReturnType<typeof startOn>>) => Object.keys(PARTS).filter((part) => PARTS[part]!.moved(root, stores));
+      const closed = closes!(root);
+      const mode = statSync(closed).mode;
+      chmodSync(closed, statSync(closed).isDirectory() ? 0o500 : 0);
+      const first = await startOn(root);
+      chmodSync(closed, mode);
+      expect(moved(first)).toEqual(Object.keys(PARTS).filter((part) => part !== what));
+      expect(first.chatMoves.unfinished()).toHaveLength(1);
+      first.db.close();
+      const second = await start(root);
+      expect(moved(second)).toEqual(Object.keys(PARTS));
+      expect(second.chatMoves.unfinished()).toEqual([]);
+    });
+  }
 
   test("stopped at any of its steps, the next start ends where one that nothing stopped does", async () => {
     const root = tempDir("moved-chat-stops");
