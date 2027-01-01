@@ -183,16 +183,23 @@ describe("a file something else still names stays when its conversation is delet
     expect(h.left(chatId)).toMatchObject({ stored: ["boat.png"], uploaded: ["boat.png"] });
   });
 
-  test.skipIf(process.getuid?.() === 0)("nor where the agents' folders could not be listed", async () => {
-    const h = await chats();
-    const { chatId, sessionId } = await h.begin(["boat.png"]);
-    const folders = dirname(h.own("nero"));
-    mkdirSync(folders, { recursive: true });
-    chmodSync(folders, 0o300);
-    await h.forget(sessionId);
-    chmodSync(folders, 0o700);
-    expect(h.left(chatId).stored).toEqual(["boat.png"]);
-  });
+  const CLOSED: Record<string, (h: Chats) => string> = {
+    "the agents' folders": (h) => dirname(h.own("nero")),
+    "an agent's folder": (h) => h.own("nero"),
+    "its artifacts": (h) => join(h.own("nero"), "artifacts"),
+    "a folder of one": (h) => join(h.own("nero"), "artifacts", "boats", "pages"),
+  };
+  for (const [what, closed] of Object.entries(CLOSED)) {
+    test.skipIf(process.getuid?.() === 0)(`nor where ${what} could not be listed`, async () => {
+      const h = await chats();
+      const { chatId, sessionId } = await h.begin(["boat.png"]);
+      mkdirSync(closed(h), { recursive: true });
+      chmodSync(closed(h), 0);
+      await h.forget(sessionId);
+      chmodSync(closed(h), 0o700);
+      expect(h.left(chatId).stored).toEqual(["boat.png"]);
+    });
+  }
 
   test.skipIf(process.getuid?.() === 0)("a page neither the daemon nor its agent may open names nothing, and keeps nothing", async () => {
     const h = await chats();

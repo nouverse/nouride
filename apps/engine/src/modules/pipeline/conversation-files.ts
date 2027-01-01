@@ -140,10 +140,7 @@ export class ConversationFiles {
     const missions = namedFiles.missions();
     for (const text of [...namedFiles.rest(stock), ...missions.map((one) => one.text), ...(notes?.written() ?? [])]) sought.in(text);
     // By their folders: an agent whose pack does not load has its artifacts still.
-    const folders = join(config.daemon.workspaceDir, "private");
-    const agents = namesIn(folders);
-    if (!agents) throw new Error(`${folders} could not be read`);
-    for (const agentId of agents) {
+    for (const { name: agentId } of entriesOf(join(config.daemon.workspaceDir, "private"))) {
       const own = privateWorkspace(config.daemon.workspaceDir, agentId);
       const briefs = missions.filter((one) => one.agentId === agentId).flatMap(({ id }) => filesIn(ownFolderOf(own, id)));
       for (const path of [...filesIn(join(own, "artifacts"), true), ...briefs]) await eachPiece(path, own, agentId, sought.in);
@@ -154,9 +151,15 @@ export class ConversationFiles {
 
 const breathe = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
+/** What is in a folder, if there is one. What may not be listed could name anything, so nothing is removed then. */
+function entriesOf(folder: string): ReturnType<typeof listDir> {
+  if (namesIn(folder) === null) throw new Error(`${folder} could not be read`);
+  return listDir(folder);
+}
+
 /** The files of a folder, and with `deep` of the folders in it: no link, no hidden folder, none of a package's own. */
 function filesIn(folder: string, deep = false): string[] {
-  return listDir(folder).flatMap(({ name, isFile, isDirectory }) => {
+  return entriesOf(folder).flatMap(({ name, isFile, isDirectory }) => {
     if (isFile) return [join(folder, name)];
     return deep && isDirectory && !name.startsWith(".") && name !== "node_modules" ? filesIn(join(folder, name), true) : [];
   });
