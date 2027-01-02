@@ -82,6 +82,11 @@ export function agentCommandsHaveOwnUsers(): boolean {
   return through !== null;
 }
 
+/** Whether they run as the daemon's user: neither this nor the other where none runs at all (`refuseAgentCommands`). */
+export function agentCommandsRunAsDaemon(): boolean {
+  return through === null && refusing === null;
+}
+
 /**
  * The mode of a file the daemon writes for an agent's commands to read — a job's log, an attachment, a tool's long
  * output. `0640` where each agent is its own user: the folder it is written in is the agent's group's (the helper

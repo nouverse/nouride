@@ -146,7 +146,7 @@ export class ConversationFiles {
       const own = privateWorkspace(config.daemon.workspaceDir, agentId);
       // Of an agent there is, alone: a command run as any other name would make a user of that name on the system.
       const isAgent = isThere(join(config.daemon.agentsDir, agentId));
-      const asItself = async (path: string) => (isAgent ? sought.in(await wordsHeldAsAgent(agentId, path, [...sought.names])) : undefined);
+      const asItself = async (path: string) => (isAgent ? sought.in(await wordsHeldAsAgent(agentId, own, path, [...sought.names])) : undefined);
       const briefs = missions.filter((one) => one.agentId === agentId).flatMap(({ id }) => filesIn(ownFolderOf(own, id)));
       for (const { path, closed } of [...filesIn(join(own, "artifacts"), true), ...briefs]) await (closed ? asItself(path) : through(path, own, sought, asItself));
     }

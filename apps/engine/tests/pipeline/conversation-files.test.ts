@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { privateWorkspace } from "@nouride/persona";
-import { runAgentCommandsThrough } from "@nouride/runtime";
+import { refuseAgentCommands, runAgentCommandsThrough } from "@nouride/runtime";
 import type { Gateway, SessionKey } from "@nouride/shared";
 import { RECEIVED_FOLDER, placedIn } from "@/modules/attachments/agent-folder.ts";
 import { ChatAttachmentIndex } from "@/modules/attachments/chat-attachments.store.ts";
@@ -188,16 +188,25 @@ describe("a file something else still names stays when its conversation is delet
   const shut = (path: string) => (mkdirSync(path, { recursive: true }), chmodSync(path, 0), () => chmodSync(path, 0o700));
   const none = () => [];
   const through = (prefix: (agent: string, cwd?: string) => string[]) => runAgentCommandsThrough({ prefix, put: none, putUnder: none, getUnder: none });
+  /** A page that names `path`, which its agent keeps to itself. */
+  const closedPage = (h: Chats, path: string): void => {
+    const page = join(h.own("nero"), "artifacts", "boats", "index.html");
+    write(page, path);
+    chmodSync(page, 0);
+  };
 
   const NOT_LOOKED_THROUGH: Record<string, (h: Chats, path: string) => () => void> = {
     "the agents' folders may not be listed": (h) => shut(dirname(h.own("nero"))),
     "an agent's artifacts cannot be listed for another reason than its rights": (h) => (mkdirSync(h.own("nero"), { recursive: true }), symlinkSync("artifacts", join(h.own("nero"), "artifacts")), () => {}),
     "an agent's notes may not be listed": (h) => shut(join(h.bench.dataDir, "notes", "nero")),
     "the helper runs nothing as the agent that keeps a page to itself": (h, path) => {
-      const page = join(h.own("nero"), "artifacts", "boats", "index.html");
-      write(page, path);
-      chmodSync(page, 0);
+      closedPage(h, path);
       through(() => ["/bin/sh", "-c", "exit 125"]);
+      return () => runAgentCommandsThrough(null);
+    },
+    "no helper answered when the daemon started, and an agent keeps a page to itself": (h, path) => {
+      closedPage(h, path);
+      refuseAgentCommands("it did not answer");
       return () => runAgentCommandsThrough(null);
     },
     "it cannot be seen which agents there are": (h) => {
@@ -267,9 +276,7 @@ describe("a file something else still names stays when its conversation is delet
   test.skipIf(process.getuid?.() === 0)("a page neither the daemon nor its agent may open names nothing, and keeps nothing", async () => {
     const h = await chats();
     const { chatId, sessionId } = await h.begin(["boat.png"]);
-    const closed = join(h.own("nero"), "artifacts", "boats", "index.html");
-    write(closed, h.pathOf(chatId, "boat.png"));
-    chmodSync(closed, 0);
+    closedPage(h, h.pathOf(chatId, "boat.png"));
     await h.forget(sessionId);
     expect(h.left(chatId).stored).toEqual([]);
   });
