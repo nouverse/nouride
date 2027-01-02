@@ -22,7 +22,7 @@ import { bundleVersion } from "./bundle";
 import { AROUND, askedOf, partsOf, placeAt, placeOf, transcriptKey, type ChatPlace, type Part } from "./chat-parts";
 import { inHomeApp } from "./home-app";
 import { dropChat, emptyStore, keepChat, keepFrame, keepOf, letGoOfStore, readStore, takeStore, type Held, type KeptParts, type Wanted } from "./device-store";
-import { accountIn, lastSession } from "./last-session";
+import { lastSession, readerIn } from "./last-session";
 
 /** Its name in the store, or none for a chat not begun. */
 function idOf({ sessionId, roomChatId }: ChatPlace): string | undefined {
@@ -35,11 +35,10 @@ const KEEP_CHATS = "nouride-keep-chats";
 const keepsChats = (): boolean => keptNow(KEEP_CHATS, true, isBoolean);
 
 /**
- * Whose the store is: the account, what it may open, and the dashboard that reads it. An admin opens everybody's chats,
- * so an account that is one no more does not find the copies of them it read while it was. And another version of the
- * dashboard may not read what this one was answered: after an update it begins with an empty store.
+ * Whose the store is: the one who reads, and the dashboard it is read with. Another version of the dashboard may not read
+ * what this one was answered: after an update it begins with an empty store.
  */
-const accountOf = (principal: Principal): string => `${bundleVersion() ?? ""} ${principal.kind} ${accountIn(principal)} ${principal.role}`;
+const accountOf = (principal: Principal): string => `${bundleVersion() ?? ""} ${principal.kind} ${readerIn(principal)}`;
 
 /**
  * The longest a page waits for what this browser keeps, which answers in a few hundredths of a second. One that takes

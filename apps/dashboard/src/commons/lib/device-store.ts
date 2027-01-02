@@ -80,6 +80,8 @@ export const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 let opening: Promise<IDBDatabase | null> | undefined;
 /** The number this page may read and write under, or null while the store is not its to use. */
 let mine: number | null = null;
+/** The account this page took it for last. */
+let holder: string | null = null;
 /** What the last taking gives, or gave, as that number: what is to be kept while it is under way waits for it (`write`). */
 let taking: Promise<number | null> | undefined;
 
@@ -173,7 +175,8 @@ const whoseOf = async ({ page }: Rows) => (await ask(page.get("whose"))) as Whos
 
 /** Everything in it deleted, and the number moved on. */
 function empty({ page, chats }: Rows, was: Whose | undefined, next: Omit<Whose, "id" | "turn">): number {
-  const turn = (was?.turn ?? 0) + 1;
+  // From anywhere where there is no row: a browser that threw the store away would begin at the number a tab still holds.
+  const turn = (was?.turn ?? Math.floor(Math.random() * 2 ** 40)) + 1;
   page.clear();
   chats.clear();
   page.put({ id: "whose", turn, ...next } satisfies Whose);
@@ -198,6 +201,9 @@ async function read({ page, chats }: Rows, wanted: Wanted): Promise<Held> {
  * last emptied is refused, and null is the answer: whoever it names may have signed out in another tab since.
  */
 export async function takeStore(account: string, askedAt: number, wanted: Wanted = { frame: false, chats: [] }): Promise<Held | null> {
+  // Another's from this moment on, not once it is taken: what is being read for the last one is given to nobody then.
+  if (account !== holder) mine = null;
+  holder = account;
   const taken = take(account, askedAt, wanted);
   // No number where the page was done with the store before it was taken.
   taking = taken.then((got) => (got && taking ? (mine = got.turn) : null));
@@ -224,7 +230,9 @@ const take = (account: string, askedAt: number, wanted: Wanted) =>
 export async function readStore(wanted: Wanted): Promise<Held | null> {
   const under = mine;
   if (under === null) return null;
-  return within("readonly", async (rows) => ((await whoseOf(rows))?.turn === under ? read(rows, wanted) : null));
+  const held = await within("readonly", async (rows) => ((await whoseOf(rows))?.turn === under ? read(rows, wanted) : null));
+  // A browser hands it over a moment after it was read, and by then the page may be somebody else's, or nobody's.
+  return mine === under ? held : null;
 }
 
 /**

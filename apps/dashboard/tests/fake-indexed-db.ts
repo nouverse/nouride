@@ -49,6 +49,10 @@ export interface FakeIndexedDb {
   quiet(): Promise<void>;
   /** The connections ended under the pages, as a browser that put them away does, with or without a word of it. */
   cut(): void;
+  /** All of it thrown away under the pages, as a browser that runs out of room does. */
+  throwsAway(): void;
+  /** What is read while this is set is handed to its page once it is done: a long conversation copied out, a page that is busy. */
+  handsOver?: Promise<void> | undefined;
 }
 
 /** One table in a transaction: each thing asked of it is work for that transaction. */
@@ -76,7 +80,7 @@ export function fakeIndexedDb(): FakeIndexedDb {
   const bases = new Map<string, Base>();
   const refuses: FakeIndexedDb["refuses"] = {};
 
-  function begin(base: Base) {
+  function begin(base: Base, mode: IDBTransactionMode) {
     const asked: { request: Request; work: () => unknown; writes: boolean }[] = [];
     const transaction = {
       error: null as Error | null,
@@ -115,7 +119,9 @@ export function fakeIndexedDb(): FakeIndexedDb {
       }
       if (!transaction.over) {
         transaction.over = true;
-        transaction.oncomplete?.();
+        // The next one waits for this one's end, not for its page to hear of it.
+        if (mode === "readonly" && fake.handsOver) void fake.handsOver.then(() => transaction.oncomplete?.());
+        else transaction.oncomplete?.();
         return;
       }
       for (const [name, rows] of was) base.tables.get(name)!.rows = rows;
@@ -140,9 +146,9 @@ export function fakeIndexedDb(): FakeIndexedDb {
         return tableOf(table, () => ({ error: null }));
       },
       deleteObjectStore: (name: string) => void base.tables.delete(name),
-      transaction() {
+      transaction(_tables: string[], mode: IDBTransactionMode) {
         if (!base.pages.has(page)) throw named("InvalidStateError");
-        return begin(base);
+        return begin(base, mode);
       },
       close: () => void base.pages.delete(page),
     };
@@ -196,7 +202,7 @@ export function fakeIndexedDb(): FakeIndexedDb {
   };
 
   const tables = () => [...bases.values()].flatMap((base) => [...base.tables]);
-  return {
+  const fake: FakeIndexedDb = {
     indexedDB: indexedDB as unknown as IDBFactory,
     refuses,
     found: () => JSON.stringify(tables().map(([name, table]) => [name, [...table.rows.values()]])),
@@ -210,5 +216,10 @@ export function fakeIndexedDb(): FakeIndexedDb {
     cut() {
       for (const base of bases.values()) base.pages.clear();
     },
+    throwsAway() {
+      fake.cut();
+      bases.clear();
+    },
   };
+  return fake;
 }

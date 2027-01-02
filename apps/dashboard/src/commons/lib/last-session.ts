@@ -11,8 +11,8 @@
  * state, which the sign-in page reads unauthenticated anyway. Never a token or a cookie: the session itself stays the
  * cookie's, and only `/auth/me` says whether it still holds. Kept only for a finished install and an account with
  * nothing left to do first; anything else, a 401, and signing out take it away. A browser whose session ended
- * elsewhere may draw the frame for one round trip before the sign-in form, never data: every page's data is asked of
- * the daemon, which refuses it.
+ * elsewhere draws the frame, and on Chats what it keeps of them (`device-copy.ts`), until the daemon says so: for one
+ * round trip, or for as long as it cannot be reached. Everything else is asked of the daemon, which refuses it.
  */
 
 import type { Principal, SetupState, User } from "@nouride/wire";
@@ -38,6 +38,11 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /** Which account a session is on, by what stays when it is renamed; the control token, which has none, by its own name. */
 export const accountIn = (principal: Principal): string => principal.user?.id ?? principal.actor;
+/**
+ * Who reads, as far as what they may see goes: what was read for one is nothing for another. An admin opens everybody's
+ * chats, so an account that is one no more keeps nothing of what it read while it was.
+ */
+export const readerIn = (principal: Principal): string => `${accountIn(principal)} ${principal.role}`;
 
 function local(): Store | undefined {
   try {

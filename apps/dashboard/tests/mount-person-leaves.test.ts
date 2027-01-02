@@ -10,6 +10,8 @@
 import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { LiveEditOffer } from "@nouride/wire";
+import { bringAnswer } from "@/commons/lib/answers";
+import { request } from "@/commons/lib/api.client";
 import { forgetPerson } from "@/commons/lib/forget-person";
 import { offerLiveEdit, waitingLiveEdit } from "@/commons/lib/live-edit";
 import { answer, renderPage, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
@@ -84,6 +86,28 @@ test("what is on screen lets go of them at once, not when its list is next asked
   await eventually(() => drawn.length > 0 && drawn.at(-1) === undefined, 1_000, "the screen told that it has nothing");
   stop();
   client.clear();
+});
+
+test("somebody made less than they were takes with them what was read while they could, and is who they are all the same", async () => {
+  await renderPage("/agents", async (host, app) => {
+    await asTheFirstPerson(host, app);
+    answer({ "/auth/me": { status: 200, body: { ...ME, role: "viewer", user: { ...ME.user, role: "viewer" } } } });
+    await app.queryClient.invalidateQueries({ queryKey: ["me"] });
+    await eventually(() => nothingOfThem(app), 3_000, "what was read as an admin gone");
+    expect(app.location()).toBe("/agents");
+  });
+});
+
+test("an answer on its way for the last person is not the next one's: what they read is asked for as them", async () => {
+  const near = globalThis.fetch;
+  bringAnswer("/a", Promise.resolve({ status: 200, data: "of the first person" }), Date.now());
+  forgetPerson(new QueryClient());
+  globalThis.fetch = (async () => Response.json("of the next")) as unknown as typeof fetch;
+  try {
+    expect(await request<string>("/a")).toBe("of the next");
+  } finally {
+    globalThis.fetch = near;
+  }
 });
 
 test("the same person under a new name keeps what their pages hold", async () => {

@@ -61,6 +61,35 @@ test("another account finds nothing of the last one's, and nothing of it is left
   expect(browser.found()).not.toContain("secret");
 });
 
+test.each([
+  // Told, and not done in the store yet: from that moment on.
+  ["somebody signed out", (store: Store): void => void store.emptyStore()],
+  ["another account is signed in", (store: Store): void => void store.takeStore("rina", Date.now())],
+  // Which the store alone knows.
+  ["another Nouride has answered", (store: Store): Promise<void> => store.keepOf({ install: "i2" })],
+] as const)("what was being read as %s is given to nobody, though it was read before", async (_, happens) => {
+  const store = await signedIn("mira", "session a", "a secret of Mira's");
+  await store.keepOf({ install: "i1" });
+  let handOver = () => {};
+  browser.handsOver = new Promise<void>((resolve) => (handOver = resolve));
+  const reading = store.readStore(all("session a"));
+  // Read, and not with its page yet.
+  await browser.quiet();
+  await happens(store);
+  handOver();
+  expect(await reading).toBeNull();
+});
+
+test("thrown away by the browser under an open tab and another account's since, it takes nothing of that tab's", async () => {
+  const store = await signedIn("mira", "session a", "a secret of Mira's");
+  browser.throwsAway();
+  await signedIn("rina", "session b", "hello from Nova");
+  await store.keepChat("session a", said("a secret of Mira's"));
+  expect(await store.readStore(all("session b"))).toBeNull();
+  expect(browser.found()).toContain("hello from Nova");
+  expect(browser.found()).not.toContain("secret");
+});
+
 test("what is read while the browser still makes the store, as at a first opening, is kept once it is made", async () => {
   const store = await tab();
   // None of it is waited for, as the page waits for none of it.

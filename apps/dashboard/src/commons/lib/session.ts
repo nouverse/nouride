@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { askedSince } from "./answers";
 import { api } from "./api";
 import { forgetChats, keepFor } from "./device-copy";
-import { accountIn, forgetLastSession, keepLastSession, lastSession } from "./last-session";
+import { forgetLastSession, keepLastSession, lastSession, readerIn } from "./last-session";
 import { forgetPerson } from "./forget-person";
 import type { Principal, SetupState } from "@nouride/wire";
 import { ApiError, control } from "./api.client";
@@ -153,12 +153,12 @@ export function useGate(pathname: string, search = ""): Gate {
   }, [answered, offline, principal, setup.data, me.dataUpdatedAt]);
 
   // Somebody was signed in here and the daemon now says nobody is, or somebody else: what the tab held of them goes
-  // (`forget-person.ts`). By the account, so the same person asked again forgets nothing, nor one who changed their
-  // name; nor does a daemon not answering, whose silence leaves the principal last seen standing (`sessionFrom`).
+  // (`forget-person.ts`). By the account and its role, so the same person asked again forgets nothing, nor one who changed
+  // their name; nor does a daemon not answering, whose silence leaves the principal last seen standing (`sessionFrom`).
   const queryClient = useQueryClient();
-  const who = principal && accountIn(principal);
+  const who = principal && readerIn(principal);
   // The account the page was drawn for as it opened, whose chats are on it: the first answer may name another one.
-  const was = useRef<string | null>(opened && accountIn(opened.principal));
+  const was = useRef<string | null>(opened && readerIn(opened.principal));
   useEffect(() => {
     if (!answered) return;
     if (was.current !== null && was.current !== who) forgetPerson(queryClient);

@@ -290,6 +290,42 @@ test("an account that is an admin no more does not find the chats it read while 
   });
 });
 
+test("an admin who is one no more as their page is open: what it shows and keeps of what they read as one goes at once", async () => {
+  await before();
+  await open("/chat/ses_1", async (host, app) => {
+    await eventually(() => says(host, "kept words"), 3_000, "the conversation");
+    await calm(app);
+    answer({ ...READ, "/auth/me": ok({ ...ME, role: "operator", user: { ...ME.user, role: "operator" } }), "/sessions/ses_1/turns": ok(NOTHING) });
+    await app.queryClient.refetchQueries({ queryKey: ["me"] });
+    await eventually(() => !says(host, "kept words"), 3_000, "the page without it");
+    await putAway();
+    expect(browser.found()).not.toContain("kept words");
+  });
+});
+
+test.each([
+  ["nobody", { status: 401, body: { error: "not signed in" } }, () => localStorage.getItem("nouride:last-session") === null],
+  ["another account", ok({ ...ME, role: "operator", actor: "rina", user: { ...ME.user, id: "usr_2", username: "rina", role: "operator" } }), () => localStorage.getItem("nouride:last-session")?.includes("usr_2") === true],
+] as const)("a chat gone to as it turns out that %s is signed in: what the browser was still reading of it is put on no page", async (_, me, isKnown) => {
+  await before("/chat/ses_1", "kept words");
+  await readOnce("/chat/ses_2", "the other chat's words");
+  answer(READ);
+  await open("/agents", async (_host, app) => {
+    await calm(app);
+    const { fillFromDevice } = await import("@/commons/lib/device-copy");
+    let handOver = () => {};
+    browser.handsOver = new Promise<void>((resolve) => (handOver = resolve));
+    const filling = fillFromDevice([{ sessionId: "ses_2" }], { frame: true });
+    answer({ ...READ, "/auth/me": me });
+    await app.queryClient.refetchQueries({ queryKey: ["me"] });
+    await eventually(isKnown, 3_000, "the page told who is signed in");
+    handOver();
+    await filling;
+    expect(app.queryClient.getQueryData(["transcript", "ses_2"])).toBeUndefined();
+    expect(JSON.stringify(app.queryClient.getQueryData(["chat-list", "mine"]) ?? null)).not.toContain("the last line");
+  });
+});
+
 test("another Nouride at the same address takes away what was kept of the first one", async () => {
   await before("/chat/ses_2", "the other chat's words");
   await readOnce("/chat/ses_1", "kept words");
