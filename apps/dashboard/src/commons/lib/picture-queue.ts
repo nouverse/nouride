@@ -8,6 +8,11 @@
 
 /** The connections left are for everything else the page asks for. */
 const AT_ONCE = 2;
+/**
+ * One that takes longer gives its turn to the next, and comes all the same. On a link that died without a word it never
+ * does, and the others would wait for it for good. One at a time does so, or a slow link had every connection taken again.
+ */
+const LONG_MS = 20_000;
 
 /** One that waits: where it stands, and what asks for it. */
 interface Queued {
@@ -17,6 +22,8 @@ interface Queued {
 
 const queue = new Set<Queued>();
 let underWay = 0;
+/** The one that gave its turn away and has not come yet. */
+let late: Queued | null = null;
 
 /** How far from the middle of the window it stands. */
 function distance({ at }: Queued): number {
@@ -35,7 +42,20 @@ function beginNext(): void {
 
 /** Waits at `at`, and begins at its turn. Answers what ends that: it is there, it cannot be had, or nobody looks for it now. */
 export function inQueue(at: Element, begin: () => void): () => void {
-  const mine = { at, begin };
+  let long: ReturnType<typeof setInterval> | undefined;
+  const mine: Queued = {
+    at,
+    begin: () => {
+      long = setInterval(() => {
+        if (late) return;
+        late = mine;
+        clearInterval(long);
+        underWay -= 1;
+        beginNext();
+      }, LONG_MS);
+      begin();
+    },
+  };
   queue.add(mine);
   // Once the pictures drawn with it wait too: the first of them to say so is not the nearest.
   setTimeout(beginNext, 0);
@@ -43,7 +63,9 @@ export function inQueue(at: Element, begin: () => void): () => void {
   return () => {
     if (isOver) return;
     isOver = true;
-    if (!queue.delete(mine)) underWay -= 1;
+    clearInterval(long);
+    if (late === mine) late = null;
+    else if (!queue.delete(mine)) underWay -= 1;
     beginNext();
   };
 }

@@ -7,7 +7,7 @@
  * sent stood behind photographs further up that nobody had scrolled to.
  */
 
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, jest, test } from "bun:test";
 import { inQueue } from "@/commons/lib/picture-queue";
 import { useBorrowedGlobals } from "./borrowed-globals.ts";
 import { eventually } from "./wait.ts";
@@ -68,6 +68,35 @@ test("a turn is given up once: said twice, it lets one more begin, not two", asy
   ends[0]!();
   expect(begun).toEqual(["a", "b", "c"]);
   for (const end of ends) end();
+});
+
+test("one that has not come in twenty seconds gives its turn away, and no second one before it is there", () => {
+  jest.useFakeTimers();
+  try {
+    const { begun, picture } = aPage();
+    const ends = ["a", "b", "c", "d", "e"].map((name, index) => picture(name, 450 + index));
+    jest.advanceTimersByTime(19_999);
+    expect(begun).toEqual(["a", "b"]);
+    jest.advanceTimersByTime(60_000);
+    expect(begun).toEqual(["a", "b", "c"]);
+    // What does come goes on giving its turn to the next.
+    ends[2]!();
+    expect(begun).toEqual(["a", "b", "c", "d"]);
+    // The first came after all: it has no turn to give, and the second, which waited for that, is the late one now.
+    ends[0]!();
+    expect(begun).toEqual(["a", "b", "c", "d"]);
+    jest.advanceTimersByTime(1_000);
+    expect(begun).toEqual(["a", "b", "c", "d", "e"]);
+    for (const end of ends) end();
+    // Every turn is back: the next page has its two.
+    const next = aPage();
+    const more = ["one", "two", "three"].map((name, index) => next.picture(name, 450 + index));
+    jest.advanceTimersByTime(1);
+    expect(next.begun).toEqual(["one", "two"]);
+    for (const end of more) end();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("one that leaves before its turn never begins, and takes nobody's turn with it", async () => {

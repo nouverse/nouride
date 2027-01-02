@@ -227,8 +227,8 @@ describe("a sound", () => {
     const real = globalThis.setTimeout;
     lent.borrow({ setTimeout: ((run: () => void, ms?: number) => (ms === 5_000 ? (later.set(later.size + 1, run), later.size) : real(run, ms))) as typeof setTimeout });
     const { host, onTheirWay } = await conversation([file("note.ogg", "audio/ogg", "voice", 90_000)], [picture("a")], [picture("b")]);
-    await eventually(() => onTheirWay().length === 1 && sound(host).preload === "metadata", 1_000, "the voice note and one picture");
-    expect([onTheirWay(), later.size]).toEqual([["a"], 1]);
+    await eventually(() => onTheirWay().length === 1 && sound(host).preload === "metadata" && later.size === 1, 1_000, "the voice note and one picture");
+    expect(onTheirWay()).toEqual(["a"]);
     later.get(1)!();
     await eventually(() => onTheirWay().length === 2, 1_000, "the next, five seconds later");
   });
