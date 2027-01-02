@@ -51,22 +51,27 @@ export async function readTextAsAgent(agent: string, path: string, most: number,
 const SEARCH_TIMEOUT_MS = 120_000;
 const SEARCH_MOST = 4 * 1024 * 1024;
 
+/** What `grep` says of what its user may not open, and of what has gone since it was listed: all the rest was looked through. */
+const PASSED_OVER = /: (?:Permission denied|No such file or directory)$/;
+
 /**
  * Each of `words` that the text file at `path` holds, or any under it where it is a folder, a line for each time,
- * looked for as `agent`: what its user keeps to itself (`0600`, `0700`) the daemon may not open. No link is followed,
- * and no hidden folder is gone into, nor one of packages. Null where that user may not read all of it either, and
- * where agents' commands run as the daemon's user, who was the one turned away.
+ * looked for as `agent`: what its user keeps to itself (`0600`, `0700`) the daemon may not open. What that user may not
+ * open either is passed over, and so is all of it where agents' commands run as the daemon's user, who was the one
+ * turned away. No link is followed, and no hidden folder is gone into, nor one of packages.
  *
- * By its name, from the folder it is in: by its path, which has `.nouride` in it, `grep` takes it for a hidden one and
- * finds nothing. And it says how it ended: a command that never began as that user ends with 1 too, as one that found
- * none.
+ * A search that was refused, died or broke off throws: it found nothing because it did not look. So it says itself how
+ * it ended, and what `grep` complains of is read, which ends with 2 for a file it may not open as for having no memory
+ * left. By its name, from the folder it is in: by its path, which has `.nouride` in it, all of it is a hidden folder's.
  */
-export async function wordsHeldAsAgent(agent: string, path: string, words: readonly string[], timeoutMs = SEARCH_TIMEOUT_MS): Promise<string | null> {
-  if (!agentCommandsHaveOwnUsers()) return null;
-  const search = "grep -rohIF --exclude-dir='.?*' --exclude-dir=node_modules -f - -- \"$0\"; echo \"ended $?\"";
+export async function wordsHeldAsAgent(agent: string, path: string, words: readonly string[], timeoutMs = SEARCH_TIMEOUT_MS): Promise<string> {
+  if (!agentCommandsHaveOwnUsers()) return "";
+  const search = "grep -rohIF --exclude-dir='.[!/]*' --exclude-dir=node_modules -f - \"./$0\"; echo \"ended $?\"";
   const out = await runCommand(["sh", "-c", search, basename(path)], { cwd: dirname(path), env: { PATH: "/usr/bin:/bin" }, timeoutMs, maxOutputBytes: SEARCH_MOST, agent, stdin: `${words.join("\n")}\n` });
-  if (out.timedOut || out.truncated) throw new Error(`${path} was not looked through to its end`);
-  return /^([^]*)ended [01]\n$/.exec(out.stdout)?.[1] ?? null;
+  const held = /^([^]*)ended [012]\n$/.exec(out.stdout)?.[1];
+  const brokeOff = out.stderr.split("\n").some((line) => line.startsWith("grep: ") && !PASSED_OVER.test(line));
+  if (held === undefined || brokeOff || out.truncated) throw new Error(`${path} was not looked through to its end`);
+  return held;
 }
 
 /** A folder of many thousands of files is gone well inside this; one that is not is stuck. */

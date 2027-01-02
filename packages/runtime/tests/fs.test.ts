@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyFileAtomic, linkAt, linksIn, namesIn, nearestThere, readTextFileIfExists, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
+import { copyFileAtomic, entriesIn, isThere, linkAt, linksIn, namesIn, nearestThere, readTextFileIfExists, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
 import { workOf } from "./wait.ts";
 
 describe("resolveWithin", () => {
@@ -103,9 +103,19 @@ describe("a look at what is in a folder", () => {
     expect(["", "missing", "notes.md", "link"].map((name) => linksIn(join(dir, name)))).toEqual([["link"], [], [], []]);
   });
 
+  test("is empty, or a path has nothing at it, only where nothing is there: what cannot be seen throws", () => {
+    expect(entriesIn(dir).map(({ name, isFile }) => [name, isFile]).toSorted()).toEqual([["link", false], ["notes.md", true]]);
+    expect(["missing", "missing/deeper", "notes.md"].map((name) => entriesIn(join(dir, name)))).toEqual([[], [], []]);
+    expect(["", "notes.md", "missing", "notes.md/deeper"].map((name) => isThere(join(dir, name)))).toEqual([true, true, false, false]);
+    symlinkSync("round", join(dir, "round"));
+    for (const look of [entriesIn, isThere]) expect(() => look(join(dir, "round"))).toThrow("ELOOP");
+    unlinkSync(join(dir, "round"));
+  });
+
   test.skipIf(process.getuid?.() === 0)("tells one that may not be read from one with nothing in it", () => {
     mkdirSync(join(dir, "closed"), { mode: 0o300 });
     expect(namesIn(join(dir, "closed"))).toBeNull();
+    expect(() => entriesIn(join(dir, "closed"))).toThrow("EACCES");
     chmodSync(join(dir, "closed"), 0o700);
     expect(namesIn(join(dir, "closed"))).toEqual([]);
   });

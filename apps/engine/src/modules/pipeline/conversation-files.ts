@@ -10,13 +10,15 @@
  * A file something else names stays: another conversation, a schedule, a mission and its brief, an artifact. The name
  * looked for is the start of the one it is stored by, which no other file has (`AttachmentStore.store`), and never its
  * whole path: the same file is written as the store's path, as that of its copy in the agent's folder, and from a page
- * as `../../attachments/…`. Where one of the places cannot be read nothing is removed, and the files go with their age.
+ * as `../../attachments/…`. What an agent keeps to itself is looked through as that agent, and what neither it nor the
+ * daemon may open names nothing: nobody can be shown it. Where a place cannot be looked through for any other reason
+ * nothing is removed, and the files go with their age.
  *
  * In a chat with several of our agents the list of files is everybody's: what it names stays until the last
  * conversation there is deleted, or the dashboard's room.
  */
 
-import { basename, closeBeneath, join, listDir, namesIn, openBeneath, readBeneath, readBeneathLater, wordsHeldAsAgent } from "@nouride/runtime";
+import { basename, closeBeneath, entriesIn, isThere, join, namesIn, openBeneath, readBeneath, readBeneathLater, wordsHeldAsAgent } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import { createLogger, ToolError, type SessionKey } from "@nouride/shared";
 import { removeCopies } from "@/modules/attachments/agent-folder.ts";
@@ -140,13 +142,13 @@ export class ConversationFiles {
     const missions = namedFiles.missions();
     for (const text of [...namedFiles.rest(stock), ...missions.map((one) => one.text), ...(notes?.written() ?? [])]) sought.in(text);
     // By their folders: an agent whose pack does not load has its artifacts still.
-    const folders = join(config.daemon.workspaceDir, "private");
-    const agents = namesIn(folders);
-    if (!agents) throw new Error(`${folders} could not be read`);
-    for (const agentId of agents) {
+    for (const { name: agentId } of entriesIn(join(config.daemon.workspaceDir, "private"))) {
       const own = privateWorkspace(config.daemon.workspaceDir, agentId);
+      // Of an agent there is, alone: a command run as any other name would make a user of that name on the system.
+      const isAgent = isThere(join(config.daemon.agentsDir, agentId));
+      const asItself = async (path: string) => (isAgent ? sought.in(await wordsHeldAsAgent(agentId, path, [...sought.names])) : undefined);
       const briefs = missions.filter((one) => one.agentId === agentId).flatMap(({ id }) => filesIn(ownFolderOf(own, id)));
-      for (const { path, closed } of [...filesIn(join(own, "artifacts"), true), ...briefs]) await (closed ? throughClosed(path, agentId, sought) : through(path, own, agentId, sought));
+      for (const { path, closed } of [...filesIn(join(own, "artifacts"), true), ...briefs]) await (closed ? asItself(path) : through(path, own, sought, asItself));
     }
     return sought.found;
   }
@@ -160,17 +162,10 @@ const breathe = (): Promise<void> => new Promise((resolve) => setImmediate(resol
  */
 function filesIn(folder: string, deep = false): { path: string; closed: boolean }[] {
   if (namesIn(folder) === null) return [{ path: folder, closed: true }];
-  return listDir(folder).flatMap(({ name, isFile, isDirectory }) => {
+  return entriesIn(folder).flatMap(({ name, isFile, isDirectory }) => {
     if (isFile) return [{ path: join(folder, name), closed: false }];
     return deep && isDirectory && !name.startsWith(".") && name !== "node_modules" ? filesIn(join(folder, name), true) : [];
   });
-}
-
-/** A folder its agent keeps to itself, looked through as that agent. One neither may open could name anything: nothing is removed then. */
-async function throughClosed(folder: string, agentId: string, sought: Sought): Promise<void> {
-  const held = await wordsHeldAsAgent(agentId, folder, [...sought.names]);
-  if (held === null) throw new Error(`${folder} could not be read`);
-  sought.in(held);
 }
 
 /** So much of a file is read at once. The next piece begins `OVERLAP` before this one ends: a name on the border is whole in one. */
@@ -178,17 +173,14 @@ const PIECE = 1024 * 1024;
 const OVERLAP = 512;
 const HEAD = 4096;
 
-/**
- * A file of an agent's, looked through a piece at a time: it names nothing where it is no text, or gone by now. One its
- * agent keeps to itself is looked through as that agent. One neither may open is a page nobody can be shown.
- */
-async function through(path: string, own: string, agentId: string, sought: Sought): Promise<void> {
+/** A file of an agent's, looked through a piece at a time, or as the agent: it names nothing where it is no text, or gone by now. */
+async function through(path: string, own: string, sought: Sought, asItself: (path: string) => Promise<void>): Promise<void> {
   let opened: ReturnType<typeof openBeneath>;
   try {
     opened = openBeneath([own], path);
   } catch (err) {
     if (!(err instanceof ToolError)) throw err;
-    return sought.in((await wordsHeldAsAgent(agentId, path, [...sought.names])) ?? "");
+    return asItself(path);
   }
   if (typeof opened === "string") return;
   try {

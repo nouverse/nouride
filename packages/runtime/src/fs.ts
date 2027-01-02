@@ -436,15 +436,37 @@ export function canReadWrite(path: string): boolean {
  */
 export function listDir(path: string): { name: string; isDirectory: boolean; isFile: boolean }[] {
   try {
-    return readdirSync(path, { withFileTypes: true }).map((e) => ({
-      name: e.name,
-      isDirectory: e.isDirectory(),
-      isFile: e.isFile(),
-    }));
+    return entriesIn(path);
   } catch {
     return [];
   }
 }
+
+/**
+ * A folder's entries, as `listDir` gives them, and none only where there is no such folder: one that may not or cannot be
+ * read throws. For who takes "nothing in it" as leave to delete something, or to call a thing done.
+ */
+export function entriesIn(path: string): ReturnType<typeof listDir> {
+  try {
+    return readdirSync(path, { withFileTypes: true }).map((e) => ({ name: e.name, isDirectory: e.isDirectory(), isFile: e.isFile() }));
+  } catch (err) {
+    if (isNotThere(err)) return [];
+    throw err;
+  }
+}
+
+/** Whether anything is at `path`, as `entriesIn` tells it: no only where nothing is, and a throw where that cannot be seen. */
+export function isThere(path: string): boolean {
+  try {
+    statSync(path);
+    return true;
+  } catch (err) {
+    if (isNotThere(err)) return false;
+    throw err;
+  }
+}
+
+const isNotThere = (err: unknown): boolean => ["ENOENT", "ENOTDIR"].includes(errnoOf(err) ?? "");
 
 /** The uid that owns `path` (following links), or null when it cannot be read. */
 export function fileOwner(path: string): number | null {

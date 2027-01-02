@@ -184,23 +184,65 @@ describe("a file something else still names stays when its conversation is delet
     expect(h.left(chatId)).toMatchObject({ stored: ["boat.png"], uploaded: ["boat.png"] });
   });
 
-  const CLOSED: Record<string, (h: Chats) => string> = {
-    "the agents' folders": (h) => dirname(h.own("nero")),
+  /** Shut to everybody but root, and the way to open it again. */
+  const shut = (path: string) => (mkdirSync(path, { recursive: true }), chmodSync(path, 0), () => chmodSync(path, 0o700));
+  const none = () => [];
+  const through = (prefix: (agent: string, cwd?: string) => string[]) => runAgentCommandsThrough({ prefix, put: none, putUnder: none, getUnder: none });
+
+  const NOT_LOOKED_THROUGH: Record<string, (h: Chats, path: string) => () => void> = {
+    "the agents' folders may not be listed": (h) => shut(dirname(h.own("nero"))),
+    "an agent's artifacts cannot be listed for another reason than its rights": (h) => (mkdirSync(h.own("nero"), { recursive: true }), symlinkSync("artifacts", join(h.own("nero"), "artifacts")), () => {}),
+    "an agent's notes may not be listed": (h) => shut(join(h.bench.dataDir, "notes", "nero")),
+    "the helper runs nothing as the agent that keeps a page to itself": (h, path) => {
+      const page = join(h.own("nero"), "artifacts", "boats", "index.html");
+      write(page, path);
+      chmodSync(page, 0);
+      through(() => ["/bin/sh", "-c", "exit 125"]);
+      return () => runAgentCommandsThrough(null);
+    },
+    "it cannot be seen which agents there are": (h) => {
+      const open = [join(h.own("nero"), "artifacts"), h.bench.config.daemon.agentsDir].map(shut);
+      return () => open.forEach((again) => again());
+    },
+  };
+  for (const [what, close] of Object.entries(NOT_LOOKED_THROUGH)) {
+    test.skipIf(process.getuid?.() === 0)(`nor where ${what}`, async () => {
+      const h = await chats();
+      const { chatId, sessionId } = await h.begin(["boat.png"]);
+      const open = close(h, h.pathOf(chatId, "boat.png"));
+      await h.forget(sessionId);
+      open();
+      expect(h.left(chatId).stored).toEqual(["boat.png"]);
+    });
+  }
+
+  const OPEN_TO_NOBODY: Record<string, (h: Chats) => string> = {
     "an agent's folder": (h) => h.own("nero"),
     "its artifacts": (h) => join(h.own("nero"), "artifacts"),
     "a folder of one": (h) => join(h.own("nero"), "artifacts", "boats", "pages"),
   };
-  for (const [what, closed] of Object.entries(CLOSED)) {
-    test.skipIf(process.getuid?.() === 0)(`nor where ${what} could not be listed`, async () => {
+  for (const [what, place] of Object.entries(OPEN_TO_NOBODY)) {
+    test.skipIf(process.getuid?.() === 0)(`what neither the daemon nor its agent may open names nothing, and holds back nothing: ${what}`, async () => {
       const h = await chats();
       const { chatId, sessionId } = await h.begin(["boat.png"]);
-      mkdirSync(closed(h), { recursive: true });
-      chmodSync(closed(h), 0);
+      const open = shut(place(h));
       await h.forget(sessionId);
-      chmodSync(closed(h), 0o700);
-      expect(h.left(chatId).stored).toEqual(["boat.png"]);
+      open();
+      expect(h.left(chatId).stored).toEqual([]);
     });
   }
+
+  test.skipIf(process.getuid?.() === 0)("only an agent there is gets asked: a command run as another name would make a user of it", async () => {
+    const h = await chats();
+    const { chatId, sessionId } = await h.begin(["boat.png"]);
+    const open = ["lost+found", "old-things/artifacts/pages", "nero/artifacts/pages"].map((place) => shut(h.own(place)));
+    const asked: string[] = [];
+    through((agent, cwd) => (asked.push(agent), ["/bin/sh", "-c", 'cd "$0" && exec "$@"', cwd ?? "/"]));
+    await h.forget(sessionId);
+    runAgentCommandsThrough(null);
+    for (const again of open) again();
+    expect({ asked, stored: h.left(chatId).stored }).toEqual({ asked: ["nero"], stored: [] });
+  });
 
   for (const [what, place] of [["a folder", "pages"], ["a page", "pages/one/index.html"]] as const) {
     test.skipIf(process.getuid?.() === 0)(`${what} its agent keeps to itself is looked through as that agent, past its first megabyte too, and holds back no other file`, async () => {
@@ -209,11 +251,12 @@ describe("a file something else still names stays when its conversation is delet
       const boats = join(h.own("nero"), "artifacts", "boats");
       const closed = join(boats, place);
       write(join(boats, "pages", "one", "index.html"), `${h.pathOf(chatId, "map.png")}\n${"x".repeat(2 * 1024 * 1024)}${h.pathOf(chatId, "boat.png")}`);
-      chmodSync(closed, 0);
+      // Beside it one that its agent may not open either, which would name the third.
+      write(join(boats, "pages", "one", "shut.html"), h.pathOf(chatId, "plan.png"));
+      for (const path of [join(boats, "pages", "one", "shut.html"), closed]) chmodSync(path, 0);
       // A stand-in for the helper's client: that agent alone may open what is closed.
       const asNero = `chmod u+rwX '${closed}'; cd "$0" && "$@"; code=$?; chmod 0 '${closed}'; exit $code`;
-      const none = () => [];
-      runAgentCommandsThrough({ prefix: (agent, cwd) => ["/bin/sh", "-c", agent === "nero" ? asNero : "exit 1", cwd ?? "/"], put: none, putUnder: none, getUnder: none });
+      through((agent, cwd) => ["/bin/sh", "-c", agent === "nero" ? asNero : "exit 125", cwd ?? "/"]);
       await h.forget(sessionId);
       runAgentCommandsThrough(null);
       chmodSync(closed, 0o700);

@@ -19,6 +19,7 @@ import { findSecrets } from "@nouride/secrets";
 import { createLogger, formatBytes } from "@nouride/shared";
 import {
   dirExists,
+  entriesIn,
   fileExistsSync,
   join,
   listDir,
@@ -259,10 +260,10 @@ export class NotesStore {
     for (const end of ENDS) removePath(`${was}.${end}`);
   }
 
-  /** Every conversation's notes as they are written down, for whoever looks for what they name. */
+  /** Every conversation's notes as they are written down, for whoever looks for what they name. Throws where one cannot be read. */
   *written(): Generator<string> {
-    for (const agent of listDir(this.dir).filter((entry) => entry.isDirectory)) {
-      for (const file of listDir(join(this.dir, agent.name)).filter((entry) => entry.isFile)) yield readTextFileSync(join(this.dir, agent.name, file.name));
+    for (const agent of entriesIn(this.dir).filter((entry) => entry.isDirectory)) {
+      for (const file of entriesIn(join(this.dir, agent.name)).filter((entry) => entry.isFile)) yield readTextFileSync(join(this.dir, agent.name, file.name));
     }
   }
 

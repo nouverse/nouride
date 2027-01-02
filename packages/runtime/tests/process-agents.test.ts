@@ -5,7 +5,7 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { commandLine, runCommand } from "../src/process.ts";
@@ -114,7 +114,11 @@ test("a file its agent keeps to itself is read as the agent, so far and no longe
   await expect(readTextAsAgent("nouva", join(dir, "pipe"), 100, 200)).rejects.toThrow("pipe was not read in time");
 });
 
-test("a folder or a file is looked through as its agent: every text in it, no link, no hidden folder; and null where that could not be done", async () => {
+/** A stand-in for the helper's client, which begins a command where it was asked; `how` is what it does there. */
+const lookingAs = (how = 'exec "$@"') =>
+  runAgentCommandsThrough({ prefix: (_agent, cwd) => ["/bin/sh", "-c", `cd "$0" && ${how}`, cwd ?? "/"], put: unused, putUnder: unused, getUnder: unused });
+
+test("a folder or a file is looked through as its agent: every text in it, no link, no hidden folder", async () => {
   // A hidden folder on the way to it, as every install has one.
   const dir = join(mkdtempSync(join(tmpdir(), "nouride-held-")), ".nouride", "pages");
   const write = (path: string, text: string) => {
@@ -129,26 +133,46 @@ test("a folder or a file is looked through as its agent: every text in it, no li
   write("../beside.html", "a-6-");
   symlinkSync(join(dir, "../beside.html"), join(dir, "linked.html"));
   const words = ["a-1-", "a-2-", "a-3-", "a-4-", "a-5-", "a-6-"];
-  const held = async (agent = "nouva", where = dir) => (await wordsHeldAsAgent(agent, where, words))?.split("\n").filter(Boolean).sort() ?? null;
+  const held = async (path = "") => (await wordsHeldAsAgent("nouva", join(dir, path), words)).split("\n").filter(Boolean).sort();
   // With no helper the daemon's user is the only one there is, and it was turned away.
-  expect(await held()).toBeNull();
-  // A stand-in for the client, which begins a command where it was asked, and for one agent alone.
-  runAgentCommandsThrough({ prefix: (agent, cwd) => ["/bin/sh", "-c", `cd "$0" && ${agent === "nouva" ? 'exec "$@"' : "exit 1"}`, cwd ?? "/"], put: unused, putUnder: unused, getUnder: unused });
+  expect(await held()).toEqual([]);
+  lookingAs();
   expect(await held()).toEqual(["a-1-", "a-1-", "a-2-"]);
-  expect(await held("nouva", join(dir, "node_modules", "left"))).toEqual(["a-4-"]);
-  write("-e 1", "a-5-");
-  expect([await held("nouva", join(dir, "deep", "er", "index.html")), await held("nouva", join(dir, "photo.bin")), await held("nouva", join(dir, "-e 1"))]).toEqual([["a-1-", "a-1-"], [], ["a-5-"]]);
-  expect(await wordsHeldAsAgent("nouva", dir, ["a-7-"])).toBe("");
-  // Never "none of them" from one that did not look.
-  expect([await held("nox"), await held("nouva", join(dir, "gone"))]).toEqual([null, null]);
+  for (const [name, text] of [["-", "a-5-"], ["-e 1", "a-6-"]] as const) write(name, text);
+  const alone = ["deep/er/index.html", "photo.bin", "-", "-e 1", "node_modules/left", "gone"];
+  expect(await Promise.all(alone.map(held))).toEqual([["a-1-", "a-1-"], [], ["a-5-"], ["a-6-"], ["a-4-"], []]);
+});
+
+test("a search that did not get to its end throws, and what its agent may not open either is passed over", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nouride-held-"));
+  writeFileSync(join(dir, "index.html"), "a-1-");
+  const look = (path = dir, timeoutMs?: number) => wordsHeldAsAgent("nouva", path, ["a-1-"], timeoutMs);
+  const cutShort = "was not looked through to its end";
+  // The client's own no, 125: nothing has run.
+  lookingAs("exit 125");
+  await expect(look()).rejects.toThrow(cutShort);
+  // Ends with 2, as for a file it may not open, and had found some by then.
+  const bin = mkdtempSync(join(tmpdir(), "nouride-grep-"));
+  // With so many files it may not open before that, that what is kept of its complaints ends with one of theirs.
+  for (const before of ["", 'yes "grep: abcdef: Permission denied" | head -n 131072 >&2\n']) {
+    writeFileSync(join(bin, "grep"), `#!/bin/sh\necho a-1-\n${before}echo "grep: memory exhausted" >&2\nexit 2\n`, { mode: 0o755 });
+    lookingAs(`PATH="${bin}:$PATH" exec "$@"`);
+    await expect(look()).rejects.toThrow(cutShort);
+  }
+  lookingAs();
   expect(spawnSync("mkfifo", [join(dir, "pipe")]).status).toBe(0);
-  await expect(wordsHeldAsAgent("nouva", join(dir, "pipe"), words, 200)).rejects.toThrow("pipe was not looked through to its end");
-  write("../many.txt", "a-1-\n".repeat(900_000));
-  await expect(wordsHeldAsAgent("nouva", join(dir, "..", "many.txt"), words)).rejects.toThrow("many.txt was not looked through to its end");
+  await expect(look(join(dir, "pipe"), 200)).rejects.toThrow(cutShort);
+  writeFileSync(join(dir, "many.txt"), "a-1-\n".repeat(900_000));
+  await expect(look(join(dir, "many.txt"))).rejects.toThrow(cutShort);
+  rmSync(join(dir, "many.txt"));
   if (process.getuid?.() === 0) return;
-  chmodSync(join(dir, "deep", "er"), 0);
-  expect(await held()).toBeNull();
-  chmodSync(join(dir, "deep", "er"), 0o700);
+  for (const shut of ["folder/index.html", "page.html"]) {
+    mkdirSync(dirname(join(dir, shut)), { recursive: true });
+    writeFileSync(join(dir, shut), "a-1-");
+  }
+  for (const shut of ["folder", "page.html"]) chmodSync(join(dir, shut), 0);
+  expect([await look(), await look(join(dir, "folder")), await look(join(dir, "page.html"))]).toEqual(["a-1-\n", "", ""]);
+  chmodSync(join(dir, "folder"), 0o700);
 });
 
 test("files are deleted as their agent, as many on a command as its line takes, a folder whole and a link as the link", async () => {
