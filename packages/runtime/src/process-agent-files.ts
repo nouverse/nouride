@@ -63,6 +63,9 @@ const PASSED_OVER = /: (?:Permission denied|No such file or directory)$/;
  * A search that was refused, died or broke off throws: it found nothing because it did not look. So it says itself how
  * it ended, and what `grep` complains of is read, which ends with 2 for a file it may not open as for having no memory
  * left. By its name, from the folder it is in: by its path, which has `.nouride` in it, all of it is a hidden folder's.
+ *
+ * It begins in `own`, the agent's folder, and goes on into that of `path` itself. The helper begins no command where its
+ * user may not go: an agent that cannot be in its own folder cannot be asked, and of one further in `grep` says why.
  */
 export async function wordsHeldAsAgent(agent: string, own: string, path: string, words: readonly string[], timeoutMs = SEARCH_TIMEOUT_MS): Promise<string> {
   if (agentCommandsRunAsDaemon()) {
@@ -71,10 +74,11 @@ export async function wordsHeldAsAgent(agent: string, own: string, path: string,
     if (fileOwner(own) !== process.getuid?.()) throw new Error(`${path} was not looked through: ${agent} has a user of its own, which cannot be asked now`);
     return "";
   }
-  const search = "grep -rohIF --exclude-dir='.[!/]*' --exclude-dir=node_modules -f - \"./$0\"; echo \"ended $?\"";
-  const out = await runCommand(["sh", "-c", search, basename(path)], { cwd: dirname(path), env: { PATH: "/usr/bin:/bin" }, timeoutMs, maxOutputBytes: SEARCH_MOST, agent, stdin: `${words.join("\n")}\n` });
+  const search = "if cd \"$1\" 2>/dev/null; then grep -rohIF --exclude-dir='.[!/]*' --exclude-dir=node_modules -f - \"./$0\"; else grep . \"$1/.\"; fi; echo \"ended $?\"";
+  const out = await runCommand(["sh", "-c", search, basename(path), dirname(path)], { cwd: own, env: { PATH: "/usr/bin:/bin" }, timeoutMs, maxOutputBytes: SEARCH_MOST, agent, stdin: `${words.join("\n")}\n` });
   const held = /^([^]*)ended [012]\n$/.exec(out.stdout)?.[1];
-  const brokeOff = out.stderr.split("\n").some((line) => line.startsWith("grep: ") && !PASSED_OVER.test(line));
+  // A complaint to each, and not a line: there may be one in a file's name.
+  const brokeOff = out.stderr.trimEnd().split(/\n(?=grep: )/).some((one) => one.startsWith("grep: ") && !PASSED_OVER.test(one));
   if (held === undefined || brokeOff || out.truncated) throw new Error(`${path} was not looked through to its end`);
   return held;
 }

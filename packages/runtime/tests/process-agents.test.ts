@@ -168,13 +168,18 @@ test("a search that did not get to its end throws, and what its agent may not op
   writeFileSync(join(dir, "many.txt"), "a-1-\n".repeat(900_000));
   await expect(look(join(dir, "many.txt"))).rejects.toThrow(cutShort);
   rmSync(join(dir, "many.txt"));
+  // The folder it is in cannot be gone into, and not because of whose it is.
+  symlinkSync("loop", join(dir, "loop"));
+  await expect(look(join(dir, "loop/index.html"))).rejects.toThrow(cutShort);
   if (process.getuid?.() === 0) return;
-  for (const shut of ["folder/index.html", "page.html"]) {
+  for (const shut of ["folder/index.html", "page.html", "two\nlines.html"]) {
     mkdirSync(dirname(join(dir, shut)), { recursive: true });
     writeFileSync(join(dir, shut), "a-1-");
   }
-  for (const shut of ["folder", "page.html"]) chmodSync(join(dir, shut), 0);
-  expect([await look(), await look(join(dir, "folder")), await look(join(dir, "page.html"))]).toEqual(["a-1-\n", "", ""]);
+  for (const shut of ["folder", "page.html", "two\nlines.html"]) chmodSync(join(dir, shut), 0);
+  expect([await look(), ...(await Promise.all(["folder", "page.html", "folder/index.html", "folder/grep", "two\nlines.html"].map((shut) => look(join(dir, shut)))))]).toEqual(["a-1-\n", "", "", "", "", ""]);
+  // Turned away from its own folder, it is not one that may not open the page: it was never asked.
+  await expect(look(join(dir, "folder/index.html"), { own: join(dir, "folder") })).rejects.toThrow(cutShort);
   // No helper, and nothing refused: an agent whose folder is another's has a user of its own all the same.
   runAgentCommandsThrough(null);
   expect(await look(join(dir, "page.html"))).toBe("");
