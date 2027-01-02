@@ -99,7 +99,7 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
   // Nothing is sent from here, so the conversation is never a new one to move to.
   const conversation = useConversation({ sessionId: detail.sessionId, agentId: mission.agentId, onSession: noSession, whole: true });
   const act = useMissionAct(mission.id);
-  const remove = useMissionDelete(mission.id, pane?.onGone);
+  const remove = useMissionDelete(mission.id, detail.sessionId, pane?.onGone);
   const agent = useCalled()(mission.agentId).name;
 
   /** A turn ending moves the checklist and the meters: read the record again then, not on the next interval. */

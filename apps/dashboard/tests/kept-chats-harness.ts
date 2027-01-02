@@ -46,7 +46,12 @@ export const LIST: ChatListPayload = {
   groups: [{ platform: "telegram", chatId: "-100", name: "Nouverse Office", agents: ["nouva"], sessions: [{ agentId: "nouva", sessionId: "ses_g1", gatewayId: "telegram:nouva" }], at: Date.now() - 40_000, working: false, people: 1 }],
 };
 export const ROOM = { gatewayId: "web:dashboard", chatId: "room_1", title: "Launch", createdAt: 1, untagged: "nouva", members: [{ agentId: "nouva", addedAt: 1 }] };
+/** A mission that is over, and its conversation. */
+const MISSION = WIRE["/missions/msn_1"] as { sessionId: string; mission: Record<string, unknown> };
 export const READ = {
+  "/missions/msn_1": ok({ ...MISSION, mission: { ...MISSION.mission, status: "stopped", seen: "ended", endedAt: Date.now() - 50_000 } }),
+  [`/sessions/${MISSION.sessionId}/turns`]: ok({ ...transcript(turn("t5", "said in the mission")), session: { ...TRANSCRIPT.session, id: MISSION.sessionId, chatId: "mission-1" } }),
+  [`/sessions/${MISSION.sessionId}/live`]: ok({ turn: null, jobs: [] }),
   "/chat-list": ok(LIST),
   "/sessions/ses_1/turns": ok(transcript(turn("t1", "kept words"))),
   "/sessions/ses_1/live": ok({ turn: null, jobs: [] }),

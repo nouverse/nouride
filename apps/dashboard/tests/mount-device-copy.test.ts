@@ -359,6 +359,7 @@ test.each([
   ["a conversation, from its bar", "/chat/ses_1", "kept words", ["More for this conversation", "Delete conversation", "Delete"]],
   ["a room, from its settings", "/chat/room/room_1", "answered in the room", ["Room settings", "Delete room", "Delete room"]],
   ["a conversation, from History", "/chat/ses_1", "kept words", ["Nouva's conversations", "More for “the older one”", "Delete conversation", "Delete"]],
+  ["a mission's, with the mission", "/missions/msn_1", "said in the mission", ["Delete", "Delete it"]],
 ])("%s: deleted here, it is gone from the browser at once, before anything is asked of it again", async (how, path, words, presses) => {
   await before("/chat/ses_2", "the other chat's words");
   await readOnce(path, words);
@@ -372,6 +373,47 @@ test.each([
     await eventually(() => !browser.found().includes(words), 3_000, "nothing kept of it");
   });
   expect(browser.found()).toContain("the other chat's words");
+});
+
+test("what was read and is not written down yet is written as the page is put away, the last it is told", async () => {
+  await before();
+  await open("/chat/ses_1", async (host, app) => {
+    await eventually(() => says(host, "kept words"), 3_000, "the conversation");
+    await calm(app);
+    answer({ ...READ, "/sessions/ses_1/turns": ok(transcript(turn("t1", "kept words"), turn("t9", "written since"))) });
+    await app.queryClient.refetchQueries({ queryKey: ["transcript", "ses_1"] });
+    expect(browser.found()).not.toContain("written since");
+    await putAway();
+    expect(browser.found()).toContain("written since");
+  });
+});
+
+test("read again a moment before it is deleted here, a conversation is not written down after that", async () => {
+  await before();
+  await open("/chat/ses_1", async (host, app) => {
+    await eventually(() => says(host, "kept words"), 3_000, "the conversation");
+    await calm(app);
+    const { forgetChat } = await import("@/commons/lib/device-copy");
+    await app.queryClient.refetchQueries({ queryKey: ["transcript", "ses_1"] });
+    forgetChat({ sessionId: "ses_1" });
+    await putAway();
+    expect(browser.found()).not.toContain("kept words");
+  });
+});
+
+test("one deleted in another tab is not kept again by this one, which still shows it, as it is put away", async () => {
+  await before("/chat/ses_2", "the other chat's words");
+  await readOnce("/chat/ses_1", "kept words");
+  await open("/chat/ses_1", async (host, app) => {
+    await eventually(() => says(host, "kept words"), 3_000, "the conversation");
+    await calm(app);
+    await putAway();
+    // As that tab does it, to the storage that both have.
+    await (await import("@/commons/lib/device-store")).dropChat("session ses_1");
+    await putAway();
+    expect(says(host, "kept words")).toBe(true);
+    expect([browser.found().includes("kept words"), browser.found().includes("the other chat's words")]).toEqual([false, true]);
+  });
 });
 
 test("a room deleted elsewhere is gone here too, where the daemon says there is none", async () => {

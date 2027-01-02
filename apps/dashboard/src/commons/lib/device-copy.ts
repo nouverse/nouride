@@ -54,6 +54,8 @@ let client: QueryClient | null = null;
 const drawn = new Map<string, number>();
 /** The conversations the store was asked for that it holds nothing of: not asked for again while the page is open. */
 const notKept = new Set<string>();
+/** The conversations read since the last writing, which the next one keeps. */
+const read = new Map<string, ChatPlace>();
 let framed = false;
 
 /** A copy says what was said, not what goes on: that an agent was at work as it was read is left out of the list. */
@@ -168,6 +170,12 @@ function held(queryClient: QueryClient, parts: readonly Part[]): KeptParts {
   return kept;
 }
 
+/** A conversation that is there no more: what is kept of it goes, and what was read of it is not written down after all. */
+function drop(id: string): void {
+  read.delete(id);
+  void dropChat(id);
+}
+
 /** What is kept of a conversation read just now: nothing of one the daemon does not have for this account any more. */
 function keepPlace(queryClient: QueryClient, place: ChatPlace, id: string): void {
   const parts = held(queryClient, partsOf(place));
@@ -175,7 +183,7 @@ function keepPlace(queryClient: QueryClient, place: ChatPlace, id: string): void
   if (!transcript) return;
   const empty = transcript.turns.length === 0 && transcript.earlier.length === 0 && (transcript.messages ?? []).length === 0;
   // Deleted, here or elsewhere, or not theirs to open: the daemon answers each as a conversation of nothing.
-  if (!place.roomChatId && empty && transcript.session === null) void dropChat(id);
+  if (!place.roomChatId && empty && transcript.session === null) drop(id);
   // One whose first turn is still at work has nothing to draw yet either, and is no empty chat.
   else if (place.roomChatId || !empty) void keepChat(id, parts);
 }
@@ -190,7 +198,6 @@ const SETTLE_MS = 500;
 export function keepOnDevice(queryClient: QueryClient): () => void {
   client = queryClient;
   followAnswers(AROUND.map(({ path }) => path));
-  const read = new Map<string, ChatPlace>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const write = () => {
     clearTimeout(timer);
@@ -222,17 +229,10 @@ export function keepOnDevice(queryClient: QueryClient): () => void {
         timer ??= setTimeout(write, SETTLE_MS);
       }
     }
-    if (id && event.action.type === "error" && event.action.error instanceof ApiError && event.action.error.status === 404) void dropChat(id);
+    if (id && event.action.type === "error" && event.action.error instanceof ApiError && event.action.error.status === 404) drop(id);
   });
-  const away = () => {
-    if (document.visibilityState !== "hidden") return;
-    for (const query of queryClient.getQueryCache().findAll({ queryKey: ["transcript"], type: "active" })) {
-      const place = placeOf(query.queryKey);
-      const id = place ? idOf(place) : undefined;
-      if (place && id) read.set(id, place);
-    }
-    write();
-  };
+  // What was read since the last writing and nothing else: what is on screen may be deleted elsewhere by now.
+  const away = () => void (document.visibilityState === "hidden" && write());
   document.addEventListener("visibilitychange", away);
   return () => {
     unsubscribe();
@@ -242,6 +242,7 @@ export function keepOnDevice(queryClient: QueryClient): () => void {
     client = null;
     drawn.clear();
     notKept.clear();
+    read.clear();
     framed = false;
   };
 }
@@ -258,7 +259,7 @@ export function keepFor(principal: Principal, askedAt: number): void {
 /** A conversation deleted on this page: gone from this device as well, and not when it is next asked for. */
 export function forgetChat(place: ChatPlace): void {
   const id = idOf(place);
-  if (id) void dropChat(id);
+  if (id) drop(id);
 }
 
 /** Nothing of the chats left on this device: signed out, a session that ended, or the keeping turned off. */
