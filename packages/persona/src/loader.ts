@@ -31,7 +31,7 @@ const log = createLogger("persona");
  * Every agent draws from it, on by default, switched off per agent in `skills.toml`. It is a
  * *reserved name* under `agents/` — `discoverAgents` skips it — so no agent may be called `skills`.
  */
-export const SKILLS_DIR = "skills";
+const SKILLS_DIR = "skills";
 
 /**
  * `agents/shared/`, which no longer holds skills and is still reserved.
@@ -42,7 +42,16 @@ export const SKILLS_DIR = "skills";
  * (`config.example.toml` documents it), and because a pack directory called `shared` was never
  * loadable anyway.
  */
-export const SHARED_DIR = "shared";
+const SHARED_DIR = "shared";
+
+/**
+ * Whether a folder of this name under `agents/` is a pack: not one of the two above, nothing hidden, and not the
+ * `lost+found` of a disk that is mounted there. Taken for a pack, each was an agent that does not load, on a healthy
+ * install, and one the daemon may not open stopped whatever goes through the packs.
+ */
+export function isPackName(name: string): boolean {
+  return ![SKILLS_DIR, SHARED_DIR, "lost+found"].includes(name) && !name.startsWith(".");
+}
 
 /** `agents/skills/` — the pool, for an `agents/` tree. */
 export function skillsDirFor(agentsDir: string): string {
@@ -331,12 +340,8 @@ export interface DiscoveryResult {
  * use to fix it.
  */
 export async function discoverAgents(opts: LoadAgentOptions): Promise<DiscoveryResult> {
-  // `skills` and `shared` are reserved names under `agents/`, not packs: the first is the pool every
-  // agent draws from, the second may hold an install's `.credentials`. Skipped rather than attempted,
-  // because attempting them puts "IDENTITY.md is missing" in `failures` for a directory that was
-  // never an agent — and boot then reports two broken packs on a healthy install.
   const ids = listDir(opts.agentsDir)
-    .filter((e) => e.isDirectory && e.name !== SHARED_DIR && e.name !== SKILLS_DIR && !e.name.startsWith("."))
+    .filter((e) => e.isDirectory && isPackName(e.name))
     .map((e) => e.name)
     .sort();
 

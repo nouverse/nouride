@@ -244,7 +244,8 @@ describe("a file something else still names stays when its conversation is delet
   test.skipIf(process.getuid?.() === 0)("only an agent there is gets asked: a command run as another name would make a user of it", async () => {
     const h = await chats();
     const { chatId, sessionId } = await h.begin(["boat.png"]);
-    const open = ["lost+found", "old-things/artifacts/pages", "nero/artifacts/pages"].map((place) => shut(h.own(place)));
+    const beside = ["lost+found", ".Trash-1000"];
+    const open = [...[...beside, "old-things/artifacts/pages", "nero/artifacts/pages"].map(h.own), ...beside.map((name) => join(h.bench.config.daemon.agentsDir, name))].map(shut);
     const asked: string[] = [];
     through((agent, cwd) => (asked.push(agent), ["/bin/sh", "-c", 'cd "$0" && exec "$@"', cwd ?? "/"]));
     await h.forget(sessionId);

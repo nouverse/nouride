@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { removePath } from "@nouride/runtime";
 import { PACK_FIELDS } from "@nouride/persona";
@@ -198,6 +198,17 @@ describe("a group that became a supergroup, at the next start", () => {
     expect(stores.chatMoves.unfinished()).toEqual([]);
     expect(kept(stores, nova, SUPERGROUP)).toMatchObject({ files: 2, inItsFolder: true });
     expect(existsSync(older)).toBe(false);
+  });
+
+  test.skipIf(process.getuid?.() === 0)("what lies beside the packs and is none holds back nothing, closed to the daemon", async () => {
+    const root = await install();
+    for (const name of ["lost+found", ".Trash-1000", ".git", "skills", "shared"]) {
+      const beside = join(root, "agents", name);
+      mkdirSync(beside, { recursive: true });
+      chmodSync(beside, 0);
+      cleanup.push(() => chmodSync(beside, 0o700));
+    }
+    expect((await start(root)).chatMoves.unfinished()).toEqual([]);
   });
 
   test("stopped at any of its steps, or failed by any of its looks, the next start ends where one that nothing stopped does", async () => {

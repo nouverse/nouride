@@ -14,7 +14,7 @@
  */
 
 import { join, listDir, parseToml, readTextFileIfExists } from "@nouride/runtime";
-import { parseAgentConfig, SHARED_DIR, SKILLS_DIR, type RawAgentConfig } from "@nouride/persona";
+import { isPackName, parseAgentConfig, type RawAgentConfig } from "@nouride/persona";
 import type { LLMDefaultsSection } from "@nouride/shared";
 import { mentionsGateway, rewriteConfig } from "./rename.ts";
 
@@ -64,9 +64,8 @@ export async function planPackRenames(input: {
 }): Promise<{ packs: PackRename[]; refusals: string[] }> {
   const packs: PackRename[] = [];
   const refusals: string[] = [];
-  // The directories boot reads as packs: `skills` and `shared` are not, nor anything hidden (`discoverAgents`).
   const ids = listDir(input.agentsDir)
-    .filter((entry) => entry.isDirectory && entry.name !== SKILLS_DIR && entry.name !== SHARED_DIR && !entry.name.startsWith("."))
+    .filter((entry) => entry.isDirectory && isPackName(entry.name))
     .map((entry) => entry.name)
     .sort();
   for (const id of ids) {

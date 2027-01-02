@@ -20,6 +20,7 @@
  */
 
 import { dirname, ensureDir, entriesIn, isThere, join, parseToml, removeEmptyDir, renamePath, type SqliteDb } from "@nouride/runtime";
+import { isPackName } from "@nouride/persona";
 import { createLogger, sessionIdFor, type GlobalConfig } from "@nouride/shared";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import { moveChatInState } from "@/commons/daemon-state-chats.ts";
@@ -120,7 +121,7 @@ function whoTalked({ config, db }: MoveInput, platform: string, chatId: string):
 }
 
 /** The agents there are, by their packs' folders: none of them has loaded yet. */
-const packsOf = ({ daemon: { agentsDir } }: GlobalConfig): string[] => entriesIn(agentsDir).filter((entry) => entry.isDirectory).map((entry) => entry.name);
+const packsOf = ({ daemon: { agentsDir } }: GlobalConfig): string[] => entriesIn(agentsDir).filter((entry) => entry.isDirectory && isPackName(entry.name)).map((entry) => entry.name);
 
 /** A folder's files in another, each under its own name: one that is there by that name already is the same file, and stays. */
 function moveInto(from: string, to: string): void {

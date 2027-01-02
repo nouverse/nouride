@@ -89,7 +89,7 @@ beforeAll(async () => {
     join(agentsDir, "skills", "github", "SKILL.md"),
     "---\nname: github\ndescription: Talk to GitHub\n---\n",
   );
-  ensureDir(join(agentsDir, ".hidden"));
+  for (const name of [".hidden", "shared", "lost+found"]) ensureDir(join(agentsDir, name));
 });
 
 afterAll(() => {
@@ -539,11 +539,10 @@ describe("discoverAgents", () => {
     expect(failures.find((f) => f.id === "badprovider")?.error).toMatch(/not a configured profile/);
   });
 
-  test("skips the shared/ directory and dotfiles", async () => {
+  test("skips what is no pack: the pool, shared/, what is hidden, and a disk's own lost+found", async () => {
     const { agents, failures } = await discoverAgents({ agentsDir, llmDefaults: DEFAULTS, knownProviders: ["anthropic", "nougate-openai"], knownGateways: ["discord:main"] });
     const ids = [...agents.map((a) => a.config.id), ...failures.map((f) => f.id)];
-    expect(ids).not.toContain("shared");
-    expect(ids).not.toContain(".hidden");
+    for (const name of ["skills", "shared", ".hidden", "lost+found"]) expect(ids).not.toContain(name);
   });
 });
 

@@ -16,10 +16,9 @@ export { underHeading } from "./persona-file.ts";
 export { fallbackPair } from "./fallbacks.ts";
 export { PACK_FIELDS, type PackField } from "./pack-schema.ts";
 export {
+  isPackName,
   loadAgent,
   skillsDirFor,
-  SHARED_DIR,
-  SKILLS_DIR,
   type DiscoveryResult,
   type LoadAgentOptions,
 } from "./loader.ts";
