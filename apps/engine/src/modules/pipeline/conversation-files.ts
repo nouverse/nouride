@@ -144,11 +144,11 @@ export class ConversationFiles {
     // By their folders: an agent whose pack does not load has its artifacts still.
     for (const { name: agentId } of entriesIn(join(config.daemon.workspaceDir, "private"))) {
       const own = privateWorkspace(config.daemon.workspaceDir, agentId);
-      // Of an agent there is, alone: a command run as any other name would make a user of that name on the system.
-      const isAgent = isPackName(agentId) && isThere(join(config.daemon.agentsDir, agentId));
-      const asItself = async (path: string) => (isAgent ? sought.in(await wordsHeldAsAgent(agentId, own, path, [...sought.names])) : undefined);
       const briefs = missions.filter((one) => one.agentId === agentId).flatMap(({ id }) => filesIn(ownFolderOf(own, id)));
-      for (const { path, closed } of [...filesIn(join(own, "artifacts"), true), ...briefs]) await (closed ? asItself(path) : through(path, own, sought, asItself));
+      const shut: string[] = [];
+      for (const { path, closed } of [...filesIn(join(own, "artifacts"), true), ...briefs]) if (closed || !(await through(path, own, sought))) shut.push(path);
+      // Of an agent there is, alone: a command run as any other name would make a user of that name on the system.
+      if (shut.length > 0 && isPackName(agentId) && isThere(join(config.daemon.agentsDir, agentId))) sought.in(await wordsHeldAsAgent(agentId, own, shut, [...sought.names]));
     }
     return sought.found;
   }
@@ -173,20 +173,24 @@ const PIECE = 1024 * 1024;
 const OVERLAP = 512;
 const HEAD = 4096;
 
-/** A file of an agent's, looked through a piece at a time, or as the agent: it names nothing where it is no text, or gone by now. */
-async function through(path: string, own: string, sought: Sought, asItself: (path: string) => Promise<void>): Promise<void> {
+/**
+ * A file of an agent's, looked through a piece at a time: it names nothing where it is no text, or gone by now. False
+ * where the daemon may not open it.
+ */
+async function through(path: string, own: string, sought: Sought): Promise<boolean> {
   let opened: ReturnType<typeof openBeneath>;
   try {
     opened = openBeneath([own], path);
   } catch (err) {
     if (!(err instanceof ToolError)) throw err;
-    return asItself(path);
+    return false;
   }
-  if (typeof opened === "string") return;
+  if (typeof opened === "string") return true;
   try {
-    if (looksBinary(readBeneath(opened, 0, Math.min(HEAD, opened.size)))) return;
+    if (looksBinary(readBeneath(opened, 0, Math.min(HEAD, opened.size)))) return true;
     const decoder = new TextDecoder();
     for (let at = 0; at < opened.size; at += PIECE - OVERLAP) sought.in(decoder.decode(await readBeneathLater(opened, at, PIECE)));
+    return true;
   } finally {
     closeBeneath(opened);
   }

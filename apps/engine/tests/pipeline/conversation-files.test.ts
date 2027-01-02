@@ -229,6 +229,8 @@ describe("a file something else still names stays when its conversation is delet
     "an agent's folder": (h) => h.own("nero"),
     "its artifacts": (h) => join(h.own("nero"), "artifacts"),
     "a folder of one": (h) => join(h.own("nero"), "artifacts", "boats", "pages"),
+    // Whose a page is, is asked for one that is closed alone.
+    "the agents' packs, with no page closed": (h) => h.bench.config.daemon.agentsDir,
   };
   for (const [what, place] of Object.entries(OPEN_TO_NOBODY)) {
     test.skipIf(process.getuid?.() === 0)(`what neither the daemon nor its agent may open names nothing, and holds back nothing: ${what}`, async () => {
@@ -241,10 +243,12 @@ describe("a file something else still names stays when its conversation is delet
     });
   }
 
-  test.skipIf(process.getuid?.() === 0)("only an agent there is gets asked: a command run as another name would make a user of it", async () => {
+  test.skipIf(process.getuid?.() === 0)("only an agent there is gets asked, and once for all it keeps to itself: a command run as another name would make a user of it", async () => {
     const h = await chats();
     const { chatId, sessionId } = await h.begin(["boat.png"]);
     const beside = ["lost+found", ".Trash-1000"];
+    for (const page of ["nouva/artifacts/open.html", "nero/artifacts/boats/one.html", "nero/artifacts/boats/two.html"]) write(h.own(page), "");
+    for (const page of ["one.html", "two.html"]) chmodSync(h.own(`nero/artifacts/boats/${page}`), 0);
     const open = [...[...beside, "old-things/artifacts/pages", "nero/artifacts/pages"].map(h.own), ...beside.map((name) => join(h.bench.config.daemon.agentsDir, name))].map(shut);
     const asked: string[] = [];
     through((agent, cwd) => (asked.push(agent), ["/bin/sh", "-c", 'cd "$0" && exec "$@"', cwd ?? "/"]));

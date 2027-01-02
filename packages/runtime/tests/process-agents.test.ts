@@ -133,20 +133,31 @@ test("a folder or a file is looked through as its agent: every text in it, no li
   write("../beside.html", "a-6-");
   symlinkSync(join(dir, "../beside.html"), join(dir, "linked.html"));
   const words = ["a-1-", "a-2-", "a-3-", "a-4-", "a-5-", "a-6-"];
-  const held = async (path = "") => (await wordsHeldAsAgent("nouva", dir, join(dir, path), words)).split("\n").filter(Boolean).sort();
+  const held = async (...paths: string[]) => (await wordsHeldAsAgent("nouva", dir, paths.map((path) => join(dir, path)), words)).split("\n").filter(Boolean).sort();
   // With no helper the daemon's user is the only one there is, and it was turned away.
-  expect(await held()).toEqual([]);
+  expect(await held("")).toEqual([]);
   lookingAs();
-  expect(await held()).toEqual(["a-1-", "a-1-", "a-2-"]);
+  expect(await held("")).toEqual(["a-1-", "a-1-", "a-2-"]);
   for (const [name, text] of [["-", "a-5-"], ["-e 1", "a-6-"]] as const) write(name, text);
   const alone = ["deep/er/index.html", "photo.bin", "-", "-e 1", "node_modules/left", "gone"];
-  expect(await Promise.all(alone.map(held))).toEqual([["a-1-", "a-1-"], [], ["a-5-"], ["a-6-"], ["a-4-"], []]);
+  expect(await Promise.all(alone.map((path) => held(path)))).toEqual([["a-1-", "a-1-"], [], ["a-5-"], ["a-6-"], ["a-4-"], []]);
+  expect(await held(...alone)).toEqual(["a-1-", "a-1-", "a-4-", "a-5-", "a-6-"]);
+});
+
+test("as many are looked through on a command as its line takes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nouride-held-"));
+  let commands = 0;
+  runAgentCommandsThrough({ prefix: () => (commands++, ["/bin/sh", "-c", 'exec "$@"', "as"]), put: unused, putUnder: unused, getUnder: unused });
+  const paths = Array.from({ length: 201 }, (_, n) => join(dir, `${n}.html`));
+  for (const [n, path] of paths.entries()) writeFileSync(path, `a-${n}-`);
+  expect([(await wordsHeldAsAgent("nouva", dir, paths, ["a-0-", "a-199-", "a-200-"])).split("\n"), commands]).toEqual([["a-0-", "a-199-", "a-200-", ""], 2]);
 });
 
 test("a search that did not get to its end throws, and what its agent may not open either is passed over", async () => {
   const dir = mkdtempSync(join(tmpdir(), "nouride-held-"));
   writeFileSync(join(dir, "index.html"), "a-1-");
-  const look = (path = dir, { own = dir, timeoutMs }: { own?: string; timeoutMs?: number } = {}) => wordsHeldAsAgent("nouva", own, path, ["a-1-"], timeoutMs);
+  // And one that it may open after it: what went wrong is not made good by the next.
+  const look = (path = dir, { own = dir, timeoutMs }: { own?: string; timeoutMs?: number } = {}) => wordsHeldAsAgent("nouva", own, [path, join(dir, "index.html")], ["a-1-"], timeoutMs);
   const cutShort = "was not looked through to its end";
   // The client's own no, 125: nothing has run.
   lookingAs("exit 125");
@@ -154,14 +165,26 @@ test("a search that did not get to its end throws, and what its agent may not op
   // No helper since the start, where each agent has a user of its own: taken for an install with none, it found nothing.
   refuseAgentCommands("the helper did not answer");
   await expect(look()).rejects.toThrow("no agent's command runs: the helper did not answer");
-  // Ends with 2, as for a file it may not open, and had found some by then.
   const bin = mkdtempSync(join(tmpdir(), "nouride-grep-"));
-  // With so many files it may not open before that, that what is kept of its complaints ends with one of theirs.
-  for (const before of ["", 'yes "grep: abcdef: Permission denied" | head -n 131072 >&2\n']) {
-    writeFileSync(join(bin, "grep"), `#!/bin/sh\necho a-1-\n${before}echo "grep: memory exhausted" >&2\nexit 2\n`, { mode: 0o755 });
+  const greps = [
+    // Ends with 2, as for a file it may not open, and had found some by then.
+    'echo a-1-; echo "grep: memory exhausted" >&2; exit 2',
+    // With so many files it may not open before that, that what is kept of its complaints ends with one of theirs.
+    'echo a-1-; yes "grep: abcdef: Permission denied" | head -n 131072 >&2; echo "grep: memory exhausted" >&2; exit 2',
+    // Killed, when the last it found ended as a whole search does: a file's place, from before each had a name of its own.
+    'echo 2026/08/ended; kill -9 $$',
+    // Killed, without a word.
+    "kill -9 $$",
+  ];
+  for (const how of greps) {
+    writeFileSync(join(bin, "grep"), `#!/bin/sh\n${how}\n`, { mode: 0o755 });
     lookingAs(`PATH="${bin}:$PATH" exec "$@"`);
     await expect(look()).rejects.toThrow(cutShort);
   }
+  // Nothing stands between the words and `grep`, which could lose some of them unseen.
+  rmSync(join(bin, "grep"));
+  for (const name of ["cat", "printf"]) writeFileSync(join(bin, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  expect(await look()).toBe("a-1-\na-1-\n");
   lookingAs();
   expect(spawnSync("mkfifo", [join(dir, "pipe")]).status).toBe(0);
   await expect(look(join(dir, "pipe"), { timeoutMs: 200 })).rejects.toThrow(cutShort);
@@ -177,7 +200,9 @@ test("a search that did not get to its end throws, and what its agent may not op
     writeFileSync(join(dir, shut), "a-1-");
   }
   for (const shut of ["folder", "page.html", "two\nlines.html"]) chmodSync(join(dir, shut), 0);
-  expect([await look(), ...(await Promise.all(["folder", "page.html", "folder/index.html", "folder/grep", "two\nlines.html"].map((shut) => look(join(dir, shut)))))]).toEqual(["a-1-\n", "", "", "", "", ""]);
+  expect([await look(), ...(await Promise.all(["folder", "page.html", "folder/index.html", "folder/grep", "two\nlines.html"].map((shut) => look(join(dir, shut)))))]).toEqual(["a-1-\na-1-\n", ...Array<string>(5).fill("a-1-\n")]);
+  // One after the other on one command: each says for itself that it was turned away.
+  expect(await wordsHeldAsAgent("nouva", dir, ["page.html", "folder/index.html", "index.html"].map((path) => join(dir, path)), ["a-1-"])).toBe("a-1-\n");
   // Turned away from its own folder, it is not one that may not open the page: it was never asked.
   await expect(look(join(dir, "folder/index.html"), { own: join(dir, "folder") })).rejects.toThrow(cutShort);
   // No helper, and nothing refused: an agent whose folder is another's has a user of its own all the same.

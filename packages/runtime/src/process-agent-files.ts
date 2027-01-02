@@ -9,7 +9,7 @@
  * (`readTextAsAgent`), or looked through for some words (`wordsHeldAsAgent`).
  */
 
-import { basename, dirname } from "node:path";
+import { relative } from "node:path";
 import { NourideError } from "@nouride/shared";
 import { fileOwner, writeFileAtomic, writeTextFileAtomic } from "./fs.ts";
 import { removePath } from "./remove.ts";
@@ -47,47 +47,59 @@ export async function readTextAsAgent(agent: string, path: string, most: number,
   return out.exitCode === 0 ? out.stdout : null;
 }
 
+/** So many paths go on one command: two hundred of the longest a system takes still fit on its line. */
+const PATHS_AT_ONCE = 200;
+
 /** A folder of many thousands of files is looked through well inside this. */
 const SEARCH_TIMEOUT_MS = 120_000;
 const SEARCH_MOST = 4 * 1024 * 1024;
+
+/**
+ * Goes into the agent's folder, looks from there through every path it is given for the words it is sent, and says that
+ * it got to the end: turned away from the folder, or killed, it does not.
+ */
+const SEARCH = `cd "$0" || exit; grep -rohIF --exclude-dir='.[!/]*' --exclude-dir=node_modules -f - "$@"; [ $? -le 2 ] && echo ended`;
 
 /** What `grep` says of what its user may not open, and of what has gone since it was listed: all the rest was looked through. */
 const PASSED_OVER = /: (?:Permission denied|No such file or directory)$/;
 
 /**
- * Each of `words` that the text file at `path` holds, or any under it where it is a folder, a line for each time,
- * looked for as `agent`: what its user keeps to itself (`0600`, `0700`) the daemon may not open. What that user may not
- * open either is passed over, and so is all of it where agents' commands run as the daemon's user, who was the one
- * turned away. No link is followed, and no hidden folder is gone into, nor one of packages.
+ * Each of `words` that the text files at `paths` hold, or any under one that is a folder, a line for each time, looked
+ * for as `agent`: what its user keeps to itself (`0600`, `0700`) the daemon may not open. What that user may not open
+ * either is passed over, and so is all of it where agents' commands run as the daemon's user, who was the one turned
+ * away. No link is followed, and no hidden folder is gone into, nor one of packages. Many on one command: beginning one
+ * takes longer than looking through a page.
  *
- * A search that was refused, died or broke off throws: it found nothing because it did not look. So it says itself how
+ * A search that was refused, died or broke off throws: it found nothing because it did not look. So it says itself that
  * it ended, and what `grep` complains of is read, which ends with 2 for a file it may not open as for having no memory
- * left. By its name, from the folder it is in: by its path, which has `.nouride` in it, all of it is a hidden folder's.
+ * left.
  *
- * It begins in `own`, the agent's folder, and goes on into that of `path` itself. The helper begins no command where its
- * user may not go: an agent that cannot be in its own folder cannot be asked, and of one further in `grep` says why.
+ * Each path is told from `own`, the agent's folder: by the whole of one, which has `.nouride` in it, all of it is a
+ * hidden folder's. An agent that cannot be in its own folder cannot be asked, and of a folder further in `grep` says why.
  */
-export async function wordsHeldAsAgent(agent: string, own: string, path: string, words: readonly string[], timeoutMs = SEARCH_TIMEOUT_MS): Promise<string> {
+export async function wordsHeldAsAgent(agent: string, own: string, paths: readonly string[], words: readonly string[], timeoutMs = SEARCH_TIMEOUT_MS): Promise<string> {
   if (agentCommandsRunAsDaemon()) {
     // Where the agent's folder is another's it has a user of its own, which nothing can ask now: a helper that is down since
     // the start, on an install whose unit does not say that there are such users.
-    if (fileOwner(own) !== process.getuid?.()) throw new Error(`${path} was not looked through: ${agent} has a user of its own, which cannot be asked now`);
+    if (fileOwner(own) !== process.getuid?.()) throw new Error(`${paths[0]} was not looked through: ${agent} has a user of its own, which cannot be asked now`);
     return "";
   }
-  const search = "if cd \"$1\" 2>/dev/null; then grep -rohIF --exclude-dir='.[!/]*' --exclude-dir=node_modules -f - \"./$0\"; else grep . \"$1/.\"; fi; echo \"ended $?\"";
-  const out = await runCommand(["sh", "-c", search, basename(path), dirname(path)], { cwd: own, env: { PATH: "/usr/bin:/bin" }, timeoutMs, maxOutputBytes: SEARCH_MOST, agent, stdin: `${words.join("\n")}\n` });
-  const held = /^([^]*)ended [012]\n$/.exec(out.stdout)?.[1];
-  // A complaint to each, and not a line: there may be one in a file's name.
-  const brokeOff = out.stderr.trimEnd().split(/\n(?=grep: )/).some((one) => one.startsWith("grep: ") && !PASSED_OVER.test(one));
-  if (held === undefined || brokeOff || out.truncated) throw new Error(`${path} was not looked through to its end`);
-  return held;
+  const held: string[] = [];
+  for (let at = 0; at < paths.length; at += PATHS_AT_ONCE) {
+    const these = paths.slice(at, at + PATHS_AT_ONCE).map((path) => `./${relative(own, path)}`);
+    const out = await runCommand(["sh", "-c", SEARCH, own, ...these], { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs, maxOutputBytes: SEARCH_MOST, agent, stdin: `${words.join("\n")}\n` });
+    // On a line of its own: a place that it found may end so too.
+    const found = /^((?:[^]*\n)?)ended\n$/.exec(out.stdout)?.[1];
+    // A complaint to each, and not a line: there may be one in a file's name.
+    const brokeOff = out.stderr.trimEnd().split(/\n(?=grep: )/).find((one) => one.startsWith("grep: ") && !PASSED_OVER.test(one));
+    if (found === undefined || brokeOff || out.truncated) throw new Error(`what ${agent} keeps to itself was not looked through to its end: ${(brokeOff ?? out.stderr).slice(0, 300)}`);
+    held.push(found);
+  }
+  return held.join("");
 }
 
 /** A folder of many thousands of files is gone well inside this; one that is not is stuck. */
 const REMOVE_TIMEOUT_MS = 120_000;
-
-/** So many paths go on one `rm`: two hundred of the longest a system takes still fit on its command line. */
-const REMOVED_AT_ONCE = 200;
 
 /**
  * Each of `paths` and everything in it, deleted as `agent`: by `rm` run as that agent's user, which removes what that
@@ -100,7 +112,7 @@ export async function removeAsAgent(agent: string, ...paths: string[]): Promise<
     for (const path of paths) removePath(path);
     return;
   }
-  for (let at = 0; at < paths.length; at += REMOVED_AT_ONCE) {
-    await runCommand(["rm", "-rf", "--", ...paths.slice(at, at + REMOVED_AT_ONCE)], { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs: REMOVE_TIMEOUT_MS, maxOutputBytes: 4096, agent });
+  for (let at = 0; at < paths.length; at += PATHS_AT_ONCE) {
+    await runCommand(["rm", "-rf", "--", ...paths.slice(at, at + PATHS_AT_ONCE)], { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs: REMOVE_TIMEOUT_MS, maxOutputBytes: 4096, agent });
   }
 }
