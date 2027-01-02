@@ -184,7 +184,8 @@ describe("a message's pictures and videos", () => {
     const rest = await mount([picture("x.png"), picture("y.png")]);
     await eventually(() => album(rest)!.querySelectorAll("img").length === 2, 1_000, "both asked for");
     album(rest)!.querySelector("img[alt='x.png']")!.dispatchEvent(new dom.Event("error") as never);
-    await eventually(() => album(rest) === null, 1_000, "no album of one");
-    expect(rest.querySelector("img[alt='y.png']")!.className).toContain("max-h-48");
+    const left = () => rest.querySelector("img[alt='y.png']");
+    await eventually(() => album(rest) === null && left() !== null, 1_000, "no album of one, and the turn of the one left");
+    expect(left()!.className).toContain("max-h-48");
   });
 });

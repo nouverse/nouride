@@ -503,9 +503,9 @@ test("a group on a chat app begins where every agent's side has begun, and is wh
   });
   const words = (host: HTMLElement) => contentOf(boxOf(host))!.textContent!;
   await renderPage("/chat/group/telegram/-100", async (host) => {
-    await eventually(() => boxOf(host) !== null && words(host).includes("nouva on 36."), 4_000, "the group");
     // Nix's side goes back to the 11th line, and Nouva's only to the 21st: what was said between them has no answer of hers.
-    expect([words(host).includes("said 21"), words(host).includes("said 20"), older(host)?.dataset.older]).toEqual([true, false, "more"]);
+    await eventually(() => boxOf(host) !== null && words(host).includes("nouva on 36.") && words(host).includes("said 21"), 4_000, "the group, from the 21st line on");
+    expect([words(host).includes("said 20"), older(host)?.dataset.older]).toEqual([false, "more"]);
     goesUp(host);
     await isAsked(2);
     for (const one of asked) one.answer(whole(one.path.includes("nix") ? "nix" : "nouva"));

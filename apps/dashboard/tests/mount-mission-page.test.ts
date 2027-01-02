@@ -652,7 +652,9 @@ test("a picture its report names among its own result files is drawn in place; a
     seen.sent = rows.map((row) => row.querySelector("[data-sent]") !== null);
     // A picture the report does not name is drawn under it, in the album: asked to keep its picture on the page, a
     // mission handed it back unnamed, and the page showed a file's name where the person looked for the picture.
-    seen.pictured = [...host.querySelectorAll("[data-files] [data-album] img")].map((img) => [img.getAttribute("src"), img.getAttribute("alt")]);
+    const album = () => [...host.querySelectorAll("[data-files] [data-album] img")];
+    await eventually(() => album().length > 0, 2_000, "the turn of the album's picture");
+    seen.pictured = album().map((img) => [img.getAttribute("src"), img.getAttribute("alt")]);
   });
   expect(seen.listed).toEqual(["notes.md", "drawing.svg"]);
   expect(seen.opened).toEqual([true, false]);

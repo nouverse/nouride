@@ -76,9 +76,10 @@ describe("the files of a message in a room", () => {
   test("are drawn with it: a picture to look at, a file to open, one that is not here by its name", async () => {
     room([line({ attachments: [{ ...PICTURE, url: `${AT}/0` }, { ...DOCUMENT, url: `${AT}/1` }, { name: "old.zip", mimeType: "application/zip", kind: "file" }] }), line({ id: "m2", text: "look at these", at: 1_800_000_001_000 })]);
     await renderPage("/chat/room/room_1", async (host) => {
-      await eventually(() => bubbles(host).length === 1, 3_000, "the second message");
+      const pictures = () => [...host.querySelectorAll<HTMLImageElement>('img[alt="quiz.png"]')];
+      await eventually(() => bubbles(host).length === 1 && pictures().length > 0, 3_000, "the second message, and the picture's turn");
       expect(bubbles(host)).toEqual(["look at these"]);
-      expect([...host.querySelectorAll<HTMLImageElement>('img[alt="quiz.png"]')].map((image) => image.getAttribute("src"))).toEqual([`/api/control${AT}/0`]);
+      expect(pictures().map((image) => image.getAttribute("src"))).toEqual([`/api/control${AT}/0`]);
       const rows = host.querySelector("[data-file-rows]")!;
       expect([...rows.querySelectorAll("a")].map((link) => new URL(link.href, "http://x").searchParams.get("src"))).toEqual([`/api/control${AT}/0`, `/api/control${AT}/1`]);
       expect(rows.textContent).toContain("old.zipapplication/zip · not on this server");
