@@ -937,7 +937,8 @@ before Nouride has answered, also far from home or on a slow connection. A line 
 - **What is kept:** the newest messages of the 50 chats you opened last, your list of chats, and the names and counts
   around it. Older messages and an agent's steps are read from Nouride as you ask for them.
 - **Until you sign out.** Signing out removes all of it from the browser. So does a sign-in that ran out, a week in which
-  you do not open the dashboard there, another account signing in, and Nouride's next version. A conversation you delete
+  you do not open the dashboard there, another account signing in, and Nouride's next version. A new password signs your
+  other devices out, and each of them removes its chats once it reaches Nouride, not before. A conversation you delete
   goes at once; one deleted elsewhere goes as this browser hears of it.
 - **To keep none of it,** open **Settings → My Account** and turn off **Keep chats on this device**. What was kept is
   removed, and chats open from Nouride alone, as they did before. Do this on a computer you share. The choice is that

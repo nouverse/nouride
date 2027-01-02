@@ -986,8 +986,9 @@ dibaca.
 - **Yang disimpan:** pesan-pesan terbaru dari 50 chat yang terakhir kamu buka, daftar chat kamu, serta nama dan angka di
   sekitarnya. Pesan yang lebih lama dan langkah-langkah agent dibaca dari Nouride waktu kamu membukanya.
 - **Sampai kamu sign out.** Sign out menghapus semuanya dari browser. Begitu juga login yang sudah habis masanya, seminggu
-  tanpa membuka dashboard di situ, akun lain yang login di situ, dan versi Nouride berikutnya. Percakapan yang kamu hapus
-  langsung ikut hilang; yang dihapus dari tempat lain hilang begitu browser ini tahu.
+  tanpa membuka dashboard di situ, akun lain yang login di situ, dan versi Nouride berikutnya. Kalau kamu ganti password,
+  perangkatmu yang lain ikut sign out, dan chat di masing-masing baru hilang begitu perangkat itu tersambung ke Nouride.
+  Percakapan yang kamu hapus langsung ikut hilang; yang dihapus dari tempat lain hilang begitu browser ini tahu.
 - **Kalau gak mau ada yang disimpan,** buka **Settings → My Account** dan matikan **Keep chats on this device**. Yang sudah
   tersimpan dihapus, dan chat dibuka dari Nouride saja seperti dulu. Lakukan ini di komputer yang dipakai bersama. Pilihan
   ini berlaku untuk browser itu saja: tiap perangkat punya pilihannya sendiri.
