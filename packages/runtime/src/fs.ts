@@ -455,10 +455,13 @@ export function entriesIn(path: string): ReturnType<typeof listDir> {
   }
 }
 
-/** Whether anything is at `path`, as `entriesIn` tells it: no only where nothing is, and a throw where that cannot be seen. */
+/**
+ * Whether anything stands at `path`, a link that leads nowhere included, as `entriesIn` tells it: no only where nothing
+ * does, and a throw where that cannot be seen.
+ */
 export function isThere(path: string): boolean {
   try {
-    statSync(path);
+    lstatSync(path);
     return true;
   } catch (err) {
     if (isNotThere(err)) return false;

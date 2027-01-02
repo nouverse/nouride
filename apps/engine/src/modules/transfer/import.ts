@@ -16,7 +16,7 @@
  * The places an install names for itself stay this machine's: where its folders are, and where its dashboard listens.
  */
 
-import { databaseVersion, dirExists, ensureDir, extractTarGz, fileExistsSync, join, openWithPassphrase, parseToml, readBytesSync, readTextFileSync, removePath, restrictDatabaseFiles, statFile, WHOLE, writeBytesSync } from "@nouride/runtime";
+import { databaseVersion, dirExists, ensureDir, extractTarGz, fileExistsSync, isThere, join, openWithPassphrase, parseToml, readBytesSync, readTextFileSync, removePath, restrictDatabaseFiles, statFile, WHOLE, writeBytesSync } from "@nouride/runtime";
 import { SecretStore, secretsOf, type StoredSecret } from "@nouride/secrets";
 import { createLogger, type GlobalConfig } from "@nouride/shared";
 import type { ImportReport } from "@nouride/wire";
@@ -31,7 +31,7 @@ import { MissionStore } from "@/modules/missions/missions.store.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { EXPORT_FORMAT, placesOf, type ExportManifest } from "./archive.ts";
 import { recordImport } from "./held.ts";
-import { Moves, noRoomFor, outerFirst, type LacksRoom, type Part } from "./moves.ts";
+import { mayStand, Moves, noRoomFor, outerFirst, type LacksRoom, type Part } from "./moves.ts";
 import { automationsOn, endEverySignIn } from "./transfer.store.ts";
 
 const log = createLogger("transfer");
@@ -246,7 +246,7 @@ export async function applyImport(input: {
     input.begins?.({ kept: moves.keptIn() });
     const now = (input.now ?? Date.now)();
     ensureDir(input.kept, 0o700);
-    const hereConfig = fileExistsSync(configPath) ? readTextFileSync(configPath) : "";
+    const hereConfig = isThere(configPath) ? readTextFileSync(configPath) : "";
 
     step("files");
     for (const place of outerFirst(placesOf(config, configPath, manifest.folders))) {
@@ -255,7 +255,7 @@ export async function applyImport(input: {
     }
 
     step("config");
-    writeBytesSync(configPath, new TextEncoder().encode(configForHere(fileExistsSync(configPath) ? readTextFileSync(configPath) : "", hereConfig)), 0o600);
+    writeBytesSync(configPath, new TextEncoder().encode(configForHere(isThere(configPath) ? readTextFileSync(configPath) : "", hereConfig)), 0o600);
 
     step("database");
     for (const name of [...DATABASE, ...ABOUT_THE_DATABASE]) moves.aside(`data/${name}`);
@@ -288,7 +288,7 @@ export async function applyImport(input: {
         paused += 1;
       }
       const text = readTextFileSync(configPath);
-      const elsewhere = moves.keptIn().filter((folder) => folder !== input.kept && dirExists(folder));
+      const elsewhere = moves.keptIn().filter((folder) => folder !== input.kept && mayStand(folder));
       const gateways = parseToml<{ gateways?: Record<string, Record<string, { enabled?: boolean }>> }>(text).gateways ?? {};
       report = {
         at: now,

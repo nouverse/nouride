@@ -3,14 +3,15 @@
  * import refused there, and its undo is where a folder was once lost that was the only copy of itself.
  *
  * What comes is copied across and read back before anything is touched, and what was here is only renamed, on its own
- * disk. So nothing is lost wherever it stops: shown at each of its file operations in turn (`fixtures/import-stops.ts`).
+ * disk. So nothing is lost wherever it stops: shown at each of its file operations in turn, and at each of its looks
+ * (`fixtures/import-stops.ts`).
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { renamesInto } from "@nouride/runtime";
 import { SecretStore } from "@nouride/secrets";
 import { lastImportFailure } from "@/boot/staged-import.ts";
@@ -104,7 +105,7 @@ describe.skipIf(!OTHER_DISK)("an import where folders lie on another disk", () =
     expect(readdirSync(here)).not.toContain("import-staging");
   }, 30_000);
 
-  test("loses nothing wherever it stops: at each file operation, failed once or stopped dead, a copy gone wrong, or no room after all", async () => {
+  test("loses nothing wherever it stops: at each file operation, failed once or stopped dead, at each look that fails once, a copy gone wrong, or no room after all", async () => {
     const { file, here, there } = await ready();
     const run = (how: string, first: number, step: number) =>
       new Promise<{ how: string; runs: number; ended: boolean; faults: string[] }>((resolve, reject) => {
@@ -116,11 +117,12 @@ describe.skipIf(!OTHER_DISK)("an import where folders lie on another disk", () =
         child.stderr.on("data", (chunk) => (err += chunk));
         child.on("close", (code) => (code === 0 ? resolve({ how, ...JSON.parse(out.trim().split("\n").at(-1)!) }) : reject(new Error(`${how} ended with ${code}: ${err.slice(-2_000)}`))));
       });
-    const all = await Promise.all([run("once", 1, 2), run("once", 2, 2), run("dead", 1, 2), run("dead", 2, 2), run("torn", 1, 1), run("full", 1, 1)]);
+    const all = await Promise.all([run("once", 1, 2), run("once", 2, 2), run("dead", 1, 2), run("dead", 2, 2), run("torn", 1, 1), run("full", 1, 1), run("look", 1, 2), run("look", 2, 2)]);
     expect(all.flatMap(({ how, faults }) => faults.map((fault) => `${how}: ${fault}`))).toEqual([]);
-    // Each went on until an import went in whole, and they stopped it in more than a hundred places.
-    expect(all.map((one) => one.ended)).toEqual([true, true, true, true, true, true]);
+    // Each went on until an import went in whole: stopped in more than a hundred places, and misled in twice as many.
+    expect(all.filter((one) => !one.ended)).toEqual([]);
     expect(all[2]!.runs + all[3]!.runs).toBeGreaterThan(100);
+    expect(all[6]!.runs + all[7]!.runs).toBeGreaterThan(200);
   }, 120_000);
 });
 
@@ -313,6 +315,25 @@ describe("the way an import takes for each part", () => {
     rmSync(at.kept, { recursive: true });
     expect(moves.putBack()).toBe(false);
     expect(read(here, "memory/today.md")).toBe("what comes\n");
+  });
+
+  test.skipIf(!OTHER_DISK || AS_ROOT)("nor where what was kept cannot be looked at, and it is still said which folder that is", () => {
+    const [here, there] = [folder(tmpdir()), folder(OTHER_DISK!)];
+    put(join(there, "x/memory/today.md"), "here\n");
+    const at = { kept: join(here, "before-import-2027-01-02T00-00-00"), staging: join(here, "staging") };
+    put(join(at.staging, "memory/today.md"), "what comes\n");
+    const moves = new Moves(at, [{ name: "memory", path: join(there, "x/memory") }]);
+    const kept = join(there, "x", basename(at.kept));
+    moves.aside("memory");
+    put(join(there, "x/memory/today.md"), "what came\n");
+    chmodSync(kept, 0);
+    expect(moves.putBack()).toBe(false);
+    chmodSync(kept, 0o700);
+    expect([read(there, "x/memory/today.md"), read(kept, "memory/today.md")]).toEqual(["what came\n", "here\n"]);
+    chmodSync(join(there, "x"), 0);
+    const named = moves.keptIn();
+    chmodSync(join(there, "x"), 0o700);
+    expect(named).toEqual([at.kept, kept]);
   });
 
   test.skipIf(AS_ROOT)("a part this account may not replace is said before anything is moved", () => {

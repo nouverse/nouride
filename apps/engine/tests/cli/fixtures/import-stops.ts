@@ -3,7 +3,8 @@
  * by `import-other-disk.test.ts`, which reads the one line of JSON it prints.
  *
  * `once`: that one call fails, as a disk does that answers again; the import says it failed, and both disks hold what
- * they held, no file and no folder more or less. Where what failed costs nothing, it goes in, and then whole. `dead`:
+ * they held, no file and no folder more or less. Where what failed costs nothing, it goes in, and then whole. `look`:
+ * the same of each call that only looks at a disk, since what could not be looked at for a moment is not gone. `dead`:
  * every call from that one on fails, which leaves the disks as a power cut or a kill at that moment does, with nobody
  * left to put anything back: each file this install held is where it was, or in a folder that the note left behind
  * names. `torn`: a copy that says it went well and did not. `full`: no call fails, and the other disk says it has no
@@ -14,10 +15,11 @@
 
 const fs = require("node:fs") as typeof import("node:fs");
 type Call = (...args: unknown[]) => unknown;
-/** Every call the import changes a disk with. */
+/** Every call the import changes a disk with, and every one it looks at a disk with. */
 const WRITES = ["renameSync", "rmSync", "rmdirSync", "mkdirSync", "writeFileSync", "copyFileSync", "utimesSync", "chmodSync", "linkSync", "unlinkSync"] as const;
+const LOOKS = ["lstatSync", "statSync", "readdirSync", "readlinkSync", "readFileSync", "openSync", "accessSync"] as const;
 
-const how = process.argv[2] as "once" | "dead" | "torn" | "full";
+const how = process.argv[2] as "once" | "look" | "dead" | "torn" | "full";
 const [here, there, file, first, step] = process.argv.slice(3) as [string, string, string, string, string];
 
 if (how === "full") {
@@ -30,7 +32,7 @@ let calls = 0;
 let copied = 0;
 let stopAt: number | null = null;
 const whole = { copy: fs.copyFileSync, write: fs.writeFileSync, read: fs.readFileSync };
-for (const name of WRITES) {
+for (const name of how === "look" ? LOOKS : WRITES) {
   const real = fs[name] as unknown as Call;
   (fs as unknown as Record<string, Call>)[name] = (...args) => {
     if (name === "copyFileSync") copied += 1;
@@ -43,7 +45,7 @@ for (const name of WRITES) {
         whole.write(args[1] as string, bytes);
         return undefined;
       }
-      if ((how === "once" || how === "dead") && (calls === stopAt || (how === "dead" && calls > stopAt))) throw Object.assign(new Error(`EIO: i/o error, ${name} (stopped at ${calls})`), { code: "EIO" });
+      if ((how === "once" || how === "look" || how === "dead") && (calls === stopAt || (how === "dead" && calls > stopAt))) throw Object.assign(new Error(`EIO: i/o error, ${name} ${String(args[0])} (stopped at ${calls})`), { code: "EIO" });
     }
     return real(...args);
   };
@@ -78,9 +80,9 @@ const hashes = filesOf(before.here, before.there);
 const places = [at.root, at.data, join(mine, "attachments"), join(mine, "knowledge")];
 
 /** The files this install held that are neither where its parts belong nor in one of these folders. */
-function lost(named: readonly string[]): number {
-  const found = new Set([...places, ...named].filter((folder) => existsSync(folder)).flatMap((folder) => filesOf(everything(folder))));
-  return hashes.filter((hash) => !found.has(hash)).length;
+function lost(named: readonly string[], belong = places, stayed: readonly string[] = []): number {
+  const found = new Set([...belong, ...named].filter((folder) => existsSync(folder)).flatMap((folder) => filesOf(everything(folder))));
+  return hashes.filter((hash) => !found.has(hash) && !stayed.includes(hash)).length;
 }
 
 /** Both disks as they were made. */
@@ -106,9 +108,13 @@ function inWhole(report: { kept: string; keptElsewhere?: string[] }): string[] {
     [join(mine, "attachments/photo.txt"), "a photo sent to old"],
     [join(mine, "knowledge/prices.md"), "prices of old"],
     [join(at.data, "uploads/scan.txt"), "scan of old"],
+    // The other install's, and at this one's own places.
+    [at.configPath, 'name = "old"'],
+    [at.configPath, "port = 18555"],
   ];
   const missing = came.filter(([path, words]) => !has(path, words)).map(([path]) => `${path} did not come`);
-  const gone = lost([report.kept, ...(report.keptElsewhere ?? [])]);
+  // Moved there, all but the secret store's key and what of the data folder no export brings.
+  const gone = lost([report.kept, ...(report.keptElsewhere ?? [])], [at.data], [before.there[".nouride/encryption.key"]!]);
   return gone > 0 ? [...missing, `${gone} files of this install are in no folder the report names`] : missing;
 }
 
@@ -150,7 +156,9 @@ for (let n = Number(first); !went && runs < 2_000; n += Number(step)) {
   if (!reached) faults.push(`nothing failed and it did not go in: ${done.error}`);
   const now = held();
   const same = JSON.stringify(Object.entries(now.here).sort()) === JSON.stringify(Object.entries(before.here).sort()) && JSON.stringify(Object.entries(now.there).sort()) === JSON.stringify(Object.entries(before.there).sort());
-  if (!done.restored || !same) faults.push(`failed at ${n} (${done.error}), and it is not as it was: ${JSON.stringify(difference(before, now))}`);
+  if (done.restored && same) continue;
+  faults.push(`failed at ${n} (${done.error}), and it is not as it was: ${JSON.stringify(difference(before, now))}`);
+  again();
 }
 open(at);
 console.log(JSON.stringify({ runs, ended: went, faults }));

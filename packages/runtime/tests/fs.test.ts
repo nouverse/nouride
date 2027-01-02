@@ -106,9 +106,10 @@ describe("a look at what is in a folder", () => {
   test("is empty, or a path has nothing at it, only where nothing is there: what cannot be seen throws", () => {
     expect(entriesIn(dir).map(({ name, isFile }) => [name, isFile]).toSorted()).toEqual([["link", false], ["notes.md", true]]);
     expect(["missing", "missing/deeper", "notes.md"].map((name) => entriesIn(join(dir, name)))).toEqual([[], [], []]);
-    expect(["", "notes.md", "missing", "notes.md/deeper"].map((name) => isThere(join(dir, name)))).toEqual([true, true, false, false]);
+    // `link` leads nowhere, and is there.
+    expect(["", "notes.md", "link", "missing", "notes.md/deeper"].map((name) => isThere(join(dir, name)))).toEqual([true, true, true, false, false]);
     symlinkSync("round", join(dir, "round"));
-    for (const look of [entriesIn, isThere]) expect(() => look(join(dir, "round"))).toThrow("ELOOP");
+    for (const look of [() => entriesIn(join(dir, "round")), () => isThere(join(dir, "round", "deeper"))]) expect(look).toThrow("ELOOP");
     unlinkSync(join(dir, "round"));
   });
 

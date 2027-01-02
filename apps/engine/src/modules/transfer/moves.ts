@@ -10,9 +10,12 @@
  * another: into a folder of that name on its own disk, one for all that lies there. And where the part itself cannot be
  * renamed, being a disk of its own or under a folder closed to this account: what is in it, into a folder inside it.
  * One that lies in another part goes as that one does, which is moved before it and takes it along.
+ *
+ * A look that fails is no answer. Putting back removes what stands where nothing was, so a folder that could not be
+ * looked at for a moment, and was taken for none, was deleted with all that was in it.
  */
 
-import { basename, copyChecked, dirExists, dirname, ensureDir, isWritableDir, join, lackingRoom, linkAt, listDir, namesIn, removeEmptyDir, removePath, renamePath, renamesInto, roomTaken, standsAt } from "@nouride/runtime";
+import { basename, copyChecked, dirExists, dirname, ensureDir, entriesIn, isThere, isWritableDir, join, lackingRoom, linkAt, listDir, namesIn, removeEmptyDir, removePath, renamePath, renamesInto, roomTaken } from "@nouride/runtime";
 import { createLogger, formatBytes } from "@nouride/shared";
 import { keptByImport } from "@/commons/kept-by-import.ts";
 
@@ -62,6 +65,15 @@ const arriving = (kept: string): string => `${kept}.arriving`;
  */
 const stays = (entry: string): boolean => keptByImport(entry) || entry === "lost+found";
 
+/** Whether something may stand at `path`, for whoever is told where to look for what was kept: a look that fails is a yes. */
+export function mayStand(path: string): boolean {
+  try {
+    return isThere(path);
+  } catch {
+    return true;
+  }
+}
+
 /** The nearest folder above `path` that is there. */
 function folderAbove(path: string): string {
   const above = dirname(path);
@@ -91,7 +103,7 @@ export class Moves {
       return tried.get(key) ?? null;
     };
     const bases: string[] = [];
-    for (const part of outerFirst(parts)) this.ways.set(part.name, { ...this.wayOf(part, into, bases), arrives: standsAt(join(at.staging, part.name)) });
+    for (const part of outerFirst(parts)) this.ways.set(part.name, { ...this.wayOf(part, into, bases), arrives: isThere(join(at.staging, part.name)) });
   }
 
   /**
@@ -147,7 +159,7 @@ export class Moves {
 
   /** The folders that keep what is here: the install's own, and each on another disk that has something to keep. */
   keptIn(): string[] {
-    const elsewhere = [...this.ways.values()].filter((way) => standsAt(way.inside ? way.kept : join(way.kept, way.name)) || standsAt(way.path)).map((way) => way.kept);
+    const elsewhere = [...this.ways.values()].filter((way) => mayStand(way.inside ? way.kept : join(way.kept, way.name)) || mayStand(way.path)).map((way) => way.kept);
     return [...new Set([this.at.kept, ...elsewhere])];
   }
 
@@ -174,11 +186,11 @@ export class Moves {
       this.moved.push({ path, kept });
     };
     if (!way.inside) {
-      if (standsAt(way.path)) keep(way.path, join(way.kept, way.name));
+      if (isThere(way.path)) keep(way.path, join(way.kept, way.name));
       else this.moved.push({ path: way.path, kept: null });
       return;
     }
-    for (const entry of namesIn(way.path) ?? []) if (!stays(entry)) keep(join(way.path, entry), join(way.kept, entry));
+    for (const { name: entry } of entriesIn(way.path)) if (!stays(entry)) keep(join(way.path, entry), join(way.kept, entry));
   }
 
   /** The import's put in a part's place, which `aside` left empty. False where it brings none. */
@@ -186,13 +198,13 @@ export class Moves {
     const way = this.ways.get(name)!;
     if (!way.arrives) return false;
     const from = join(way.ready, way.name);
-    if (!standsAt(from)) throw new Error(`what comes to ${way.path} is not there any more: it waited in ${from}`);
+    if (!isThere(from)) throw new Error(`what comes to ${way.path} is not there any more: it waited in ${from}`);
     ensureDir(dirname(way.path));
     if (!way.inside) renamePath(from, way.path);
     else
-      for (const entry of namesIn(from) ?? []) {
+      for (const { name: entry } of entriesIn(from)) {
         const to = join(way.path, entry);
-        if (stays(entry) && standsAt(to)) continue;
+        if (stays(entry) && isThere(to)) continue;
         renamePath(join(from, entry), to);
         this.moved.push({ path: to, kept: null });
       }
@@ -205,7 +217,7 @@ export class Moves {
     for (const one of this.moved.reverse()) {
       try {
         // Looked for first: what is at the place is removed only for what is there to take it again.
-        if (one.kept !== null && !standsAt(one.kept)) throw new Error("it is not where it was kept");
+        if (one.kept !== null && !isThere(one.kept)) throw new Error("it is not where it was kept");
         removePath(one.path);
         if (one.kept !== null) renamePath(one.kept, one.path);
       } catch (err) {
