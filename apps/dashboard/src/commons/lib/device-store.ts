@@ -80,8 +80,8 @@ export const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 let opening: Promise<IDBDatabase | null> | undefined;
 /** The number this page may read and write under, or null while the store is not its to use. */
 let mine: number | null = null;
-/** The account this page took it for last. */
-let holder: string | null = null;
+/** Who this page took it for: another one each time it becomes somebody's, if only the same person's again after a sign-out. */
+let holder: { account: string } | null = null;
 /** What the last taking gives, or gave, as that number: what is to be kept while it is under way waits for it (`write`). */
 let taking: Promise<number | null> | undefined;
 
@@ -144,6 +144,7 @@ interface Rows {
 /** The store is not this page's any more, and a taking still under way does not make it so again. */
 function disown(): void {
   mine = null;
+  holder = null;
   taking = undefined;
 }
 
@@ -202,12 +203,15 @@ async function read({ page, chats }: Rows, wanted: Wanted): Promise<Held> {
  */
 export async function takeStore(account: string, askedAt: number, wanted: Wanted = { frame: false, chats: [] }): Promise<Held | null> {
   // Another's from this moment on, not once it is taken: what is being read for the last one is given to nobody then.
-  if (account !== holder) mine = null;
-  holder = account;
+  if (account !== holder?.account) {
+    mine = null;
+    holder = { account };
+  }
+  const asker = holder;
   const taken = take(account, askedAt, wanted);
-  // No number where the page was done with the store before it was taken.
-  taking = taken.then((got) => (got && taking ? (mine = got.turn) : null));
-  return (await taken)?.held ?? null;
+  // Nor what is being taken: once the page is another's, or nobody's, that gives neither its number nor what it held.
+  const under = (taking = taken.then((got) => (got && holder === asker ? (mine = got.turn) : null)));
+  return (await under) === null ? null : ((await taken)?.held ?? null);
 }
 
 const take = (account: string, askedAt: number, wanted: Wanted) =>

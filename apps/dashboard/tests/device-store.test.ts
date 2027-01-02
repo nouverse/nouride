@@ -80,6 +80,27 @@ test.each([
   expect(await reading).toBeNull();
 });
 
+// Who is signed in is asked again and again, and the store taken with each answer: the last taking may still be under way.
+test.each([
+  ["another account is signed in", (store: Store) => store.takeStore("rina", Date.now(), all("session a")), { chats: {} }],
+  [
+    "somebody signed out, and an answer from before names them still",
+    (store: Store) => {
+      const before = Date.now() - 1;
+      void store.emptyStore();
+      return store.takeStore("mira", before, all("session a"));
+    },
+    null,
+  ],
+] as const)("what is being taken as %s is given to nobody, nor what was being read beside it", async (_, happens, theirs) => {
+  const store = await signedIn("mira", "session a", "a secret of Mira's");
+  const taking = store.takeStore("mira", Date.now(), all("session a"));
+  const reading = store.readStore(all("session a"));
+  const next = happens(store);
+  expect([await taking, await reading, await next]).toEqual([null, null, theirs]);
+  expect(browser.found()).not.toContain("secret");
+});
+
 test("thrown away by the browser under an open tab and another account's since, it takes nothing of that tab's", async () => {
   const store = await signedIn("mira", "session a", "a secret of Mira's");
   browser.throwsAway();
@@ -139,6 +160,13 @@ test("signed out, nothing is left, and a tab that had not heard writes nothing m
   await first.keepFrame({ chats: part("another secret") });
   expect(browser.found()).not.toContain("secret");
   expect(await first.readStore(all("session a"))).toBeNull();
+});
+
+test("a page that is done with the store writes nothing more to it, though it is the same account's still", async () => {
+  const store = await signedIn("mira", "session a", "hello from Nova");
+  store.letGoOfStore();
+  await store.keepChat("session b", said("read since"));
+  expect([browser.found().includes("hello from Nova"), browser.found().includes("read since")]).toEqual([true, false]);
 });
 
 test("who an answer names says nothing once somebody signed out after it was asked for", async () => {
