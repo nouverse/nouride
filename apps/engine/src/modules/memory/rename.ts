@@ -24,7 +24,7 @@
  * the caller snapshots the vault first.
  */
 
-import { entriesIn, join, listDir, readTextFileIfExists, relative } from "@nouride/runtime";
+import { entriesIn, isThere, join, readTextFileIfExists, relative } from "@nouride/runtime";
 import { renameDeletedChats } from "./deleted.ts";
 import { episodeFiles } from "./episodes.ts";
 import type { Vault } from "./vault.ts";
@@ -107,7 +107,7 @@ export function renameProposal(text: string, rename: ChatRename): string {
 
 /** Every `.md` under a directory, however deep — `.history/<file's path>/<stamp>.md`. */
 function markdownUnder(dir: string): string[] {
-  return listDir(dir).flatMap((entry) => {
+  return entriesIn(dir).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory) return markdownUnder(path);
     return entry.name.endsWith(".md") ? [path] : [];
@@ -116,25 +116,26 @@ function markdownUnder(dir: string): string[] {
 
 /** `.md` files directly in a directory. */
 function markdownIn(dir: string): string[] {
-  return listDir(dir)
+  return entriesIn(dir)
     .filter((entry) => !entry.isDirectory && entry.name.endsWith(".md"))
     .map((entry) => join(dir, entry.name));
 }
 
-/** What a chat's new key would rewrite in the vault — read whole, written nowhere. */
+/**
+ * What a chat's new key would rewrite in the vault — read whole, written nowhere. Throws where a folder or a file cannot
+ * be read: taken for none, what is in it would keep the old key for good.
+ */
 export async function planVaultRename(vault: Vault, rename: ChatRename): Promise<VaultRename> {
-  // A folder that may not be read throws here: taken for an empty one, what is in it would keep the old key for good.
-  for (const folder of [vault.episodesDir, vault.groupsDir, vault.peopleDir, vault.history, vault.proposals]) entriesIn(folder);
   const facts = (text: string) => renameFactReaders(text, rename);
   const front = (text: string) => renameFrontChat(text, rename);
   const parts: [VaultPart, string[], (text: string) => string][] = [
-    ["episodes", episodeFiles(vault).map((episode) => episode.file), front],
+    ["episodes", episodeFiles(vault, entriesIn).map((episode) => episode.file), front],
     ["groups", markdownIn(vault.groupsDir), front],
     ["profiles", [...markdownIn(vault.peopleDir), vault.shared], facts],
     ["history", markdownUnder(vault.history), facts],
     [
       "proposals",
-      listDir(vault.proposals)
+      entriesIn(vault.proposals)
         .filter((entry) => !entry.isDirectory && entry.name.endsWith(".json"))
         .map((entry) => join(vault.proposals, entry.name)),
       (text) => renameProposal(text, rename),
@@ -147,7 +148,7 @@ export async function planVaultRename(vault: Vault, rename: ChatRename): Promise
   const counts: Record<VaultPart, number> = { episodes: 0, groups: 0, profiles: 0, history: 0, proposals: 0, deleted: 0 };
   for (const [part, paths, written] of parts) {
     for (const file of paths) {
-      const before = await readTextFileIfExists(file);
+      const before = isThere(file) ? await readTextFileIfExists(file) : null;
       if (before === null) continue;
       const after = written(before);
       if (after === before) continue;

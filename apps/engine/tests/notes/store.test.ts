@@ -220,9 +220,13 @@ describe("a chat that got another id", () => {
     expect(files()).toEqual(kept);
   });
 
-  test("with notes under both ids they are one set: every task once, of two with one title the newer chat's, and its plan", async () => {
+  test("with notes under both ids they are one set: every task once, of two with one title the newer chat's, its plan, and its copy before the last clear", async () => {
     let at = 1_000;
     const { notes } = store(() => at);
+    for (const key of [WAS, NOW]) {
+      await notes.write(key, "Cleared", `- In ${key.chatId}`);
+      await notes.clear(key);
+    }
     await notes.write(WAS, "Old", "- Aside");
     await notes.write(NOW, "Newer", "- Aside too");
     at += STALE_AFTER_MS;
@@ -239,6 +243,7 @@ describe("a chat that got another id", () => {
     expect([notes.writtenAt(NOW, "Payment types"), notes.writtenAt(NOW, AUDIT)]).toEqual([at - 10, at]);
     expect(notes.setAside(NOW)?.titles).toEqual(["Old", "Newer"]);
     expect(readFileSync(notes.pathOf(NOW).archive, "utf8")).toMatch(/^## Old .*- Aside\n.*## Newer .*- Aside too/s);
+    expect(readFileSync(notes.pathOf(NOW).notes.replace(/md$/, "prev.md"), "utf8")).toContain(`- In ${NOW.chatId}`);
     expect(notes.tasks(WAS)).toEqual([]);
   });
 });

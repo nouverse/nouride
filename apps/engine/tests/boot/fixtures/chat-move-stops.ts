@@ -1,33 +1,36 @@
 /**
  * The move of a chat (`boot/chat-moves.ts`) stopped at its first file operation, then at its second, and so on to its
- * last, each time taken up by a start at which nothing fails: a process of its own, run by `chat-moves.test.ts`, which
- * reads the one line of JSON it prints.
+ * last, each time taken up by a start at which nothing fails: a process of its own, run by `chat-moves.test.ts` with the
+ * ways to stop it, which reads the one line of JSON it prints.
  *
  * `dead`: nothing after that operation is done, in a file or in the database, which leaves the install as a kill or a
- * power cut at that moment does. `once`: that operation alone fails, and the start goes on with the rest. After the next
- * start each has to hold what a move that nothing stopped holds, in every table and every file.
+ * power cut at that moment does. `once`: that operation alone fails, and the start goes on with the rest. `look`: the same
+ * of each call that only looks at a disk, since what could not be looked at for a moment is not gone. After the next start
+ * each has to hold what a move that nothing stopped holds, in every table and every file.
  *
  * The calls are wrapped before anything of Nouride is loaded: a name imported from `node:fs` is read once.
  */
 
 const fs = require("node:fs") as typeof import("node:fs");
 type Call = (...args: unknown[]) => unknown;
-/** Every call the move changes a disk with. */
+/** Every call the move changes a disk with, and every one it looks at a disk with. */
 const WRITES = ["renameSync", "rmSync", "rmdirSync", "unlinkSync", "mkdirSync", "writeFileSync", "copyFileSync"] as const;
+const LOOKS = ["lstatSync", "statSync", "readdirSync", "readlinkSync", "readFileSync", "openSync", "accessSync"] as const;
+const WAYS = { dead: WRITES, once: WRITES, look: LOOKS } as const satisfies Record<string, readonly string[]>;
 
 let calls = 0;
 /** The operation it stops at, null while nothing is to fail; and whether it came to that. */
 let stopAt: number | null = null;
-let how: "dead" | "once" = "dead";
+let how: keyof typeof WAYS = "dead";
 let stopped = false;
 function stop(what: string): never {
   stopped = true;
   throw Object.assign(new Error(`EIO: i/o error, ${what} (stopped at ${stopAt})`), { code: "EIO" });
 }
-for (const name of WRITES) {
+for (const name of [...WRITES, ...LOOKS]) {
   const real = fs[name] as unknown as Call;
   (fs as unknown as Record<string, Call>)[name] = (...args) => {
-    if (stopAt !== null) {
+    if (stopAt !== null && (WAYS[how] as readonly string[]).includes(name)) {
       calls += 1;
       if (how === "dead" ? calls > stopAt : calls === stopAt) stop(name);
     }
@@ -107,13 +110,14 @@ function again(): void {
 
 const { held: whole } = await start(null);
 const faults: string[] = [...whole].some((part) => part.includes(MOVE.to)) ? [] : ["nothing was there to move"];
-const stops = { dead: 0, once: 0 };
-for (how of ["dead", "once"] as const) {
+const stops: Partial<Record<keyof typeof WAYS, number>> = {};
+for (how of process.argv.slice(3) as (keyof typeof WAYS)[]) {
+  stops[how] = 0;
   // From before the first one: the database's own part, which is one transaction, done or not.
   for (let n = how === "dead" ? 0 : 1; n < 1_000; n += 1) {
     again();
     if (!(await start(n)).stopped) break;
-    stops[how] += 1;
+    stops[how]! += 1;
     const fault = unlike((await start(null)).held, whole);
     if (fault) faults.push(`${how} at ${n}, and the next start leaves:\n${fault}`);
   }

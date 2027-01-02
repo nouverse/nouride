@@ -200,18 +200,22 @@ describe("a group that became a supergroup, at the next start", () => {
     expect(existsSync(older)).toBe(false);
   });
 
-  test("stopped at any of its steps, the next start ends where one that nothing stopped does", async () => {
-    const root = tempDir("moved-chat-stops");
-    cleanup.push(() => removePath(root));
-    const run = spawn(process.execPath, [join(import.meta.dir, "fixtures/chat-move-stops.ts"), root], { cwd: join(import.meta.dir, "../.."), stdio: ["ignore", "pipe", "inherit"] });
-    let out = "";
-    run.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
-    expect(await new Promise((resolve) => run.on("close", resolve))).toBe(0);
-    const { stops, faults } = JSON.parse(out.trim().split("\n").at(-1)!) as { stops: { dead: number; once: number }; faults: string[] };
-    expect(faults).toEqual([]);
+  test("stopped at any of its steps, or failed by any of its looks, the next start ends where one that nothing stopped does", async () => {
+    const run = async (...ways: string[]) => {
+      const root = tempDir("moved-chat-stops");
+      cleanup.push(() => removePath(root));
+      const child = spawn(process.execPath, [join(import.meta.dir, "fixtures/chat-move-stops.ts"), root, ...ways], { cwd: join(import.meta.dir, "../.."), stdio: ["ignore", "pipe", "inherit"] });
+      let out = "";
+      child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+      expect(await new Promise((resolve) => child.on("close", resolve))).toBe(0);
+      return JSON.parse(out.trim().split("\n").at(-1)!) as { stops: Record<"dead" | "once" | "look", number>; faults: string[] };
+    };
+    const [stopped, failed] = await Promise.all([run("dead", "once"), run("look")]);
+    expect([...stopped.faults, ...failed.faults]).toEqual([]);
     // Two agents' folders and notes, three files of memory, the config and two packs: it did stop, many times over.
-    expect(Math.min(stops.dead, stops.once)).toBeGreaterThan(20);
-  }, 60_000);
+    expect(Math.min(stopped.stops.dead, stopped.stops.once)).toBeGreaterThan(20);
+    expect(failed.stops.look).toBeGreaterThan(80);
+  }, 120_000);
 
   test("a pack that cannot be written is tried again at the next start, and the rest has moved", async () => {
     const root = await install();

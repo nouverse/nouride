@@ -157,13 +157,19 @@ describe("renaming the gateway a group is on", () => {
 test.skipIf(process.getuid?.() === 0)("a folder of the vault that may not be read stops the rename, and is not taken for an empty one", async () => {
   const vault = vaultAt(tempDir("vault-shut"));
   expect((await planVaultRename(vault, nouva)).files).toEqual([]);
-  for (const folder of [vault.episodesDir, vault.groupsDir, vault.peopleDir, vault.history, vault.proposals]) {
-    mkdirSync(folder, { recursive: true });
-    chmodSync(folder, 0);
-    const planned = await planVaultRename(vault, nouva).then(() => "planned", String);
+  const planned = async (folder: string, mode: number): Promise<string> => {
+    chmodSync(folder, mode);
+    const said = await planVaultRename(vault, nouva).then(() => "planned", String);
     chmodSync(folder, 0o700);
-    expect(planned).toContain("EACCES");
+    return said;
+  };
+  for (const folder of [join(vault.episodesDir, "2026/12"), join(vault.episodesDir, "2026"), vault.episodesDir, vault.groupsDir, vault.peopleDir, join(vault.history, "people"), vault.history, vault.proposals]) {
+    mkdirSync(folder, { recursive: true });
+    expect(await planned(folder, 0)).toContain("EACCES");
   }
+  // Its names may be read, and not what is in it: a file that cannot be opened is not one that is gone.
+  writeFileSync(join(vault.groupsDir, "garden.md"), "---\nchat: telegram:bot:-1001\n---\n");
+  expect(await planned(vault.groupsDir, 0o400)).toContain("EACCES");
 });
 
 test("what was last set on a connection's bot is still its own under the new name", async () => {

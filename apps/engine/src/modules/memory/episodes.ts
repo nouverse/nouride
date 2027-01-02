@@ -32,11 +32,11 @@ export async function readEpisode(vault: Vault, id: string): Promise<Episode | n
 }
 
 /** Every episode file there is, by id, as `episodes/YYYY/MM/<id>.md`. */
-export function episodeFiles(vault: Vault): { id: string; file: string }[] {
+export function episodeFiles(vault: Vault, entries = listDir): { id: string; file: string }[] {
   const out: { id: string; file: string }[] = [];
-  for (const year of listDir(vault.episodesDir).filter((entry) => entry.isDirectory && /^\d{4}$/.test(entry.name))) {
-    for (const month of listDir(join(vault.episodesDir, year.name)).filter((entry) => entry.isDirectory && /^\d{2}$/.test(entry.name))) {
-      for (const entry of listDir(join(vault.episodesDir, year.name, month.name))) {
+  for (const year of entries(vault.episodesDir).filter((entry) => entry.isDirectory && /^\d{4}$/.test(entry.name))) {
+    for (const month of entries(join(vault.episodesDir, year.name)).filter((entry) => entry.isDirectory && /^\d{2}$/.test(entry.name))) {
+      for (const entry of entries(join(vault.episodesDir, year.name, month.name))) {
         const id = entry.name.replace(/\.md$/, "");
         if (!entry.isDirectory && entry.name.endsWith(".md") && EPISODE_ID.test(id)) {
           out.push({ id, file: join(vault.episodesDir, year.name, month.name, entry.name) });

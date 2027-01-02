@@ -90,6 +90,21 @@ function segment(id: string): string {
   return `${cleaned}-${sha256Text(id).slice(0, 8)}`;
 }
 
+/** A record as `read` gives its text, and an empty one where there is none, or none that can be read, which is logged. */
+function recordIn(key: NotesKey, read: () => string | null): Record_ {
+  try {
+    const text = read();
+    if (text === null) return { key, written: {} };
+    const { written, plan, setAside } = JSON.parse(text) as Partial<Record_>;
+    return { key, written: written ?? {}, ...(plan ? { plan } : {}), ...(setAside ? { setAside } : {}) };
+  } catch (err) {
+    log.warn("work notes' record could not be read, so it is taken as empty", { agent_id: key.agentId, chat_id: key.chatId, error: String(err) });
+    return { key, written: {} };
+  }
+}
+
+const writtenIn = ({ written }: Pick<Record_, "written">, title: string): number | undefined => Object.entries(written).find(([name]) => sameTitle(name, title))?.[1];
+
 export class NotesStore {
   constructor(
     private readonly dir: string,
@@ -125,15 +140,7 @@ export class NotesStore {
 
   private record(key: NotesKey): Record_ {
     const path = `${this.base(key)}.json`;
-    if (fileExistsSync(path)) {
-      try {
-        const read = JSON.parse(readTextFileSync(path)) as Partial<Record_>;
-        return { key, written: read.written ?? {}, ...(read.plan ? { plan: read.plan } : {}), ...(read.setAside ? { setAside: read.setAside } : {}) };
-      } catch (err) {
-        log.warn("work notes' record could not be read, so it is taken as empty", { agent_id: key.agentId, chat_id: key.chatId, error: String(err) });
-      }
-    }
-    return { key, written: {} };
+    return recordIn(key, () => (fileExistsSync(path) ? readTextFileSync(path) : null));
   }
 
   private async save(key: NotesKey, tasks: readonly Task[], record: Record_): Promise<void> {
@@ -235,30 +242,31 @@ export class NotesStore {
   /**
    * A conversation whose chat has another id from now on: its notes go with it. Where there are notes under both, they
    * become one set: every task, and of two with one title the one under the new id, as of the plan. Stopped halfway and
-   * run again, it ends the same. Throws where a file of either cannot be read: taken as empty, it would be removed.
+   * run again, it ends the same.
    */
   async moveChat(from: NotesKey, to: NotesKey): Promise<void> {
-    const [was, now] = [this.base(from), this.base(to)];
-    const ENDS = ["md", "json", "prev.md", "archive.md"];
-    if (!ENDS.some((end) => isThere(`${was}.${end}`))) return;
-    for (const path of [was, now].flatMap((base) => ENDS.map((end) => `${base}.${end}`))) if (fileExistsSync(path)) readTextFileSync(path);
-    const [older, newer] = [this.record(from), this.record(to)];
-    const since = this.tasks(to);
-    const tasks = [...this.tasks(from).filter((task) => !since.some((one) => sameTitle(one.title, task.title))), ...since];
+    // Each file read once, before anything is written, and throws where it is not: taken for empty, it would be removed.
+    const read = (key: NotesKey) => {
+      const base = this.base(key);
+      const text = (end: string) => (isThere(`${base}.${end}`) ? readTextFileSync(`${base}.${end}`) : null);
+      const [notes, record, cleared, archive] = [text("md"), text("json"), text("prev.md"), text("archive.md")];
+      return { base, none: [notes, record, cleared, archive].every((one) => one === null), tasks: parseNotes(notes ?? ""), ...recordIn(key, () => record), cleared, archive: archive ?? "" };
+    };
+    const older = read(from);
+    if (older.none) return;
+    const newer = read(to);
+    const tasks = [...older.tasks.filter((task) => !newer.tasks.some((one) => sameTitle(one.title, task.title))), ...newer.tasks];
     const plan = newer.plan ?? older.plan;
     const setAside = [older.setAside, newer.setAside].filter((one) => one !== undefined);
     await this.save(to, tasks, {
       key: to,
-      written: Object.fromEntries(tasks.flatMap(({ title }) => [[title, this.writtenAt(to, title) ?? this.writtenAt(from, title)]].filter((one): one is [string, number] => one[1] !== undefined))),
+      written: Object.fromEntries(tasks.flatMap(({ title }) => [[title, writtenIn(newer, title) ?? writtenIn(older, title)]].filter((one): one is [string, number] => one[1] !== undefined))),
       ...(plan ? { plan } : {}),
       ...(setAside.length > 0 ? { setAside: { titles: [...new Set(setAside.flatMap((one) => one.titles))], at: Math.max(...setAside.map((one) => one.at)) } } : {}),
     });
-    const archived = (await readTextFileIfExists(`${was}.archive.md`)) ?? "";
-    const archive = (await readTextFileIfExists(`${now}.archive.md`)) ?? "";
-    if (archived && !archive.startsWith(archived)) await writeTextFileAtomic(`${now}.archive.md`, archived + archive);
-    const cleared = await readTextFileIfExists(`${was}.prev.md`);
-    if (cleared !== null && !fileExistsSync(`${now}.prev.md`)) await writeTextFileAtomic(`${now}.prev.md`, cleared);
-    for (const end of ENDS) removePath(`${was}.${end}`);
+    if (older.archive && !newer.archive.startsWith(older.archive)) await writeTextFileAtomic(`${newer.base}.archive.md`, older.archive + newer.archive);
+    if (older.cleared !== null && newer.cleared === null) await writeTextFileAtomic(`${newer.base}.prev.md`, older.cleared);
+    for (const end of ["md", "json", "prev.md", "archive.md"]) removePath(`${older.base}.${end}`);
   }
 
   /** Every conversation's notes as they are written down, for whoever looks for what they name. Throws where one cannot be read. */
@@ -308,7 +316,7 @@ export class NotesStore {
 
   /** When a task was last written, by title — undefined for one no write is recorded for. */
   writtenAt(key: NotesKey, title: string): number | undefined {
-    return Object.entries(this.record(key).written).find(([name]) => sameTitle(name, title))?.[1];
+    return writtenIn(this.record(key), title);
   }
 
   /** One task, by title. */
