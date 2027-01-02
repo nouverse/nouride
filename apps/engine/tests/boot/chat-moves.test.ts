@@ -10,13 +10,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { removePath } from "@nouride/runtime";
 import { PACK_FIELDS } from "@nouride/persona";
 import { sessionIdFor } from "@nouride/shared";
 import type { Stores } from "@/boot/stores.ts";
 import { alertsMoved, bindingsMoved } from "@/boot/chat-moves.ts";
 import { openAndMigrate } from "@/db/index.ts";
+import { attachmentsOf } from "@/modules/attachments/store.ts";
 import { describeConfig } from "@/modules/config/schema.ts";
 import { NotesStore } from "@/modules/notes/store.ts";
 import { tempDir } from "../helpers.ts";
@@ -161,23 +162,43 @@ describe("a group that became a supergroup, at the next start", () => {
     "a pack": { closes: (root) => join(root, "agents/nova"), moved: (root) => readFileSync(join(root, "agents/nova/config.toml"), "utf8").includes(SUPERGROUP) },
     "where the alerts go": { moved: (_, stores) => stores.config.alerts.chatId === SUPERGROUP },
   };
+  // A folder that may be read and not written to, and one that may not even be looked into: what is in it is not gone.
   for (const [what, { closes }] of Object.entries(PARTS).filter(([, part]) => part.closes)) {
-    test.skipIf(process.getuid?.() === 0)(`${what} cannot be moved: the rest goes, and it goes along at a start that can move it`, async () => {
-      const root = await install();
-      const moved = (stores: Awaited<ReturnType<typeof startOn>>) => Object.keys(PARTS).filter((part) => PARTS[part]!.moved(root, stores));
-      const closed = closes!(root);
-      const mode = statSync(closed).mode;
-      chmodSync(closed, statSync(closed).isDirectory() ? 0o500 : 0);
-      const first = await startOn(root);
-      chmodSync(closed, mode);
-      expect(moved(first)).toEqual(Object.keys(PARTS).filter((part) => part !== what));
-      expect(first.chatMoves.unfinished()).toHaveLength(1);
-      first.db.close();
-      const second = await start(root);
-      expect(moved(second)).toEqual(Object.keys(PARTS));
-      expect(second.chatMoves.unfinished()).toEqual([]);
-    });
+    for (const to of [0o500, 0]) {
+      test.skipIf(process.getuid?.() === 0)(`${what} cannot be moved (${to.toString(8)}): the rest goes, and it goes along at a start that can move it`, async () => {
+        const root = await install();
+        const moved = (stores: Awaited<ReturnType<typeof startOn>>) => Object.keys(PARTS).filter((part) => PARTS[part]!.moved(root, stores));
+        const closed = to === 0 && what === "one agent's notes" ? dirname(closes!(root)) : closes!(root);
+        const mode = statSync(closed).mode;
+        chmodSync(closed, statSync(closed).isDirectory() ? to : 0);
+        const first = await startOn(root);
+        chmodSync(closed, mode);
+        expect(moved(first)).toEqual(Object.keys(PARTS).filter((part) => part !== what));
+        expect(first.chatMoves.unfinished()).toHaveLength(1);
+        first.db.close();
+        const second = await start(root);
+        expect(moved(second)).toEqual(Object.keys(PARTS));
+        expect(second.chatMoves.unfinished()).toEqual([]);
+      });
+    }
   }
+
+  test.skipIf(process.getuid?.() === 0)("files under both ids, or every pack, in a folder nobody may look into: taken along by the start that can", async () => {
+    const root = await install(true);
+    const older = attachmentsOf(join(root, "attachments"), { ...nova, chatId: GROUP });
+    for (const closed of [join(root, "agents"), older]) {
+      const mode = statSync(closed).mode;
+      chmodSync(closed, 0);
+      const stores = await startOn(root);
+      chmodSync(closed, mode);
+      expect(stores.chatMoves.unfinished()).toHaveLength(1);
+      stores.db.close();
+    }
+    const stores = await start(root);
+    expect(stores.chatMoves.unfinished()).toEqual([]);
+    expect(kept(stores, nova, SUPERGROUP)).toMatchObject({ files: 2, inItsFolder: true });
+    expect(existsSync(older)).toBe(false);
+  });
 
   test("stopped at any of its steps, the next start ends where one that nothing stopped does", async () => {
     const root = tempDir("moved-chat-stops");

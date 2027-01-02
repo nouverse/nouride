@@ -21,6 +21,7 @@ import {
   dirExists,
   entriesIn,
   fileExistsSync,
+  isThere,
   join,
   listDir,
   readTextFileIfExists,
@@ -239,7 +240,7 @@ export class NotesStore {
   async moveChat(from: NotesKey, to: NotesKey): Promise<void> {
     const [was, now] = [this.base(from), this.base(to)];
     const ENDS = ["md", "json", "prev.md", "archive.md"];
-    if (!ENDS.some((end) => fileExistsSync(`${was}.${end}`))) return;
+    if (!ENDS.some((end) => isThere(`${was}.${end}`))) return;
     for (const path of [was, now].flatMap((base) => ENDS.map((end) => `${base}.${end}`))) if (fileExistsSync(path)) readTextFileSync(path);
     const [older, newer] = [this.record(from), this.record(to)];
     const since = this.tasks(to);

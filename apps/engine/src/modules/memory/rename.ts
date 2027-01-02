@@ -24,7 +24,7 @@
  * the caller snapshots the vault first.
  */
 
-import { join, listDir, readTextFileIfExists, relative } from "@nouride/runtime";
+import { entriesIn, join, listDir, readTextFileIfExists, relative } from "@nouride/runtime";
 import { renameDeletedChats } from "./deleted.ts";
 import { episodeFiles } from "./episodes.ts";
 import type { Vault } from "./vault.ts";
@@ -123,6 +123,8 @@ function markdownIn(dir: string): string[] {
 
 /** What a chat's new key would rewrite in the vault — read whole, written nowhere. */
 export async function planVaultRename(vault: Vault, rename: ChatRename): Promise<VaultRename> {
+  // A folder that may not be read throws here: taken for an empty one, what is in it would keep the old key for good.
+  for (const folder of [vault.episodesDir, vault.groupsDir, vault.peopleDir, vault.history, vault.proposals]) entriesIn(folder);
   const facts = (text: string) => renameFactReaders(text, rename);
   const front = (text: string) => renameFrontChat(text, rename);
   const parts: [VaultPart, string[], (text: string) => string][] = [

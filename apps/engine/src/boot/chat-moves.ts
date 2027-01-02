@@ -19,7 +19,7 @@
  * the chat goes by its new id then, and a binding left under the old one binds nobody.
  */
 
-import { dirExists, dirname, ensureDir, join, listDir, parseToml, removeEmptyDir, renamePath, statFile, type SqliteDb } from "@nouride/runtime";
+import { dirname, ensureDir, entriesIn, isThere, join, parseToml, removeEmptyDir, renamePath, type SqliteDb } from "@nouride/runtime";
 import { createLogger, sessionIdFor, type GlobalConfig } from "@nouride/shared";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import { moveChatInState } from "@/commons/daemon-state-chats.ts";
@@ -92,7 +92,7 @@ function filesOf({ config, db, kept }: MoveInput, { from, to }: PlatformMove, { 
   const [was, now] = [from, to].map((chatId) => ({ agentId, gatewayId, chatId })) as [Conversation, Conversation];
   const folder = (folderOf: (key: Conversation) => string) => async () => {
     const [old, own] = [folderOf(was), folderOf(now)];
-    if (!dirExists(old)) return;
+    if (!isThere(old)) return;
     new MovedPaths(db).rename(old, own);
     moveInto(old, own);
   };
@@ -120,19 +120,19 @@ function whoTalked({ config, db }: MoveInput, platform: string, chatId: string):
 }
 
 /** The agents there are, by their packs' folders: none of them has loaded yet. */
-const packsOf = ({ daemon: { agentsDir } }: GlobalConfig): string[] => (dirExists(agentsDir) ? listDir(agentsDir) : []).filter((entry) => entry.isDirectory).map((entry) => entry.name);
+const packsOf = ({ daemon: { agentsDir } }: GlobalConfig): string[] => entriesIn(agentsDir).filter((entry) => entry.isDirectory).map((entry) => entry.name);
 
 /** A folder's files in another, each under its own name: one that is there by that name already is the same file, and stays. */
 function moveInto(from: string, to: string): void {
-  if (!dirExists(to)) {
+  if (!isThere(to)) {
     ensureDir(dirname(to));
     renamePath(from, to);
     return;
   }
-  for (const entry of listDir(from)) {
+  for (const entry of entriesIn(from)) {
     const [one, there] = [join(from, entry.name), join(to, entry.name)];
     if (entry.isDirectory) moveInto(one, there);
-    else if (statFile(there) === null) renamePath(one, there);
+    else if (!isThere(there)) renamePath(one, there);
   }
   removeEmptyDir(from);
 }
@@ -140,12 +140,11 @@ function moveInto(from: string, to: string): void {
 /** The chat by its new id in `config.toml` and in every pack: each that can be written, and throws with the others. */
 async function renameInConfig({ config, configPath }: MoveInput, move: PlatformMove): Promise<void> {
   const written = async (path: string, edit: () => Promise<{ ok: boolean }>) => ((await edit().catch(() => ({ ok: false }))).ok ? [] : [path]);
-  const packs = packsOf(config)
-    .map((agentId) => join(config.daemon.agentsDir, agentId, "config.toml"))
-    .filter((path) => statFile(path)?.isDirectory === false);
+  const packs = packsOf(config).map((agentId) => join(config.daemon.agentsDir, agentId, "config.toml"));
+  const inPack = async (path: string) => (isThere(path) ? editPackFile({ path, edit: (source) => bindingsMoved(source, move), reload: async () => {} }) : { ok: true });
   const unwritten = [
     await written(configPath, () => editDaemonConfig(configPath, config, (source) => alertsMoved(source, move))),
-    ...(await Promise.all(packs.map((path) => written(path, () => editPackFile({ path, edit: (source) => bindingsMoved(source, move), reload: async () => {} }))))),
+    ...(await Promise.all(packs.map((path) => written(path, () => inPack(path))))),
   ].flat();
   if (unwritten.length > 0) throw new Error(`could not be written: ${unwritten.join(", ")}`);
 }

@@ -8,7 +8,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { removePath } from "@nouride/runtime";
 import { botProfilesState } from "@/commons/daemon-state.ts";
@@ -152,6 +152,18 @@ describe("renaming the gateway a group is on", () => {
 
     expect(await h.memory.cut(to, GADING_DM.chatId)).toBe(0);
   });
+});
+
+test.skipIf(process.getuid?.() === 0)("a folder of the vault that may not be read stops the rename, and is not taken for an empty one", async () => {
+  const vault = vaultAt(tempDir("vault-shut"));
+  expect((await planVaultRename(vault, nouva)).files).toEqual([]);
+  for (const folder of [vault.episodesDir, vault.groupsDir, vault.peopleDir, vault.history, vault.proposals]) {
+    mkdirSync(folder, { recursive: true });
+    chmodSync(folder, 0);
+    const planned = await planVaultRename(vault, nouva).then(() => "planned", String);
+    chmodSync(folder, 0o700);
+    expect(planned).toContain("EACCES");
+  }
 });
 
 test("what was last set on a connection's bot is still its own under the new name", async () => {
