@@ -144,6 +144,11 @@ export async function putAway(): Promise<void> {
   Object.defineProperty(dom.document, "hidden", { value: false, configurable: true });
   await browser.quiet();
 }
+/** From here on the page's timers of half a second and more never end, as on a phone that stops a page once it is put away. */
+export function stopsLongTimers(): void {
+  const { setTimeout: later } = globalThis;
+  lent.borrow({ setTimeout: ((run: () => void, ms = 0) => later(run, ms < 500 ? ms : 60_000)) as typeof setTimeout });
+}
 /** Another tab is looked at, and then this one again, each of them drawn. */
 export async function lookedAtAgain(): Promise<void> {
   const { flushSync } = await import("react-dom");

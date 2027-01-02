@@ -8,7 +8,7 @@
 import { expect, test } from "bun:test";
 import { onClass } from "./borrowed-globals.ts";
 import { AT_REST, card, floatButton } from "./floating-chat-harness.ts";
-import { before, box, browser, calm, farAway, forgetShape, line, LIST, NOTHING, ok, open, put, putAway, READ, readOnce, says, SHAPE, shapeDrawn, transcript, turn, useKeptChats } from "./kept-chats-harness.ts";
+import { before, box, browser, calm, farAway, forgetShape, line, LIST, NOTHING, ok, open, put, putAway, READ, readOnce, says, SHAPE, shapeDrawn, stopsLongTimers, transcript, turn, useKeptChats } from "./kept-chats-harness.ts";
 import { answer, dom, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -377,6 +377,8 @@ test.each([
 
 test("what was read and is not written down yet is written as the page is put away, the last it is told", async () => {
   await before();
+  // What it writes by itself a moment after it read would say nothing of this, and on a busy machine that moment is soon over.
+  stopsLongTimers();
   await open("/chat/ses_1", async (host, app) => {
     await eventually(() => says(host, "kept words"), 3_000, "the conversation");
     await calm(app);
